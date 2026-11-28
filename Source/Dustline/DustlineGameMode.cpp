@@ -16,9 +16,11 @@ void ADustlineGameMode::BeginPlay()
 {
 	Super::BeginPlay();
 	UWorld* W = GetWorld(); if (!W) return;
-	// Árboles/rocas: asegura que el árbol de instancias está construido (si no, la colisión existe pero el render tarda en aparecer)
+	// Árboles/rocas: el árbol de instancias ya viene construido en el mapa. Antes se rehacía a la fuerza y en segundo plano
+	// al empezar: mientras tanto la colisión existía pero los árboles no se dibujaban (el coche chocaba "contra nada").
+	// Ahora solo se reconstruye si hace falta, y de forma síncrona (antes del primer fotograma).
 	for (TObjectIterator<UHierarchicalInstancedStaticMeshComponent> It; It; ++It)
-		if (It->GetWorld() == W) It->BuildTreeIfOutdated(true, true);
+		if (It->GetWorld() == W) It->BuildTreeIfOutdated(false, false);
 	// el agua (mar y ríos) no tiene colisión: la física lee el nivel de world.bin (antes el coche se posaba sobre el mar)
 	int32 NW = 0;
 	for (TActorIterator<AActor> It(W); It; ++It) if (It->ActorHasTag(TEXT("DustlineWater"))) { ++NW; It->SetActorEnableCollision(false); }

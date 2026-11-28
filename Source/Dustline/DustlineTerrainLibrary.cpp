@@ -518,8 +518,9 @@ namespace
 			// tramo compartido con una pista anterior: misma altura que ella (punto fijo), así los empalmes no hacen escalón
 			for (int32 i = 0; i < M; ++i) if (Fix[i] < -1e8f)
 			{
-				const FIntPoint K0 = PKey(S[i]); double Bd = 250.0 * 250.0; float Pv = -1e9f;
-				for (int32 dy = -1; dy <= 1; ++dy) for (int32 dx = -1; dx <= 1; ++dx) if (const auto* A = PHash.Find(K0 + FIntPoint(dx, dy))) for (const auto& Q : *A) { const double D = FVector2D::DistSquared(Q.Key, S[i]); if (D < Bd) { Bd = D; Pv = Q.Value; } }
+				// hasta 11 m: dos pistas paralelas a distinta altura dejaban una zanja con paredes verticales entre ellas
+				const FIntPoint K0 = PKey(S[i]); double Bd = 1100.0 * 1100.0; float Pv = -1e9f;
+				for (int32 dy = -3; dy <= 3; ++dy) for (int32 dx = -3; dx <= 3; ++dx) if (const auto* A = PHash.Find(K0 + FIntPoint(dx, dy))) for (const auto& Q : *A) { const double D = FVector2D::DistSquared(Q.Key, S[i]); if (D < Bd) { Bd = D; Pv = Q.Value; } }
 				if (Pv > -1e8f) Fix[i] = Pv;
 			}
 			// cada vado es llano: todo el cruce (tramo seguido en el agua, con 6 m de margen) al nivel más bajo de ese cruce
@@ -607,6 +608,133 @@ namespace
 				if (W > 0.f && BestD[q] > 9.f) { Hm[q] = FMath::Lerp(Hm[q], Z0, W * 0.9f); }   // el claro no toca la pista
 			}
 		}
+		// repaso final sobre el terreno ya excavado: empalmes, claros y suavizados pueden dejar picos sueltos de rampa.
+		// Pista a pista (en orden): se recorre cada 2 m, se recorta el perfil real a una rampa máxima y la calzada alrededor
+		// de los puntos corregidos se vuelve a excavar. Son puntos fijos los vados con agua de verdad (20-70 cm) y la calzada
+		// de las pistas ya repasadas (así en un cruce manda la primera pista y la segunda se adapta, sin alternar alturas).
+		{
+			int32 Fixed = 0;
+			auto WetFord = [&](int32 q) { if (!GFord[q] || GWaterCm[q] < -1e8f) return false; const float Dp = GWaterCm[q] / 100.f - Hm[q]; return Dp > 0.2f && Dp < 0.7f; };
+			for (int32 Rep = 0; Rep < 4; ++Rep)
+			{
+				TArray<uint8> Locked; Locked.Init(0, NN);
+				int32 NFix = 0;
+				for (const TArray<FVector2D>& Ln : GTrailLines)
+				{
+					TArray<FVector2D> S2;
+					for (int32 i = 0; i + 1 < Ln.Num(); ++i) { const int32 K = FMath::Max(1, (int32)(FVector2D::Distance(Ln[i], Ln[i + 1]) / 200.0)); for (int32 j = 0; j < K; ++j) S2.Add(FMath::Lerp(Ln[i], Ln[i + 1], j / (double)K)); }
+					const int32 M2 = S2.Num(); if (M2 < 3) continue;
+					TArray<float> Hr, Cr; Hr.SetNum(M2); Cr.SetNum(M2); TArray<bool> Fx; Fx.SetNum(M2);
+					for (int32 i = 0; i < M2; ++i) { const int32 q = Idx(S2[i]); Hr[i] = HAt(S2[i]); Cr[i] = Hr[i]; Fx[i] = WetFord(q) || Locked[q]; }
+					for (int32 pass = 0; pass < 6; ++pass)
+					{
+						for (int32 i = 1; i < M2; ++i) if (!Fx[i]) { const float Gm = 0.20f * (float)FVector2D::Distance(S2[i], S2[i - 1]) / 100.f; Cr[i] = FMath::Clamp(Cr[i], Cr[i - 1] - Gm, Cr[i - 1] + Gm); }
+						for (int32 i = M2 - 2; i >= 0; --i) if (!Fx[i]) { const float Gm = 0.20f * (float)FVector2D::Distance(S2[i], S2[i + 1]) / 100.f; Cr[i] = FMath::Clamp(Cr[i], Cr[i + 1] - Gm, Cr[i + 1] + Gm); }
+					}
+					TMap<int32, TPair<float, float>> Corr;   // celda -> (distancia, altura)
+					for (int32 i = 0; i < M2; ++i)
+					{
+						const bool bFix = FMath::Abs(Cr[i] - Hr[i]) > 0.04f; if (bFix) ++NFix;
+						const int32 cx = FMath::RoundToInt((S2[i].X - Origin.X) / XYScale), cy = FMath::RoundToInt((S2[i].Y - Origin.Y) / XYScale);
+						for (int32 dy = -6; dy <= 6; ++dy) for (int32 dx = -6; dx <= 6; ++dx)
+						{
+							const int32 xx = cx + dx, yy = cy + dy; if (xx < 0 || yy < 0 || xx >= N || yy >= N) continue;
+							const int32 q = yy * N + xx;
+							const float D = FVector2D::Distance(FVector2D(Origin.X + xx * XYScale, Origin.Y + yy * XYScale), S2[i]) / 100.f;
+							if (!bFix || WetFord(q) || Locked[q]) continue;
+							TPair<float, float>& Cq = Corr.FindOrAdd(q, TPair<float, float>(1e9f, 0.f)); if (D < Cq.Key) { Cq.Key = D; Cq.Value = Cr[i]; }
+						}
+					}
+					for (const TPair<int32, TPair<float, float>>& KV : Corr)
+					{
+						const int32 q = KV.Key; const float D = KV.Value.Key; if (D >= 10.6f) continue;
+						const float W = D < 4.6f ? 1.f : FMath::Square(1.f - (D - 4.6f) / 6.f);
+						Hm[q] = FMath::Lerp(Hm[q], KV.Value.Value, W);
+						if (GWaterCm[q] > -1e8f && Hm[q] * 100.f > GWaterCm[q] - 2.f) GWaterCm[q] = -1e9f;
+					}
+					// la calzada de esta pista queda fija para las siguientes
+					for (int32 i = 0; i < M2; ++i)
+					{
+						const int32 cx = FMath::RoundToInt((S2[i].X - Origin.X) / XYScale), cy = FMath::RoundToInt((S2[i].Y - Origin.Y) / XYScale);
+						for (int32 dy = -2; dy <= 2; ++dy) for (int32 dx = -2; dx <= 2; ++dx) { const int32 xx = cx + dx, yy = cy + dy; if (xx >= 0 && yy >= 0 && xx < N && yy < N && dx * dx + dy * dy <= 5) Locked[yy * N + xx] = 1; }
+					}
+				}
+				Fixed += NFix;
+				if (NFix == 0) break;
+			}
+			UE_LOG(LogDustlineTerrain, Display, TEXT("TRAILS repaso final: %d muestras corregidas"), Fixed);
+		}
+		// límite de rampa por celdas en toda la calzada (en cualquier dirección, no solo a lo largo de cada pista): en los cruces
+		// dos pistas a distinta altura dejaban un muro en la bisectriz y en los bordes de vado quedaba un escalón. Se calculan
+		// el terreno recortado (solo baja) y el rellenado (solo sube) con pendiente ≤ G entre celdas vecinas, y se toma la media
+		// (también cumple el límite): mitad desmonte, mitad terraplén. Los vados con agua son fijos.
+		{
+			const float Gc = 0.20f;
+			TArray<int32> Dom; for (int32 q = 0; q < NN; ++q) if (BestD[q] <= 6.f) Dom.Add(q);
+			TArray<uint8> InDom; InDom.Init(0, NN); for (int32 q : Dom) InDom[q] = 1;
+			auto IsFixed = [&](int32 q) { return false; };   // los vados también: su agua se recoloca a 40 cm sobre el nuevo fondo
+			auto IsFord = [&](int32 q) { return GFord[q] && GWaterCm[q] > -1e8f; };
+			TArray<float> Lo = Hm, Hi = Hm;
+			const int32 Ox[8] = { -1, 0, 1, -1, 1, -1, 0, 1 }, Oy[8] = { -1, -1, -1, 0, 0, 1, 1, 1 };
+			float Dd[8]; for (int32 k = 0; k < 8; ++k) Dd[k] = Gc * CellM * FMath::Sqrt(float(Ox[k] * Ox[k] + Oy[k] * Oy[k]));
+			int32 Sweeps = 0;
+			for (; Sweeps < 600; ++Sweeps)
+			{
+				float Chg = 0.f;
+				auto Relax = [&](int32 q)
+				{
+					if (IsFixed(q)) return;
+					const int32 x = q % N, y = q / N; float L = Lo[q], U = Hi[q];
+					for (int32 k = 0; k < 8; ++k)
+					{
+						const int32 xx = x + Ox[k], yy = y + Oy[k]; if (xx < 0 || yy < 0 || xx >= N || yy >= N) continue;
+						const int32 r = yy * N + xx; if (!InDom[r]) continue;
+						L = FMath::Min(L, Lo[r] + Dd[k]); U = FMath::Max(U, Hi[r] - Dd[k]);
+					}
+					Chg = FMath::Max(Chg, FMath::Max(Lo[q] - L, U - Hi[q])); Lo[q] = L; Hi[q] = U;
+				};
+				if (Sweeps % 2 == 0) { for (int32 i = 0; i < Dom.Num(); ++i) Relax(Dom[i]); }
+				else { for (int32 i = Dom.Num() - 1; i >= 0; --i) Relax(Dom[i]); }
+				if (Chg < 0.002f) break;
+			}
+			// cambio en la calzada y transición suave hacia fuera (las celdas del arcén toman el cambio de sus vecinas más cercanas a la pista)
+			TArray<float> Delta; Delta.Init(0.f, NN); TArray<uint8> Has; Has.Init(0, NN);
+			float MaxCut = 0.f, MaxFill = 0.f;
+			for (int32 q : Dom) { Delta[q] = 0.5f * (Lo[q] + Hi[q]) - Hm[q]; Has[q] = 1; MaxCut = FMath::Min(MaxCut, Delta[q]); MaxFill = FMath::Max(MaxFill, Delta[q]); }
+			TArray<int32> Sh; for (int32 q = 0; q < NN; ++q) if (BestD[q] > 6.f && BestD[q] < 14.f) Sh.Add(q);
+			Sh.Sort([&](int32 A, int32 B) { return BestD[A] < BestD[B]; });
+			for (int32 q : Sh)
+			{
+				const int32 x = q % N, y = q / N; float Sum = 0.f; int32 Cn = 0;
+				for (int32 k = 0; k < 8; ++k) { const int32 xx = x + Ox[k], yy = y + Oy[k]; if (xx < 0 || yy < 0 || xx >= N || yy >= N) continue; const int32 r = yy * N + xx; if (Has[r] && BestD[r] < BestD[q]) { Sum += Delta[r]; ++Cn; } }
+				if (Cn) { Delta[q] = Sum / Cn; Has[q] = 1; }
+			}
+			for (int32 q = 0; q < NN; ++q) if (Has[q] && !IsFixed(q))
+			{
+				const float W = BestD[q] <= 6.f ? 1.f : FMath::Square(1.f - (BestD[q] - 6.f) / 8.f);
+				Hm[q] += Delta[q] * W;
+			}
+			// agua junto a la calzada: un río no puede quedar más alto que la calzada seca de al lado (se veía un hoyo seco
+			// bajo el nivel del agua y el coche "se ahogaba" en seco); en la calzada fuera de los vados, como mucho 40 cm de agua
+			for (int32 q : Dom) if (IsFord(q)) GWaterCm[q] = Hm[q] * 100.f + 40.f;   // vado: 40 cm justos
+			int32 Drained = 0;
+			for (int32 Rep = 0; Rep < 3; ++Rep)
+				for (int32 q = 0; q < NN; ++q)
+				{
+					if (BestD[q] > 16.f || GWaterCm[q] < -1e8f || GFord[q]) continue;
+					const int32 x = q % N, y = q / N; float Cap = GWaterCm[q];
+					if (BestD[q] <= 6.f) Cap = FMath::Min(Cap, Hm[q] * 100.f + 40.f);
+					for (int32 k = 0; k < 8; ++k)
+					{
+						const int32 xx = x + Ox[k], yy = y + Oy[k]; if (xx < 0 || yy < 0 || xx >= N || yy >= N) continue;
+						const int32 r = yy * N + xx; if (BestD[r] > 6.f) continue;
+						if (GWaterCm[r] < -1e8f) Cap = FMath::Min(Cap, Hm[r] * 100.f); else if (GFord[r]) Cap = FMath::Min(Cap, GWaterCm[r]);
+					}
+					if (Cap < GWaterCm[q] - 1.f) { GWaterCm[q] = Cap; ++Drained; }
+					if (GWaterCm[q] < Hm[q] * 100.f + 5.f) GWaterCm[q] = -1e9f;
+				}
+			UE_LOG(LogDustlineTerrain, Display, TEXT("TRAILS rampa por celdas: %d celdas, %d barridos, desmonte %.1f m, terraplen %.1f m, %d celdas de agua rebajadas"), Dom.Num(), Sweeps, -MaxCut, MaxFill, Drained);
+		}
 		// la salida: en el campamento, mirando hacia donde arranca la primera pista
 		GSpawnYaw = 0.f;
 		for (const TArray<FVector2D>& L : GTrailLines)
@@ -616,8 +744,17 @@ namespace
 		{
 			const TArray<FVector2D>& Ln = GTrailLines[k]; TArray<FVector2D> S2;
 			for (int32 i = 0; i + 1 < Ln.Num(); ++i) { const int32 K = FMath::Max(1, (int32)(FVector2D::Distance(Ln[i], Ln[i + 1]) / 200.0)); for (int32 j = 0; j < K; ++j) S2.Add(FMath::Lerp(Ln[i], Ln[i + 1], j / (double)K)); }
-			TArray<float> Gs; for (int32 i = 3; i + 3 < S2.Num(); ++i) Gs.Add(FMath::Abs(HAt(S2[i + 3]) - HAt(S2[i - 3])) * 100.f / FMath::Max(1.f, (float)FVector2D::Distance(S2[i + 3], S2[i - 3])));
-			Gs.Sort(); if (Gs.Num()) UE_LOG(LogDustlineTerrain, Display, TEXT("TRAILS pista %d: rampa p95=%.0f%% max=%.0f%%"), k + 1, Gs[(int32)(Gs.Num() * 0.95f)] * 100.f, Gs.Last() * 100.f);
+			TArray<float> Gs; FVector2D WorstP = FVector2D::ZeroVector; float Worst = -1.f;
+			for (int32 i = 3; i + 3 < S2.Num(); ++i) { const float g = FMath::Abs(HAt(S2[i + 3]) - HAt(S2[i - 3])) * 100.f / FMath::Max(1.f, (float)FVector2D::Distance(S2[i + 3], S2[i - 3])); Gs.Add(g); if (g > Worst) { Worst = g; WorstP = S2[i]; } }
+			int32 Over = 0; for (float g : Gs) Over += g > 0.22f ? 1 : 0;
+			if (Worst > 0.5f)   // diagnóstico: perfil alrededor del peor punto (altura, vado, agua, distancia a la pista)
+			{
+				FString D;
+				for (int32 i = 0; i < S2.Num(); ++i) if (FVector2D::Distance(S2[i], WorstP) < 1500.0)
+				{ const int32 q = Idx(S2[i]); D += FString::Printf(TEXT(" %.1f%s%s"), HAt(S2[i]), GFord[q] ? TEXT("F") : TEXT(""), GWaterCm[q] > -1e8f ? *FString::Printf(TEXT("w%.1f"), GWaterCm[q] / 100.f) : TEXT("")); }
+				UE_LOG(LogDustlineTerrain, Display, TEXT("TRAILS perfil pista %d:%s"), k + 1, *D);
+			}
+			Gs.Sort(); if (Gs.Num()) UE_LOG(LogDustlineTerrain, Display, TEXT("TRAILS pista %d: rampa p95=%.0f%% max=%.0f%% en (%.0f, %.0f), %d m por encima del 22%%"), k + 1, Gs[(int32)(Gs.Num() * 0.95f)] * 100.f, Gs.Last() * 100.f, WorstP.X, WorstP.Y, Over * 2);
 		}
 	}
 }

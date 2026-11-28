@@ -935,6 +935,10 @@ void ADustlineCar::Tick(float DeltaTime)
 				UE_LOG(LogDustlineDrive, Display, TEXT("TT t=%.0f v=%.0f recorrido=%.0f m tramo=%d/%d fuera=%.1f m pitch=%.0f roll=%.0f max=%.0f/%.0f surf=%s up=%.2f agua=%.2f barro=%.2f/%.0fcm cr=%d"), T, SpeedKmh, Done, Seg, Path.Num(), Off, GetActorRotation().Pitch, GetActorRotation().Roll, MaxPitch, MaxRoll, *SurfaceName, GetActorUpVector().Z, WaterDepthM, Dirt, DirtH, DustlineCareer::Credits());
 			}
 			if (Seg >= Path.Num() - 2 && FVector2D::Distance(L, Path.Last()) < 1500.f) { UE_LOG(LogDustlineDrive, Display, TEXT("TT FIN pista completa: %.0f m en %.0f s"), Done, T); FPlatformMisc::RequestExit(false); }
+			// atascado: 60 s sin avanzar por la pista (o volcado) -> se registra dónde y se termina la prueba
+			static int32 BestSeg = 0; static float SinceProg = 0.f;
+			if (Seg > BestSeg) { BestSeg = Seg; SinceProg = 0.f; } else SinceProg += dt;
+			if (SinceProg > 60.f) { UE_LOG(LogDustlineDrive, Display, TEXT("TT FIN atascado: %.0f m, tramo %d/%d en (%.0f, %.0f) up=%.2f agua=%.2f"), Done, Seg, Path.Num(), L.X, L.Y, GetActorUpVector().Z, WaterDepthM); FPlatformMisc::RequestExit(false); }
 		}
 		float Lim = 240.f; FParse::Value(FCommandLine::Get(), TEXT("ttmax="), Lim);
 		if (T > Lim) { UE_LOG(LogDustlineDrive, Display, TEXT("TT FIN tiempo: %.0f m, tramo %d/%d"), Done, Seg, Path.Num()); FPlatformMisc::RequestExit(false); }
