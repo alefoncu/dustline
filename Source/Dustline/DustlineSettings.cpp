@@ -47,6 +47,7 @@ void ReapplyCritical(UWorld* World)
 	GEngine->Exec(World, bGI ? TEXT("r.DynamicGlobalIlluminationMethod 2") : TEXT("r.DynamicGlobalIlluminationMethod 0"));
 	if (bGI) { GEngine->Exec(World, TEXT("r.SSGI.Quality 2")); GEngine->Exec(World, TEXT("r.SSGI.HalfRes 1")); }
 	GEngine->Exec(World, TEXT("r.ReflectionMethod 2"));
+	GEngine->Exec(World, TEXT("r.Tonemapper.Sharpen 0.45"));   // la escala de render < 100 % y el TSR suavizan la imagen: un poco de nitidez la devuelve
 }
 void SetQuality(UWorld* World, int32 Level)
 {

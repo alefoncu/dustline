@@ -72,6 +72,7 @@ void FDustlineSoundGen::Init(int InSampleRate)
 	RumbleLp.LowPass(75.f, 0.8f, SR); GrassHp.HighPass(2600.f, 0.7f, SR); MudLp.LowPass(260.f, 0.9f, SR); SnowBp.BandPass(900.f, 1.2f, SR);
 	SqHiss.BandPass(1900.f, 1.1f, SR); SqAmLp.LowPass(32.f, 0.7f, SR);
 	WadeBp.BandPass(450.f, 0.6f, SR); SplashLp.LowPass(2500.f, 0.7f, SR);
+	RainBody.BandPass(650.f, 0.5f, SR); RainMid.BandPass(2600.f, 0.45f, SR); RainAir.BandPass(6200.f, 0.5f, SR); RainMod.LowPass(1.1f, 0.7f, SR); GrainLp.LowPass(7500.f, 0.7f, SR);
 	RainHp.HighPass(1600.f, 0.7f, SR); RainLp.LowPass(9000.f, 0.7f, SR); DropHp.HighPass(1800.f, 0.6f, SR);
 		WindLp.LowPass(300.f, 0.7f, SR); WindLp2.LowPass(300.f, 0.7f, SR); ThudLp.LowPass(150.f, 0.9f, SR);
 	RattleA.BandPass(190.f, 18.f, SR); RattleB.BandPass(433.f, 22.f, SR); RattleC.BandPass(761.f, 26.f, SR); RattleD.BandPass(1274.f, 30.f, SR);
@@ -266,14 +267,31 @@ void FDustlineSoundGen::Render(const FDustlineSoundParams& P, float* Out, int N)
 
 		// ---------------- lluvia ----------------
 		const float Rain = Clamp01(Sm[12]);
-		float Drop = 0.f;
-		if (Rand01() < Rain * 1900.f * InvSR)
+		// capa continua: cuerpo grave (agua sobre el suelo y el follaje) + medios + siseo agudo, con oleaje lento de intensidad
+		// para que no suene a estática; la intensidad sube con la raíz de la lluvia (una llovizna ya se oye)
+		const float RainEnv = std::pow(Rain, 0.75f);
+		const float Swell = std::max(0.5f, 1.f + 40.f * RainMod.Run(Noise()));
+		const float Bed = (RainBody.Run(Noise()) * 1.9f + RainMid.Run(Noise()) * 0.55f + RainAir.Run(Noise()) * 0.22f) * RainEnv * Swell * 0.085f;
+		// gotas sueltas: unas rebotan en el suelo (chasquido corto de ruido) y otras son burbujas de agua (tono que sube)
+		if (Rand01() < Rain * 520.f * InvSR)
 		{
-			const float R = Rand01(); Drop = R * R * R * 0.9f + 0.05f;
-			// gota en la chapa: tintineo corto, cada una con su tono (según dónde cae); con tonos fijos sonaba a silbido
-			if (Rand01() < 0.12f) Spawn(Drop * 0.12f, 1800.f * std::pow(3.2f, Rand01()), 0.006f + 0.016f * Rand01(), 1.f, false);
+			FDrop& D = Drops[DropW]; DropW = (DropW + 1) % 48;
+			const float R = Rand01();
+			D.Amp = (0.012f + 0.055f * R * R * R); D.Ph = 0.f; D.bNoise = Rand01() < 0.45f;
+			D.F = 2300.f + 3800.f * Rand01() * Rand01(); D.Up = std::exp((2.f + 5.f * Rand01()) * InvSR);
+			D.Dec = std::exp(-1.f / (SR * (D.bNoise ? 0.0018f : 0.006f + 0.006f * Rand01())));
 		}
-		const float RainS = DropHp.Run(Drop) * 0.55f + RainLp.Run(RainHp.Run(Noise())) * Rain * 0.028f;
+		float GrainSum = 0.f;
+		for (FDrop& D : Drops)
+		{
+			if (D.Amp < 1e-4f) continue;
+			if (D.bNoise) GrainSum += Noise() * D.Amp * 0.8f;
+			else { D.Ph += 6.2831853f * D.F * InvSR; if (D.Ph > 6.2831853f) D.Ph -= 6.2831853f; D.F *= D.Up; GrainSum += std::sin(D.Ph) * D.Amp; }
+			D.Amp *= D.Dec;
+		}
+		// gotas gordas en la chapa: tintineo corto con su propio tono, poco frecuente
+		if (Rand01() < Rain * 38.f * InvSR) Spawn(0.012f + 0.05f * Rand01() * Rand01(), 900.f * std::pow(3.f, Rand01()), 0.012f + 0.02f * Rand01(), 1.f, false);
+		const float RainS = Bed + GrainLp.Run(GrainSum);
 
 		// ---------------- viento ----------------
 		const float WindAmt = std::pow(std::min(V / 28.f, 1.f), 2.f) * 0.24f + std::min(Sm[13] / 15.f, 1.f) * 0.07f * (0.4f + Gust);

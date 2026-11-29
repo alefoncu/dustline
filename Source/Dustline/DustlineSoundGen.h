@@ -81,11 +81,14 @@ private:
 	// ---- ruedas y suelo ----
 	DustlineSnd::FBiquad RollBp, RumbleLp, GrassHp, MudLp, SnowBp, SqHiss, SqAmLp;
 	DustlineSnd::FVoice Voices[64]; int VoiceW = 0;
+	// gotas de lluvia propias (no comparten las 64 voces del resto): chasquidos de agua con tono ascendente
+	struct FDrop { float Amp = 0.f, Ph = 0.f, F = 0.f, Up = 1.f, Dec = 0.f; bool bNoise = false; };
+	FDrop Drops[48]; int DropW = 0;
 	float SqPh = 0.f, SqF = 900.f, SqDrift = 0.f;
 	float Kick(DustlineSnd::FVoice& V);
 
 	// ---- agua, lluvia, viento, golpes ----
-	DustlineSnd::FBiquad WadeBp, SplashLp, RainHp, RainLp, DropHp, WindLp, WindLp2, ThudLp, RattleA, RattleB, RattleC, RattleD;
+	DustlineSnd::FBiquad RainBody, RainMid, RainAir, RainMod, GrainLp, WadeBp, SplashLp, RainHp, RainLp, DropHp, WindLp, WindLp2, ThudLp, RattleA, RattleB, RattleC, RattleD;
 	float Splash = 0.f, SplashBubbles = 0.f, Thud = 0.f, Gust = 0.f, GustT = 0.f, WadeMod = 0.f;
 	DustlineSnd::FBiquad MasterHp;
 

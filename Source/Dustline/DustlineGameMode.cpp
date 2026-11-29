@@ -50,13 +50,13 @@ void ADustlineGameMode::BeginPlay()
 	{
 		V->bUnbound = true; V->BlendWeight = 1.f;
 		FPostProcessSettings& S = V->Settings;
-		S.bOverride_BloomIntensity = true; S.BloomIntensity = 0.35f;
+		S.bOverride_BloomIntensity = true; S.BloomIntensity = 0.22f;
 		S.bOverride_MotionBlurAmount = true; S.MotionBlurAmount = 0.15f;
 		S.bOverride_VignetteIntensity = true; S.VignetteIntensity = 0.35f;
 		S.bOverride_AmbientOcclusionIntensity = true; S.AmbientOcclusionIntensity = 0.6f;
 		S.bOverride_AmbientOcclusionRadius = true; S.AmbientOcclusionRadius = 120.f;
-		S.bOverride_ColorSaturation = true; S.ColorSaturation = FVector4(0.93, 0.93, 0.95, 1.0);
-		S.bOverride_ColorContrast = true; S.ColorContrast = FVector4(1.06, 1.06, 1.06, 1.0);
+		S.bOverride_ColorSaturation = true; S.ColorSaturation = FVector4(1.06, 1.06, 1.08, 1.0);
+		S.bOverride_ColorContrast = true; S.ColorContrast = FVector4(1.10, 1.10, 1.10, 1.0);
 		S.bOverride_FilmToe = true; S.FilmToe = 0.55f;
 		S.bOverride_SceneColorTint = true; S.SceneColorTint = FLinearColor(1.0f, 0.985f, 0.96f);
 	}
