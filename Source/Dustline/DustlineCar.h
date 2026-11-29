@@ -109,7 +109,7 @@ public:
 	const FHandling& Hd() const { return HandlingFor(GetModel(Setup.Model).Style); }
 	// ---- choques, daños y ayudas ----
 	float Damage[4] = {};        // delante, detrás, izquierda, derecha (0..1)
-	float SteerPull = 0.f, CamShake = 0.f, ImpactSnd = 0.f;
+	float SteerPull = 0.f, CamShake = 0.f, ImpactSnd = 0.f; int32 ImpactKindSnd = 0;
 	bool bHdcActive = false, bEscActive = false;
 	float DamageTotal() const { return FMath::Clamp((Damage[0] + Damage[1] + Damage[2] + Damage[3]) * 0.5f, 0.f, 1.f); }
 	void Repair() { for (float& D : Damage) D = 0.f; SteerPull = 0.f; bHydrolock = false; bStalled = false; WetBrakes = 0.f; for (FWheelPhys& W : Wh) W.Clog = 0.f; RestoreBody(); }

@@ -20,13 +20,23 @@ static void WriteWav(const std::string& Path, const std::vector<float>& S, int S
 	std::fclose(F);
 }
 
+// grabaciones de golpes (Content/Data/impacts.bin), las mismas que carga el juego
+static std::vector<unsigned char> GBank;
+static void LoadBank()
+{
+	FILE* F = std::fopen("../../Content/Data/impacts.bin", "rb"); if (!F) { std::printf("sin impacts.bin: golpes solo sintéticos\n"); return; }
+	std::fseek(F, 0, SEEK_END); GBank.resize((size_t)std::ftell(F)); std::fseek(F, 0, SEEK_SET);
+	if (std::fread(GBank.data(), 1, GBank.size(), F) != GBank.size()) GBank.clear();
+	std::fclose(F);
+}
+
 static float Lerp(float A, float B, float T) { return A + (B - A) * std::max(0.f, std::min(1.f, T)); }
 
 // Escena: duración y una función que fija los parámetros en cada instante (como haría el juego ~60 veces por segundo)
 static void Scene(const char* Name, float Secs, const std::function<void(float, FDustlineSoundParams&)>& Fn)
 {
 	const int SR = 48000, Block = 800;   // bloques de 1/60 s
-	FDustlineSoundGen G; G.Init(SR);
+	FDustlineSoundGen G; G.Init(SR); if (!GBank.empty()) G.LoadImpactBank(GBank.data(), GBank.size());
 	std::vector<float> Out((size_t)(Secs * SR));
 	double SumSq = 0.0; float Peak = 0.f;
 	for (size_t i = 0; i < Out.size(); i += Block)
@@ -43,6 +53,7 @@ static void Scene(const char* Name, float Secs, const std::function<void(float, 
 
 int main()
 {
+	LoadBank();
 	// V8 de gasolina: ralentí, golpe de gas, tirón a plena carga, soltar (retención y petardeos) y vuelta al ralentí
 	Scene("motor_v8", 14.f, [](float T, FDustlineSoundParams& P)
 	{
@@ -107,6 +118,17 @@ int main()
 	Scene("golpe", 4.f, [](float T, FDustlineSoundParams& P)
 	{
 		P.Cyl = 6; P.Redline = 6000.f; P.Rpm = 1500.f; P.Load = 0.3f; P.Impact = (T > 1.f && T < 1.02f) ? 0.9f : 0.f;
+	});
+	// choques con grabaciones: flojo, fuerte contra roca, contra árbol que aguanta, árbol que se parte y roce continuo
+	Scene("choques", 12.f, [](float T, FDustlineSoundParams& P)
+	{
+		P.Cyl = 6; P.Redline = 6000.f; P.Rpm = 1400.f; P.Load = 0.2f;
+		auto At = [T](float A) { return T > A && T < A + 0.02f; };
+		if (At(0.6f)) { P.Impact = 0.25f; P.ImpactKind = 0; }
+		if (At(2.4f)) { P.Impact = 0.95f; P.ImpactKind = 0; }
+		if (At(5.0f)) { P.Impact = 0.7f; P.ImpactKind = 1; }
+		if (At(7.2f)) { P.Impact = 0.6f; P.ImpactKind = 2; }
+		if (T > 9.2f && T < 11.f) { P.Impact = 0.3f; P.ImpactKind = 3; }   // roce: no debe repetir el choque en cada fotograma
 	});
 	return 0;
 }

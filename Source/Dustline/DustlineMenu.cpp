@@ -377,7 +377,8 @@ TSharedRef<SWidget> FDustlineMenu::BuildPage(int32 P)
 		Add(SNew(SBox).HAlign(HAlign_Center)[ Text(FString::Printf(TEXT("Versión %s  ·  Unreal Engine 5.8"), kVersion), 18.f, Label2()) ]);
 		Add(Section(TEXT("Créditos")));
 		Add(Group({
-			Row(TEXT("Carrocerías"), Text(TEXT("Kenney · CC0"), 18.f, Label2())),
+			Row(TEXT("Carrocerías"), Text(TEXT("Modelado propio"), 18.f, Label2())),
+			Row(TEXT("Sonidos de choque"), Text(TEXT("Kenney · CC0"), 18.f, Label2())),
 			Row(TEXT("Texturas del terreno"), Text(TEXT("ambientCG · CC0"), 18.f, Label2())),
 			Row(TEXT("Vegetación y rocas"), Text(TEXT("Poly Haven · CC0"), 18.f, Label2())),
 			Row(TEXT("Código"), Text(TEXT("MIT · github.com/alefoncu/dustline"), 18.f, Label2())) }));

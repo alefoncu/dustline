@@ -139,7 +139,7 @@ void ADustlineCar::BeginPlay()
 {
 	Super::BeginPlay();
 	const TCHAR* Cmd = FCommandLine::Get();
-	{ float Eb = -1.0f; FParse::Value(Cmd, TEXT("expbias="), Eb); Cam->PostProcessSettings.bOverride_AutoExposureBias = true; Cam->PostProcessSettings.AutoExposureBias = Eb; Cam->PostProcessBlendWeight = 1.f; }
+	{ float Eb = -0.55f; FParse::Value(Cmd, TEXT("expbias="), Eb); Cam->PostProcessSettings.bOverride_AutoExposureBias = true; Cam->PostProcessSettings.AutoExposureBias = Eb; Cam->PostProcessBlendWeight = 1.f; }
 	int32 Model = 0;
 	if (FParse::Value(Cmd, TEXT("dmodel="), Model)) { Model = FMath::Clamp(Model, 0, NumModels() - 1); Setup = StockSetup(Model); if (!FParse::Param(Cmd, TEXT("stock"))) LoadSetupFromDisk(Model, Setup); Setup.Model = Model; }
 	else { FString Last; if (FFileHelper::LoadFileToString(Last, *(FPaths::ProjectSavedDir() / TEXT("Garage") / TEXT("last_model.txt")))) { { const int32 St = FCString::Atoi(*Last); Model = 0; for (int32 i = 0; i < NumModels(); ++i) if (GetModel(i).Style == St) Model = i; } Setup = StockSetup(Model); LoadSetupFromDisk(Model, Setup); Setup.Model = Model; } }
@@ -219,6 +219,32 @@ void ADustlineCar::BeginPlay()
 		}
 		UE_LOG(LogDustlineDrive, Display, TEXT("FORD puntos con esa profundidad: %d"), NDepth);
 		if (BestE < 1e8f) SetActorLocationAndRotation(BestP, FRotator(0.f, BestYaw, 0.f));
+	}
+	// salida normal: el campamento está en una loma; se busca el trozo más llano a menos de 250 m (sin agua ni árboles)
+	// y se orienta el coche a lo largo de la curva de nivel, para no arrancar inclinado ni cuesta abajo
+	{
+		FString Dummy; FString PoolDummy;
+		if (!FParse::Value(Cmd, TEXT("dpos="), Dummy, false) && !FParse::Value(Cmd, TEXT("dford="), Dummy, false) && !FParse::Value(Cmd, TEXT("dpool="), PoolDummy, false) && !FParse::Param(Cmd, TEXT("keepspawn")))
+		{
+			UWorld* Wsp = GetWorld(); FCollisionQueryParams Qs(SCENE_QUERY_STAT(SpawnPick), false, this);
+			auto Gz = [&](float X, float Y) { FHitResult H; return Wsp->LineTraceSingleByChannel(H, FVector(X, Y, 80000), FVector(X, Y, -20000), ECC_Visibility, Qs) ? (float)H.ImpactPoint.Z : -1e9f; };
+			const FVector C0 = GetActorLocation(); float Best = 1e9f; FVector2D BestP(C0.X, C0.Y); FVector2D BestFwd(0, 0); float BestSlope = 0.f;
+			for (float dy = -25000.f; dy <= 25000.f; dy += 1200.f) for (float dx = -25000.f; dx <= 25000.f; dx += 1200.f)
+			{
+				const float X = C0.X + dx, Y = C0.Y + dy; if (dx * dx + dy * dy > 25000.f * 25000.f) continue;
+				const float G = Gz(X, Y); if (G < -1e8f) continue;
+				float Lv; FVector2D Fl; if (WaterAt(X, Y, Lv, Fl) && Lv > G - 150.f) continue;
+				const float gx = (Gz(X + 400.f, Y) - Gz(X - 400.f, Y)) / 800.f, gy = (Gz(X, Y + 400.f) - Gz(X, Y - 400.f)) / 800.f;
+				const float Sl = FMath::Sqrt(gx * gx + gy * gy);
+				const float Sc = Sl * 1000.f + FMath::Sqrt(dx * dx + dy * dy) * 0.004f;
+				if (Sc >= Best) continue;
+				if (Wsp->OverlapBlockingTestByChannel(FVector(X, Y, G + 320.f), FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(260.f), Qs)) continue;
+				Best = Sc; BestP = FVector2D(X, Y); BestSlope = Sl; BestFwd = Sl > 0.02f ? FVector2D(-gy, gx).GetSafeNormal() : FVector2D(0, 0);
+			}
+			SetActorLocation(FVector(BestP.X, BestP.Y, 60000.f));
+			if (!BestFwd.IsZero()) { const FVector2D Cur(GetActorForwardVector().X, GetActorForwardVector().Y); SetActorRotation(FRotator(0.f, FMath::RadiansToDegrees(FMath::Atan2(BestFwd.Y, BestFwd.X)) + (FVector2D::DotProduct(Cur, BestFwd) < 0.f ? 180.f : 0.f), 0.f)); }
+			UE_LOG(LogDustlineDrive, Display, TEXT("SPAWN llano en %.0f,%.0f pendiente=%.3f (campamento %.0f,%.0f)"), BestP.X, BestP.Y, BestSlope, C0.X, C0.Y);
+		}
 	}
 	FHitResult Hit; const FVector L0 = GetActorLocation();
 	if (GetWorld()->LineTraceSingleByChannel(Hit, L0 + FVector(0, 0, 3000), L0 - FVector(0, 0, 80000), ECC_Visibility))
@@ -321,6 +347,7 @@ void ADustlineCar::StepPhysics(float dt, float Throttle, float Steer, bool bHand
 	float Te = EngineTorque(Rpm) * thr * (1.f + 0.5f * Setup.Turbo * TurboSpool) * (bBoost ? 1.15f : 1.f);
 	if (Rpm > Sp.Redline) Te *= FMath::Clamp(1.f - (Rpm - Sp.Redline) / 300.f, 0.f, 1.f);
 	if (ShiftT > 0.f) Te *= 0.3f;
+	if (Gear < 0) Te *= FMath::Clamp(1.f - (-vLong - 5.f) / 3.f, 0.f, 1.f);   // marcha atrás: tope de ~28 km/h
 	Te *= 1.f - 0.45f * FMath::Clamp(Damage[0], 0.f, 1.f);   // radiador / admisión dañados
 	if (!Sp.bDiesel && EngineBayWater > 0.f)   // gasolina con el encendido mojado: tirones y menos fuerza
 		Te *= 1.f - 0.55f * Smooth(0.f, 0.25f, EngineBayWater) * (0.6f + 0.4f * FMath::Abs(FMath::Sin(Clock * 11.f + SubStep * 0.37f)));
@@ -599,6 +626,8 @@ void ADustlineCar::StepPhysics(float dt, float Throttle, float Steer, bool bHand
 			const float Fn = FMath::Max(0.f, Kb * FMath::Min(d, 0.4f) - Cb * vn);
 			// la carrocería llega al suelo con velocidad (vuelco, caída, panza contra una roca): la chapa se hunde ahí
 			if (vn < -2.6f && DentCool[k] <= 0.f) { AddDent(Wp * 100.0, -BodyPlaneN[k], FMath::Clamp((-vn - 2.6f) * 4.5f, 0.f, 20.f), Top[k] ? 55.f : 45.f); DentCool[k] = 0.4f; }
+			// y suena: chapa contra el suelo (vuelco, caída, panza contra una roca)
+			if (vn < -1.8f) { const float Snd = FMath::Clamp((-vn - 1.2f) / 7.f, 0.f, 1.f); if (Snd > ImpactSnd) { ImpactSnd = Snd; ImpactKindSnd = 0; } }
 			const FVector vt = vp - BodyPlaneN[k] * vn;
 			const FVector Ft = vt.SizeSquared() > 1e-4 ? -vt.GetSafeNormal() * FMath::Min(0.55f * Fn, (float)vt.Size() * (float)mass * 3.f) : FVector::ZeroVector;
 			const FVector Fb = BodyPlaneN[k] * Fn + Ft;
@@ -807,7 +836,19 @@ void ADustlineCar::StepPhysics(float dt, float Throttle, float Steer, bool bHand
 				if (Dv > 12.f && Zone == 0) { bStalled = true; StallT = 0.f; }
 				UE_LOG(LogDustlineDrive, Display, TEXT("DRIVE choque dv=%.1f m/s zona=%d daños=%.2f/%.2f/%.2f/%.2f"), Dv, Zone, Damage[0], Damage[1], Damage[2], Damage[3]);
 			}
-			ImpactSnd = FMath::Max(ImpactSnd, FMath::Clamp(Dv / 10.f, 0.f, 1.f));
+			{
+				// contra qué ha sido: árbol/tronco (madera), roca o el terreno (piedra) u otra cosa (chapa)
+				const float Snd = FMath::Clamp(Dv / 10.f, 0.f, 1.f);
+				if (Snd > ImpactSnd)
+				{
+					ImpactSnd = Snd; ImpactKindSnd = 3;
+					const UPrimitiveComponent* Hc = Blocked.GetComponent();
+					const UStaticMeshComponent* Smc = Cast<UStaticMeshComponent>(Hc);
+					const FString Mn = (Smc && Smc->GetStaticMesh()) ? Smc->GetStaticMesh()->GetName() : FString();
+					if (Mn.Contains(TEXT("Fir")) || Mn.Contains(TEXT("tree")) || Mn.Contains(TEXT("trunk")) || Mn.Contains(TEXT("stump"))) ImpactKindSnd = 1;
+					else if (Mn.Contains(TEXT("rock")) || Mn.Contains(TEXT("stone")) || Mn.Contains(TEXT("boulder")) || (Hc && Hc->IsA<ULandscapeHeightfieldCollisionComponent>())) ImpactKindSnd = 0;
+				}
+			}
 			CamShake = FMath::Max(CamShake, FMath::Clamp(Dv / 8.f, 0.f, 1.f));
 		}
 	}
@@ -864,7 +905,8 @@ void ADustlineCar::UpdateCamera(float dt)
 	const float dist = M.L * 0.9f + 360.f + CamMode * 300.f, h = M.H + 130.f + CamMode * 80.f;
 	const FVector Loc = GetActorLocation() - FVector(0, 0, ZCom) + FVector(0, 0, M.H * 0.5f);
 	FVector CamPos = Loc - FVector(FMath::Cos(CamYaw), FMath::Sin(CamYaw), 0) * dist + FVector(0, 0, h);
-	FHitResult H; if (GetWorld()->LineTraceSingleByChannel(H, Loc + FVector(0, 0, 150), CamPos, ECC_Visibility)) CamPos = H.ImpactPoint + (Loc - CamPos).GetSafeNormal() * 30.f;
+	FHitResult H; FCollisionQueryParams CamQ(SCENE_QUERY_STAT(FollowCam), false, this);
+	if (GetWorld()->SweepSingleByChannel(H, Loc + FVector(0, 0, 150), CamPos, FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(35.f), CamQ)) CamPos = H.Location + (Loc - CamPos).GetSafeNormal() * 20.f;
 	// no meter la cámara bajo el agua
 	{ float Lv; FVector2D Fl; if (WaterAt(CamPos.X, CamPos.Y, Lv, Fl) && Lv > CamPos.Z - 40.f) CamPos.Z = Lv + 40.f; }
 	if (CamShake > 0.01f) { CamPos += FVector(FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f)) * CamShake * 18.f; CamShake *= FMath::Exp(-dt * 6.f); }
@@ -1312,7 +1354,7 @@ bool ADustlineCar::TryBreakTree(const FHitResult& Hit)
 	const float Lost = FMath::Min(vn, 2.5f + 0.25f * Hm);
 	Vel += n * Lost;
 	AddDent(Hit.ImpactPoint, -n, FMath::Clamp(Lost * 2.5f, 0.f, 12.f), 35.f);
-	ImpactSnd = FMath::Max(ImpactSnd, FMath::Clamp(Lost / 6.f, 0.3f, 1.f)); CamShake = FMath::Max(CamShake, 0.5f);
+	ImpactSnd = FMath::Max(ImpactSnd, FMath::Clamp(Lost / 6.f, 0.3f, 1.f)); ImpactKindSnd = 2; CamShake = FMath::Max(CamShake, 0.5f);
 	UE_LOG(LogDustlineDrive, Display, TEXT("DRIVE árbol partido: %.0f m de alto, a %.1f m/s (umbral %.1f)"), Hm, vn, Vth);
 	return true;
 }

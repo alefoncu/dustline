@@ -35,6 +35,9 @@ void ADustlineGameMode::BeginPlay()
 	// luz: sombras de contacto (piedras, ruedas y troncos asientan en el suelo) y más bruma de distancia (profundidad)
 	for (TObjectIterator<UDirectionalLightComponent> It; It; ++It) if (It->GetWorld() == W) { It->ContactShadowLength = 0.03f; It->MarkRenderStateDirty(); }
 	for (TObjectIterator<USkyAtmosphereComponent> It; It; ++It) if (It->GetWorld() == W) It->SetAerialPespectiveViewDistanceScale(2.2f);
+	// primera ejecución tras actualizar: calidad Alta (la Máxima daba ~18 fps en el M2 de 8 GB) y escala de render 85 %
+	if (FDustlineSettings::Get().JustMigrated()) { FDustlineSettings::Get().JustMigrated() = false; DustlineGfx::SetQuality(W, 2); }
+	FDustlineSettings::Get().ApplyGlobal();
 	DustlineGfx::ReapplyCritical(W);
 	// registro: shaders (PSO) que quedan por compilar al empezar (si es >0, con la estrategia 1 esos objetos no se veían)
 	UE_LOG(LogTemp, Display, TEXT("DUSTLINE pso pendientes=%u estrategia=%d"), PipelineStateCache::NumActivePrecacheRequests(), (int32)GetPSOPrecacheProxyCreationStrategy());

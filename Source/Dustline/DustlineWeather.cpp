@@ -150,8 +150,15 @@ void ADustlineWeather::Tick(float Dt)
 	Here = L; Here.Rain = RainVis; Here.Snowfall = SnowVis; Here.Cloud = CloudVis;
 	const float Precip = FMath::Clamp(RainVis + SnowVis, 0.f, 1.f);
 
-	if (Sun.IsValid()) Sun->SetIntensity(SunBase * (1.f - 0.78f * CloudVis));
-	if (Sky.IsValid()) Sky->SetIntensity(SkyBase * (1.f - 0.30f * CloudVis));
+	// bajo nubes la luz directa baja menos que antes (el coche salía casi negro) pero sus sombras se difuminan:
+	// con cielo cubierto no hay sombras duras ni largas
+	if (Sun.IsValid())
+	{
+		Sun->SetIntensity(SunBase * (1.f - 0.62f * CloudVis));
+		const float Sa = 1.f - 0.72f * CloudVis;
+		if (FMath::Abs(Sun->ShadowAmount - Sa) > 0.03f) { Sun->ShadowAmount = Sa; Sun->MarkRenderStateDirty(); }
+	}
+	if (Sky.IsValid()) Sky->SetIntensity(SkyBase * (1.f + 0.15f * CloudVis));
 	if (Fog.IsValid())
 	{
 		Fog->SetFogDensity(FogBase * (1.f + 2.5f * CloudVis + 9.f * RainVis + 16.f * SnowVis));

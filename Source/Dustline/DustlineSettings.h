@@ -11,13 +11,16 @@ struct FDustlineSettings
 	UPROPERTY() float Fov = 75.f;           // 60..110
 	UPROPERTY() bool bHUD = true;
 	UPROPERTY() bool bHints = true;
-	UPROPERTY() float RenderScale = 100.f;  // % (50..100)
+	UPROPERTY() float RenderScale = 85.f;   // % (50..100)
+	UPROPERTY() int32 Ver = 0;              // versión de los ajustes (para migrar valores por defecto)
 	UPROPERTY() bool bManual = false;      // cambio manual (Q/E)
 	UPROPERTY() bool bAbs = true;
 	UPROPERTY() bool bTc = true;           // control de tracción
 	UPROPERTY() float Volume = 80.f;       // % volumen general
 
 	static FDustlineSettings& Get();
+	/** Verdadero solo en la primera ejecución tras actualizar: aplicar la calidad gráfica por defecto del Mac pequeño. */
+	static bool& JustMigrated();
 	void Load();
 	void Save() const;
 	/** Aplica lo que no depende del coche (escala de render). */

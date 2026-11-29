@@ -12,9 +12,10 @@
 FDustlineSettings& FDustlineSettings::Get()
 {
 	static FDustlineSettings S; static bool bLoaded = false;
-	if (!bLoaded) { bLoaded = true; S.Load(); }
+	if (!bLoaded) { bLoaded = true; S.Load(); if (S.Ver < 1) { S.Ver = 1; S.RenderScale = 85.f; S.Save(); JustMigrated() = true; } }
 	return S;
 }
+bool& FDustlineSettings::JustMigrated() { static bool b = false; return b; }
 static FString SettingsPath() { return FPaths::ProjectSavedDir() / TEXT("Config") / TEXT("dustline_settings.json"); }
 void FDustlineSettings::Load()
 {

@@ -539,10 +539,17 @@ void ADustlineCar::UpdateGarageCamera(float Dt)
 			break;
 		}
 		const float d = (M.L * 1.05f + 360.f) * Zoom;
-		Tgt = W(FVector(0, 0, M.H * 0.45f));
-		Pos = W(FVector(FMath::Cos(GarageOrbit) * d, FMath::Sin(GarageOrbit) * d, M.H * 0.55f + 120.f * Zoom));
+		// la órbita gira alrededor de la vertical del mundo (en una ladera el coche está inclinado y la cámara se iba al suelo)
+		const FTransform Tw(FRotator(0.f, GetActorRotation().Yaw, 0.f), GetActorLocation());
+		Tgt = Tw.TransformPosition(FVector(0, 0, M.H * 0.45f - ZCom));
+		Pos = Tw.TransformPosition(FVector(FMath::Cos(GarageOrbit) * d, FMath::Sin(GarageOrbit) * d, M.H * 0.55f + 120.f * Zoom - ZCom));
 		break;
 	}
+	}
+	// nunca dentro del terreno: si el suelo sube más que la cámara, se levanta sobre él
+	{
+		FHitResult Hg; FCollisionQueryParams Qp(SCENE_QUERY_STAT(GarageCam), false, this);
+		if (GetWorld()->LineTraceSingleByChannel(Hg, Pos + FVector(0, 0, 400.f), Pos - FVector(0, 0, 400.f), ECC_Visibility, Qp)) Pos.Z = FMath::Max(Pos.Z, Hg.ImpactPoint.Z + 60.f);
 	}
 	if (!bGarageCamInit) { GarageCamPos = Pos; GarageCamTgt = Tgt; bGarageCamInit = true; }
 	const float a = 1.f - FMath::Exp(-4.f * Dt);
