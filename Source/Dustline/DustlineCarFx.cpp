@@ -7,6 +7,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogDustlineFx, Log, All);
 using namespace DustlineWorld;
@@ -40,7 +41,10 @@ void ADustlineCar::InitFx()
 	FxMesh = MkMesh(TEXT("FxMesh")); RutMesh = MkMesh(TEXT("RutMesh"));
 	if (UMaterialInterface* B = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Weather/M_Fx.M_Fx"))) FxMat = UMaterialInstanceDynamic::Create(B, this);
 	if (FParse::Param(FCommandLine::Get(), TEXT("audiodump") ) || FCString::Strifind(FCommandLine::Get(), TEXT("-audiodump=")))
-	{ DumpGen = MakeShared<FDustlineSoundGen>(); DumpGen->Init(48000); }
+	{
+		DumpGen = MakeShared<FDustlineSoundGen>(); DumpGen->Init(48000);
+		TArray<uint8> Bank; if (FFileHelper::LoadFileToArray(Bank, *(FPaths::ProjectContentDir() / TEXT("Data") / TEXT("impacts.bin")))) DumpGen->LoadImpactBank(Bank.GetData(), (size_t)Bank.Num());
+	}
 }
 
 void ADustlineCar::UpdateFx(float Dt)
@@ -247,7 +251,7 @@ void ADustlineCar::UpdateSound(float Dt)
 	const FVector L = GetActorLocation(); const FLocal Wx = WeatherAt(L.X, L.Y);
 	P.Rain = Wx.Rain + 0.5f * Wx.Snowfall * 0.f; P.Wind = Wx.Wind.Size();
 	if (PrevThr > 0.6f && LastThr < 0.1f && TurboSpool > 0.5f && Setup.Turbo > 0.2f) P.BlowOff = 1.f;
-	P.Impact = ImpactSnd; ImpactSnd = 0.f;
+	P.Impact = ImpactSnd; P.ImpactKind = ImpactKindSnd; ImpactSnd = 0.f;
 	P.Volume = S.Volume / 100.f * (bPaused ? 0.25f : 1.f) * ((bGarage || bShowcase) ? 0.6f : 1.f);
 	if (Synth) Synth->SetParams(P);
 	if (DumpGen.IsValid())

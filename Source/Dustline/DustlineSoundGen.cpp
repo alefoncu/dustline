@@ -15,7 +15,9 @@
  *    lluvia de piedras en grava, salpicadura de barro, nieve que sale despedida.
  *  - Agua: corriente y burbujas (cada una con su tono que sube, como las de verdad) y golpe al entrar.
  *  - Lluvia: miles de gotas sueltas (unas en el suelo, otras tintineando en la chapa) y su siseo; viento con rachas.
- *  - Golpes: estampido grave y chapa que vibra.
+ *  - Golpes: grabaciones reales de golpes (Kenney, CC0) mezcladas en capas según la fuerza y contra qué se choca
+ *    (sordo + metal + chapa, madera en los árboles, cristal y restos sueltos en los fuertes), con su tono bajado para
+ *    la masa de un coche; debajo, estampido grave y vibración de la carrocería sintetizados.
  */
 namespace
 {
@@ -122,12 +124,18 @@ void FDustlineSoundGen::Render(const FDustlineSoundParams& P, float* Out, int N)
 	if (bFirst) { for (int i = 0; i < 16; ++i) Sm[i] = Tgt[i]; bFirst = false; }
 	const float K = 1.f - std::exp(-1.f / (SR * 0.035f));
 	if (P.Splash > Splash) { Splash = P.Splash; SplashBubbles = P.Splash; }
+	CrashHold *= std::exp(-(float)N / (SR * 0.7f));
 	if (P.Impact > 0.05f && P.Impact > Thud)
 	{
 		Thud = P.Impact;
-		static const float Modes[4] = { 190.f, 433.f, 761.f, 1274.f };
-		for (float M : Modes) Spawn(0.22f * P.Impact * (0.6f + 0.4f * Rand01()), M * (0.97f + 0.06f * Rand01()), 0.18f + 0.15f * Rand01(), 1.f, false);
+		if (Clips.empty())
+		{
+			static const float Modes[4] = { 190.f, 433.f, 761.f, 1274.f };
+			for (float M : Modes) Spawn(0.22f * P.Impact * (0.6f + 0.4f * Rand01()), M * (0.97f + 0.06f * Rand01()), 0.18f + 0.15f * Rand01(), 1.f, false);
+		}
 	}
+	// las capas grabadas solo si el golpe es claramente nuevo (no en cada fotograma de un roce contra el mismo árbol)
+	if (!Clips.empty() && P.Impact > 0.06f && P.Impact > CrashHold * 1.35f) { Crash(P.Impact, P.ImpactKind); CrashHold = P.Impact; }
 	if (P.BlowOff > 0.5f && Blow < 0.1f) { Blow = std::min(1.f, P.BlowOff); BlowF = 3600.f; }
 	const float Redline = std::max(P.Redline, 2000.f);
 
@@ -273,12 +281,81 @@ void FDustlineSoundGen::Render(const FDustlineSoundParams& P, float* Out, int N)
 
 		// ---------------- golpes ----------------
 		const float ThudS = ThudLp.Run(Noise()) * Thud * 2.4f; Thud *= std::exp(-1.f / (SR * 0.11f));
-		const float Rattle = (RattleA.Run(Noise()) + RattleB.Run(Noise()) + RattleC.Run(Noise()) + RattleD.Run(Noise())) * Thud * 0.9f;
+		const float Rattle = (RattleA.Run(Noise()) + RattleB.Run(Noise()) + RattleC.Run(Noise()) + RattleD.Run(Noise())) * Thud * (Clips.empty() ? 0.9f : 0.3f);
 
 		float Vo = 0.f; for (FVoice& Vc : Voices) Vo += Kick(Vc);
+		// grabaciones: lectura con interpolación lineal al ritmo (tono) de cada capa y paso bajo propio
+		for (FClipVoice& C : ClipV)
+		{
+			if (C.Clip < 0) continue;
+			if (C.Wait > 0.f) { C.Wait -= 1.f; continue; }
+			const std::vector<float>& S = Clips[C.Clip].S;
+			const size_t I = (size_t)C.Pos;
+			if (I + 1 >= S.size()) { C.Clip = -1; continue; }
+			const float Fr = (float)(C.Pos - (double)I);
+			const float X0 = S[I] + (S[I + 1] - S[I]) * Fr;
+			C.Lp += C.LpA * (X0 - C.Lp);
+			Vo += C.Lp * C.Gain;
+			C.Pos += C.Rate;
+		}
 
 		float X = EngineOut + Roll + Rumble + Slosh + SnowCreak + GrassS + Squeal + WadeS + SplashS + RainS + WindS + ThudS + Rattle + Vo;
 		X = MasterHp.Run(X) * Sm[14];
 		Out[n] = Soft(X * 1.15f) * 0.9f;
 	}
+}
+
+// ---------------- choques con grabaciones ----------------
+bool FDustlineSoundGen::LoadImpactBank(const unsigned char* Data, size_t Size)
+{
+	Clips.clear(); for (std::vector<int>& B : ByCat) B.clear();
+	if (!Data || Size < 8 || Data[0] != 'D' || Data[1] != 'L' || Data[2] != 'S' || Data[3] != '1') return false;
+	auto U32 = [Data](size_t O) { return (uint32_t)Data[O] | ((uint32_t)Data[O + 1] << 8) | ((uint32_t)Data[O + 2] << 16) | ((uint32_t)Data[O + 3] << 24); };
+	const uint32_t Cnt = U32(4); size_t O = 8;
+	for (uint32_t i = 0; i < Cnt && O + 8 <= Size; ++i)
+	{
+		const int Cat = Data[O]; const uint32_t Ns = U32(O + 4); O += 8;
+		if (O + (size_t)Ns * 2 > Size || Cat < 0 || Cat > 6) break;
+		FClip C; C.Cat = Cat; C.S.resize(Ns);
+		for (uint32_t k = 0; k < Ns; ++k) C.S[k] = (float)(int16_t)(Data[O + 2 * k] | (Data[O + 2 * k + 1] << 8)) / 32768.f;
+		O += (size_t)Ns * 2;
+		ByCat[Cat].push_back((int)Clips.size()); Clips.push_back(std::move(C));
+	}
+	return !Clips.empty();
+}
+
+void FDustlineSoundGen::Layer(int Cat, float Gain, float Rate, float DelaySec, float LpHz)
+{
+	if (Cat < 0 || Cat > 6 || ByCat[Cat].empty() || Gain < 0.005f) return;
+	FClipVoice& V = ClipV[ClipW]; ClipW = (ClipW + 1) % 24;
+	V.Clip = ByCat[Cat][(size_t)(Rand01() * ByCat[Cat].size()) % ByCat[Cat].size()];
+	V.Pos = 0.0; V.Rate = Rate * 48000.0 / SR; V.Gain = Gain; V.Wait = DelaySec * SR; V.Lp = 0.f;
+	V.LpA = 1.f - std::exp(-2.f * kPi * std::min(LpHz, 0.45f * SR) / SR);
+}
+
+void FDustlineSoundGen::Crash(float S, int Kind)
+{
+	S = Clamp01(S);
+	const float Lp = 2200.f + 10000.f * S;             // los golpes flojos suenan apagados (se oyen desde dentro)
+	auto R = [this](float A, float B) { return A + (B - A) * Rand01(); };
+	// golpe sordo: la masa del coche (tono bajado ~una octava)
+	Layer(0, 0.95f * std::pow(S, 0.6f), R(0.48f, 0.62f), 0.f, 900.f + 1500.f * S);
+	if (Kind == 1 || Kind == 2)
+	{
+		// árbol: madera grave + la chapa que cede; si se parte, el crujido de la madera llega un poco después
+		Layer(4, 0.85f * S, R(0.5f, 0.66f), 0.004f, Lp);
+		Layer(2, 0.45f * S, R(0.72f, 0.86f), 0.012f, Lp);
+		if (Kind == 2) { Layer(4, 0.7f * S + 0.15f, R(0.42f, 0.52f), R(0.05f, 0.09f), Lp); Layer(4, 0.4f * S, R(0.8f, 1.0f), R(0.14f, 0.22f), Lp); }
+	}
+	else
+	{
+		// roca o cualquier otra cosa: metal grueso + chapa que vibra (+ piedra si es roca)
+		Layer(1, 0.8f * S, R(0.62f, 0.8f), 0.f, Lp);
+		Layer(2, 0.6f * S, R(0.7f, 0.85f), R(0.008f, 0.02f), Lp);
+		if (Kind == 0) Layer(6, 0.35f * S, R(0.75f, 0.95f), 0.006f, Lp);
+	}
+	// golpe fuerte: se rompe algún cristal (faro, retrovisor) y caen restos sueltos un momento después
+	if (S > 0.55f) Layer(3, std::min(0.9f, (S - 0.45f) * 1.4f), R(0.88f, 1.05f), R(0.025f, 0.07f), 14000.f);
+	const int Debris = (int)(S * 4.f);
+	for (int i = 0; i < Debris; ++i) Layer(5, 0.16f * S * R(0.6f, 1.f), R(0.9f, 1.25f), R(0.09f, 0.45f), 9000.f);
 }

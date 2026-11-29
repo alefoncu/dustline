@@ -17,6 +17,7 @@ prototype-swift/*.app
 .DS_Store
 *.log
 # datos horneados con el mundo (tools/rebuild_world.sh los regenera)
-Content/Data/
+Content/Data/*
 Content/Water/Rivers/
 Content/Terrain/T_SurfaceMask.uasset
+!Content/Data/impacts.bin

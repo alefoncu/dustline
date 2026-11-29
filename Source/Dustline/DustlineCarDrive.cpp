@@ -599,6 +599,8 @@ void ADustlineCar::StepPhysics(float dt, float Throttle, float Steer, bool bHand
 			const float Fn = FMath::Max(0.f, Kb * FMath::Min(d, 0.4f) - Cb * vn);
 			// la carrocería llega al suelo con velocidad (vuelco, caída, panza contra una roca): la chapa se hunde ahí
 			if (vn < -2.6f && DentCool[k] <= 0.f) { AddDent(Wp * 100.0, -BodyPlaneN[k], FMath::Clamp((-vn - 2.6f) * 4.5f, 0.f, 20.f), Top[k] ? 55.f : 45.f); DentCool[k] = 0.4f; }
+			// y suena: chapa contra el suelo (vuelco, caída, panza contra una roca)
+			if (vn < -1.8f) { const float Snd = FMath::Clamp((-vn - 1.2f) / 7.f, 0.f, 1.f); if (Snd > ImpactSnd) { ImpactSnd = Snd; ImpactKindSnd = 0; } }
 			const FVector vt = vp - BodyPlaneN[k] * vn;
 			const FVector Ft = vt.SizeSquared() > 1e-4 ? -vt.GetSafeNormal() * FMath::Min(0.55f * Fn, (float)vt.Size() * (float)mass * 3.f) : FVector::ZeroVector;
 			const FVector Fb = BodyPlaneN[k] * Fn + Ft;
@@ -807,7 +809,19 @@ void ADustlineCar::StepPhysics(float dt, float Throttle, float Steer, bool bHand
 				if (Dv > 12.f && Zone == 0) { bStalled = true; StallT = 0.f; }
 				UE_LOG(LogDustlineDrive, Display, TEXT("DRIVE choque dv=%.1f m/s zona=%d daños=%.2f/%.2f/%.2f/%.2f"), Dv, Zone, Damage[0], Damage[1], Damage[2], Damage[3]);
 			}
-			ImpactSnd = FMath::Max(ImpactSnd, FMath::Clamp(Dv / 10.f, 0.f, 1.f));
+			{
+				// contra qué ha sido: árbol/tronco (madera), roca o el terreno (piedra) u otra cosa (chapa)
+				const float Snd = FMath::Clamp(Dv / 10.f, 0.f, 1.f);
+				if (Snd > ImpactSnd)
+				{
+					ImpactSnd = Snd; ImpactKindSnd = 3;
+					const UPrimitiveComponent* Hc = Blocked.GetComponent();
+					const UStaticMeshComponent* Smc = Cast<UStaticMeshComponent>(Hc);
+					const FString Mn = (Smc && Smc->GetStaticMesh()) ? Smc->GetStaticMesh()->GetName() : FString();
+					if (Mn.Contains(TEXT("Fir")) || Mn.Contains(TEXT("tree")) || Mn.Contains(TEXT("trunk")) || Mn.Contains(TEXT("stump"))) ImpactKindSnd = 1;
+					else if (Mn.Contains(TEXT("rock")) || Mn.Contains(TEXT("stone")) || Mn.Contains(TEXT("boulder")) || (Hc && Hc->IsA<ULandscapeHeightfieldCollisionComponent>())) ImpactKindSnd = 0;
+				}
+			}
 			CamShake = FMath::Max(CamShake, FMath::Clamp(Dv / 8.f, 0.f, 1.f));
 		}
 	}
@@ -1312,7 +1326,7 @@ bool ADustlineCar::TryBreakTree(const FHitResult& Hit)
 	const float Lost = FMath::Min(vn, 2.5f + 0.25f * Hm);
 	Vel += n * Lost;
 	AddDent(Hit.ImpactPoint, -n, FMath::Clamp(Lost * 2.5f, 0.f, 12.f), 35.f);
-	ImpactSnd = FMath::Max(ImpactSnd, FMath::Clamp(Lost / 6.f, 0.3f, 1.f)); CamShake = FMath::Max(CamShake, 0.5f);
+	ImpactSnd = FMath::Max(ImpactSnd, FMath::Clamp(Lost / 6.f, 0.3f, 1.f)); ImpactKindSnd = 2; CamShake = FMath::Max(CamShake, 0.5f);
 	UE_LOG(LogDustlineDrive, Display, TEXT("DRIVE árbol partido: %.0f m de alto, a %.1f m/s (umbral %.1f)"), Hm, vn, Vth);
 	return true;
 }

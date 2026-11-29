@@ -2,6 +2,8 @@
 // Generador de sonido del coche, en C++ puro (sin Unreal): se usa en el juego (hilo de audio) y en el programa de pruebas
 // tools/soundlab, que renderiza escenas a WAV para escucharlas y revisar su espectro sin abrir el juego.
 #include <cstdint>
+#include <cstddef>
+#include <vector>
 
 /** Estado del coche y del entorno que alimenta el sonido (lo escribe el hilo de juego, lo lee el de audio). */
 struct FDustlineSoundParams
@@ -18,6 +20,7 @@ struct FDustlineSoundParams
 	float Volume = 0.8f;
 	float BlowOff = 0.f;      // soltar gas con el turbo cargado
 	float Impact = 0.f;       // golpe (se consume en el audio)
+	int ImpactKind = 0;       // contra qué: 0 roca/suelo, 1 árbol (madera), 2 árbol que se parte, 3 otro (chapa, objeto)
 };
 
 namespace DustlineSnd
@@ -52,6 +55,9 @@ class FDustlineSoundGen
 public:
 	void Init(int InSampleRate);
 	void Render(const FDustlineSoundParams& P, float* Out, int N);
+	/** Carga las grabaciones de golpes (Content/Data/impacts.bin, formato DLS1). Sin ellas los choques son solo sintéticos. */
+	bool LoadImpactBank(const unsigned char* Data, size_t Size);
+	int NumImpactClips() const { return (int)Clips.size(); }
 private:
 	float SR = 48000.f;
 	uint32_t Rng = 22222u;
@@ -82,6 +88,15 @@ private:
 	DustlineSnd::FBiquad WadeBp, SplashLp, RainHp, RainLp, DropHp, WindLp, WindLp2, ThudLp, RattleA, RattleB, RattleC, RattleD;
 	float Splash = 0.f, SplashBubbles = 0.f, Thud = 0.f, Gust = 0.f, GustT = 0.f, WadeMod = 0.f;
 	DustlineSnd::FBiquad MasterHp;
+
+	// ---- choques con grabaciones reales (CC0) mezcladas en capas: golpe sordo, metal, chapa, cristal, madera, restos ----
+	struct FClip { int Cat = 0; std::vector<float> S; };
+	std::vector<FClip> Clips; std::vector<int> ByCat[7];
+	struct FClipVoice { int Clip = -1; double Pos = 0.0, Rate = 1.0; float Gain = 0.f, Wait = 0.f, LpA = 1.f, Lp = 0.f, Pan = 0.f; };
+	FClipVoice ClipV[24]; int ClipW = 0;
+	float CrashHold = 0.f;   // nivel del último choque (decae): evita repetir capas en cada roce
+	void Layer(int Cat, float Gain, float Rate, float DelaySec, float LpHz);
+	void Crash(float S, int Kind);
 	void Spawn(float Amp, float Freq, float DecaySec, float Chirp, bool bNoise);
 	void SetupEngine(int Cyl);
 };
