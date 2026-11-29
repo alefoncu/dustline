@@ -158,7 +158,7 @@ void ADustlineWeather::Tick(float Dt)
 		const float Sa = 1.f - 0.72f * CloudVis;
 		if (FMath::Abs(Sun->ShadowAmount - Sa) > 0.03f) { Sun->ShadowAmount = Sa; Sun->MarkRenderStateDirty(); }
 	}
-	if (Sky.IsValid()) Sky->SetIntensity(SkyBase * (1.f + 0.15f * CloudVis));
+	if (Sky.IsValid()) Sky->SetIntensity(SkyBase * (1.f + 0.40f * CloudVis));
 	if (Fog.IsValid())
 	{
 		Fog->SetFogDensity(FogBase * (1.f + 2.5f * CloudVis + 9.f * RainVis + 16.f * SnowVis));
