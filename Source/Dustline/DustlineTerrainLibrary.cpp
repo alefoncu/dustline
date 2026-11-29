@@ -1222,7 +1222,7 @@ int32 UDustlineTerrainLibrary::BakeWorldData(UObject* WorldContextObject, UMater
 		FString Txt; for (const FPoi& P : GPois) Txt += FString::Printf(TEXT("%s;%d;%.0f;%.0f;%.0f\n"), *P.Name, P.Kind, P.P.X, P.P.Y, SampleGrid(GHeightCm, P.P.X, P.P.Y, 0.f));
 		FFileHelper::SaveStringToFile(Txt, *(Dir / TEXT("pois.txt")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
 		// pistas (polilíneas en cm, un punto cada ~6 m) para pruebas y futuras ayudas de navegación
-		FString Tr; for (const TArray<FVector2D>& L : GTrailLines) { for (int32 i = 0; i < L.Num(); i += 1) Tr += FString::Printf(TEXT("%.0f,%.0f;"), L[i].X, L[i].Y); Tr += FString::Printf(TEXT("%.0f,%.0f\n"), L.Last().X, L.Last().Y); }
+		FString Tr; for (const TArray<FVector2D>& L : GTrailLines) { for (int32 i = 0; i + 1 < L.Num(); ++i) Tr += FString::Printf(TEXT("%.0f,%.0f;"), L[i].X, L[i].Y); Tr += FString::Printf(TEXT("%.0f,%.0f\n"), L.Last().X, L.Last().Y); }
 		FFileHelper::SaveStringToFile(Tr, *(Dir / TEXT("trails.txt")));
 		// mapa 1024² (relieve sombreado, agua, pistas) para la pantalla de mapa
 		const int32 MN = 1024; TArray<FColor> Img; Img.SetNumUninitialized(MN * MN);

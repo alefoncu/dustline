@@ -200,9 +200,8 @@ void ADustlineCar::BuildEngine()
 {
 	const FDustlineModel& M = GetModel(Setup.Model);
 	const float gc = GroundClearance(), cc = Setup.EngineCC;
-	int32 n = FMath::Clamp(FMath::RoundToInt(cc / 650.f), 2, 12);
-	const bool bV = n > 6 || (cc > 3000.f && n >= 6);
-	if (bV && (n % 2)) n += 1;
+	const int32 n = EngineCylinders(cc);
+	const bool bV = n >= 6;
 	const int32 banks = bV ? 2 : 1, perBank = bV ? (n + 1) / 2 : n;
 	const float dcc = cc / n, bore = 8.f * FMath::Pow(dcc / 500.f, 1.f / 3.f), pitch = bore * 1.25f;
 	const float len = perBank * pitch + 10.f, hl = len * 0.5f;

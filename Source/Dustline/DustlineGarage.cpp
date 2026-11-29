@@ -57,9 +57,8 @@ ADustlineCar::FGarageStats ADustlineCar::StatsFor(const FDustlineSetup& S) const
 	R.Mass = FMath::Max(450.f, M.Mass + (S.EngineCC - M.CC) * 0.065f + (S.Turbo - M.Turbo) * 30.f + (wheelMass - stock) + S.Ballast + (S.TravelM - M.Travel) * 60.f + (S.bRack ? 45.f : 0.f) + (S.bSnorkel ? 6.f : 0.f));
 	R.VMaxKmh = 34.f * (S.TireRadiusM / 0.46f) * (1.f + 0.12f * S.Turbo) * (M.Style == 2 ? 0.8f : 1.f) * 3.6f;
 	R.PowerToWeight = R.PeakHP / R.Mass * 1000.f;
-	R.Clearance = GroundClearance();
-	int32 cyl = FMath::Clamp(FMath::RoundToInt(S.EngineCC / 650.f), 2, 12); if (cyl > 6 && (cyl % 2)) cyl += 1;
-	R.Cyl = cyl;
+	R.Clearance = GroundClearance(S);
+	R.Cyl = EngineCylinders(S.EngineCC);
 	return R;
 }
 
@@ -71,7 +70,7 @@ struct FPart { FString Name, Desc; TFunction<void(FDustlineSetup&)> Apply; TFunc
 bool Eq(float a, float b) { return FMath::IsNearlyEqual(a, b, 0.006f); }
 FString EngDesc(float cc)
 {
-	int32 cyl = FMath::Clamp(FMath::RoundToInt(cc / 650.f), 2, 12); if (cyl > 6 && (cyl % 2)) cyl += 1;
+	const int32 cyl = ADustlineCar::EngineCylinders(cc);
 	const TCHAR* Rasgo = cc < 2000.f ? TEXT("Tapa de plástico lisa") : (cc < 2800.f ? TEXT("Cubierta con nervios") : (cc < 3600.f ? TEXT("Pleno pulido") : (cc < 4800.f ? TEXT("Filtro redondo clásico") : (cc < 6300.f ? TEXT("Filtro cónico rojo") : (cc < 8000.f ? TEXT("Trompetas de admisión") : TEXT("Supercargador"))))));
 	return FString::Printf(TEXT("%.1f L  ·  %d cil.  ·  %.0f CV  ·  %s"), cc / 1000.f, cyl, cc * 0.065f, Rasgo);
 }
@@ -308,7 +307,23 @@ void ADustlineCar::CloseGarage()
 	if (!bGarage) return;
 	bGarage = false;
 	if (GEngine && GEngine->GameViewport && GarageWidget.IsValid()) GEngine->GameViewport->RemoveViewportWidgetContent(GarageWidget.ToSharedRef());
-	GarageWidget.Reset(); SetXRay(false); SaveSetupToDisk();
+	GarageWidget.Reset();
+	if (bSetupDirty) NoteSetupChange();
+	if (bSetupDirty || bRebuildPending)
+	{
+		bSetupDirty = bRebuildPending = false;
+		SwEngine = SwWheels = SwSusp = SwModel = FSwap{};
+		PaintShown = Setup.Paint;
+		AnimPaint = 1.f;
+		Rebuild();
+	}
+	else
+	{
+		SwEngine = SwWheels = SwSusp = SwModel = FSwap{};
+	}
+	XLift = 0.f;
+	SetXRay(false);
+	SaveSetupToDisk();
 	TFunction<void()> Cb = MoveTemp(OnGarageClosed); OnGarageClosed = nullptr;
 	if (Cb) { Cb(); return; }
 	if (APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr) { PC->SetShowMouseCursor(false); PC->SetInputMode(FInputModeGameOnly()); }
@@ -336,7 +351,12 @@ bool ADustlineCar::NoteSetupChange()
 	const FDustlineSetup& A = LastSetup; const FDustlineSetup& B = Setup;
 	auto Ne = [](float a, float b) { return !FMath::IsNearlyEqual(a, b, 0.004f); };
 	auto Start = [this](FSwap& W, float Stag) { if (W.S != ESwap::Out) { W.S = ESwap::Out; W.T = 0.f; W.D0 = W.D; } W.Stag = Stag; bRebuildPending = true; };
-	if (A.Model != B.Model) Start(SwModel, 0.f);
+	if (A.Model != B.Model)
+	{
+		bLowRange = false;
+		bDiffLock = Hd().bLockers;
+		Start(SwModel, 0.f);
+	}
 	else
 	{
 		if (Ne(A.EngineCC, B.EngineCC) || Ne(A.Turbo, B.Turbo)) Start(SwEngine, 0.f);
@@ -428,7 +448,7 @@ void ADustlineCar::BodyTest()
 	static int32 Phase = -1; const float T = Clock - 5.f; if (T < 0.f) return;
 	int32 BM = -1; FParse::Value(FCommandLine::Get(), TEXT("bodymodel="), BM);
 	const float Per = 14.f; const int32 Mi = BM >= 0 ? BM : (int32)(T / Per); const float Lt = FMath::Fmod(T, Per);
-	if (Mi >= NumModels() || (BM >= 0 && T >= Per)) { FPlatformMisc::RequestExit(false); return; }
+	if (Mi >= NumModels() || (BM >= 0 && T >= Per)) { WriteAudioDump(); FPlatformMisc::RequestExit(false); return; }
 	static const bool bOrtho = FParse::Param(FCommandLine::Get(), TEXT("bodyortho"));
 	static const float AngP[] = { 0.62f, 1.5708f, 0.f, 2.5f }, AngO[] = { 0.62f, 1.5708f, 0.f, 3.75f };
 	static const TCHAR* TagP[] = { TEXT("f34"), TEXT("side"), TEXT("front"), TEXT("r34") };
@@ -441,6 +461,7 @@ void ADustlineCar::BodyTest()
 		if (Step == 0) { SelectModel(Mi); Setup = StockSetup(Mi); if (FParse::Param(FCommandLine::Get(), TEXT("dequip"))) Setup.bSnorkel = Setup.bRack = true; bSetupDirty = true; if (!bShowcase) EnterShowcase(); OrbitSpeed = 0.f; }
 		GarageOrbit = Ang[Step];
 	}
+	{ static int32 Smashed = -1; if (Step == 0 && St > 1.8f && Smashed != Mi && FParse::Param(FCommandLine::Get(), TEXT("bodysmash"))) { Smashed = Mi; SmashTest(); } }
 	if (St > 2.7f && St < 2.8f) { static int32 Last = -1; if (Last != Phase) { Last = Phase; FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("/Volumes/SSD/UE-Cache/bd_%d_%s.png"), Mi, Tag[Step]), false, false); } }
 }
 
@@ -513,7 +534,9 @@ void ADustlineCar::UiDemo()
 
 void ADustlineCar::UpdateGarageCamera(float Dt)
 {
-	if (CamFovDefault > 0.f) Cam->SetFieldOfView(CamFovDefault);   // por si venía de la cámara del conductor
+	if (Body && Body->GetProcMeshSection(SGlass) && !Body->IsMeshSectionVisible(SGlass))
+		Body->SetMeshSectionVisible(SGlass, true);
+	Cam->SetFieldOfView(FDustlineSettings::Get().Fov);
 	const FDustlineModel& M = GetModel(Setup.Model);
 	const FTransform T = GetActorTransform(); const FVector Off(0, 0, ZCom);
 	auto W = [&](const FVector& Local) { return T.TransformPosition(Local - Off); };

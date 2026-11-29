@@ -174,7 +174,16 @@ bool WaterAt(float X, float Y, float& OutLevel, FVector2D& OutFlow)
 		WSum += Ws[k]; L += Ws[k] * ((float)Lv - 1000.f); Vx += Ws[k] * (float)(int8)C[0] / 20.f; Vy += Ws[k] * (float)(int8)C[1] / 20.f;
 	}
 	if (WSum < 0.15f) return false;   // en la orilla: solo cuenta si hay agua alrededor de verdad
-	OutLevel = L / WSum; OutFlow = FVector2D(Vx, Vy) / WSum;
+	OutLevel = L / WSum;
+	OutFlow = FVector2D(Vx, Vy) / WSum;
+	// La grava de un vado se hornea al 100 %. Su transición conserva la corriente del cauce alrededor.
+	constexpr double FordMaxFlow = 0.9;
+	const double FlowSpeed = OutFlow.Size();
+	if (FlowSpeed > FordMaxFlow)
+	{
+		const double Ford = Smooth(0.74f, 0.98f, SampleMask(X, Y).Gravel);
+		OutFlow *= FMath::Lerp(1.0, FordMaxFlow / FlowSpeed, Ford);
+	}
 	return true;
 }
 
@@ -250,14 +259,14 @@ void Submerge(FGround& G, float DepthM, float FlowMs, int32 Tire)
 	W[SSnow] *= 1.f - A; W[SIce] *= 1.f - A; W[STallGrass] *= 1.f - A; W[SGrass] *= 1.f - 0.7f * A; W[SDirt] += Gone;
 	// corriente viva: cantos rodados y grava lavada; agua quieta: limo blando que se traga la rueda
 	const float Fast = Smooth(0.35f, 1.4f, FlowMs), Still = 1.f - Smooth(0.15f, 0.7f, FlowMs);
-	const float Silt = Still * Smooth(0.25f, 0.9f, DepthM);   // el limo se deposita en el agua quieta y honda; la orilla es tierra mojada
+	const float Ford = Smooth(0.74f, 0.98f, W[SGravel]);
+	const float Silt = (1.f - Ford) * Still * Smooth(0.25f, 0.9f, DepthM);
 	Layer(SMud, A * Silt * 0.5f);
 	Layer(SGravel, A * Fast * 0.7f);
 	Layer(SRock, A * Fast * Smooth(1.2f, 2.5f, FlowMs) * 0.4f);
 	Mix(G, T, 1.f);
 	// las piedras del cauce tienen verdín (resbalan) y el limo hunde más
 	const float Stones = W[SGravel] + W[SRock];
-	const float Ford = Smooth(0.7f, 0.95f, W[SGravel] * (1.f - Fast * 0.7f));   // vado de grava compactada (máscara): sin verdín
 	G.Mu *= 1.f - A * 0.22f * Stones * (1.f - Ford) * (T == 3 ? 0.5f : 1.f);
 	G.Sink += A * Silt * 0.03f * GTireSink[T];
 	G.Bump += A * Fast * 0.012f;

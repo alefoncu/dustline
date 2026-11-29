@@ -21,7 +21,7 @@ using namespace DustlineWorld;
  */
 namespace
 {
-	constexpr int32 MaxParts = 700, MaxRut = 350;
+	constexpr int32 MaxParts = 700, MaxRut = 600;
 	FORCEINLINE float Rand01(FRandomStream& R) { return R.FRand(); }
 	FRandomStream GFxRng(4242);
 }
@@ -39,6 +39,8 @@ void ADustlineCar::InitFx()
 		M->SetCollisionEnabled(ECollisionEnabled::NoCollision); M->SetCastShadow(false); M->bUseAsyncCooking = false;
 		return M; };
 	FxMesh = MkMesh(TEXT("FxMesh")); RutMesh = MkMesh(TEXT("RutMesh"));
+	RutMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Weather/M_Rut.M_Rut"));
+	RutRelief = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Weather/M_RutRelief.M_RutRelief"));
 	if (UMaterialInterface* B = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Weather/M_Fx.M_Fx"))) FxMat = UMaterialInstanceDynamic::Create(B, this);
 	if (FParse::Param(FCommandLine::Get(), TEXT("audiodump") ) || FCString::Strifind(FCommandLine::Get(), TEXT("-audiodump=")))
 	{
@@ -50,14 +52,16 @@ void ADustlineCar::InitFx()
 void ADustlineCar::UpdateFx(float Dt)
 {
 	if (!FxMesh) return;
-	if (!bGarage && !bShowcase && !bPaused) { EmitFx(Dt); UpdateRuts(Dt); }
+	const bool bFrozen = bPaused || bMapOpen;
+	if (!bGarage && !bShowcase && !bFrozen) { UpdateTraction(Dt); EmitFx(Dt); UpdateRuts(Dt); UpdateDamageFx(Dt); }
+	else { StuckT = 0.f; StuckKind = 0; bSpinning = false; for (float& s : SlipVis) s = 0.f; }
 	// ---- simular y dibujar partículas ----
 	for (int32 i = Parts.Num() - 1; i >= 0; --i)
 	{
 		FFxPart& p = Parts[i];
-		p.Age += bPaused ? 0.f : Dt;
+		p.Age += bFrozen ? 0.f : Dt;
 		if (p.Age >= p.Life) { Parts.RemoveAtSwap(i, EAllowShrinking::No); continue; }
-		if (bPaused) continue;
+		if (bFrozen) continue;
 		p.V.Z -= p.Grav * 100.f * Dt;
 		p.V *= FMath::Exp(-p.Drag * Dt);
 		p.P += p.V * Dt;
@@ -81,6 +85,30 @@ void ADustlineCar::UpdateFx(float Dt)
 	UpdateSound(Dt);
 }
 
+// Patinaje de cada rueda y detección de coche atascado. Se usa en el HUD y para el humo/polvo.
+void ADustlineCar::UpdateTraction(float Dt)
+{
+	float SumSlip = 0.f; int32 Nc = 0; bSpinning = false;
+	for (int32 i = 0; i < 4; ++i)
+	{
+		const FWheelPhys& W = Wh[i];
+		float Target = 0.f;
+		if (W.Contact && !W.bWater)
+		{
+			const float Comb = FMath::Sqrt(FMath::Square(W.Slip / FMath::Max(W.Peak, 0.05f)) + FMath::Square(W.SlipA));
+			Target = FMath::Clamp((Comb - 1.1f) / 1.5f, 0.f, 1.f);
+			SumSlip += FMath::Abs(W.Slip) / FMath::Max(W.Peak, 0.05f); ++Nc;
+		}
+		SlipVis[i] = FMath::FInterpTo(SlipVis[i], Target, Dt, Target > SlipVis[i] ? 14.f : 5.f);
+		if (SlipVis[i] > 0.25f) bSpinning = true;
+	}
+	const float Avg = Nc ? SumSlip / Nc : 0.f;
+	const bool bTry = LastThr > 0.4f && !bStalled && !bOverturned && !bFloating && !bHydrolock && SpeedKmh < 2.5f && Nc > 0;
+	if (bTry) StuckT += Dt; else StuckT = FMath::Max(0.f, StuckT - Dt * 2.f);
+	if (SpeedKmh > 4.f) StuckT = 0.f;
+	StuckKind = StuckT < 1.2f ? 0 : (Avg > 1.3f || bSpinning ? 1 : 2);
+}
+
 void ADustlineCar::EmitFx(float Dt)
 {
 	const FVector Fwd = GetActorForwardVector(), Right = GetActorRightVector();
@@ -92,6 +120,30 @@ void ADustlineCar::EmitFx(float Dt)
 		Parts.Add({ P, Vv, 0.f, Life * (0.75f + 0.5f * GFxRng.FRand()), S0, S1, Grav, Drag, Col });
 	};
 	auto Jit = [&](float A) { return FVector(GFxRng.FRandRange(-A, A), GFxRng.FRandRange(-A, A), GFxRng.FRandRange(-A, A)); };
+	// lluvia que revienta contra el suelo y el techo: coronas de gotitas que saltan y se deshacen en 0,3 s
+	{
+		const FVector L0 = GetActorLocation(); const float RainNow = WeatherAt(L0.X, L0.Y).Rain;
+		if (RainNow > 0.04f && !bInWater)
+		{
+			UWorld* Wd = GetWorld();
+			const float nG = RainNow * 190.f * Dt; int32 Ng = (int32)nG; if (GFxRng.FRand() < nG - Ng) ++Ng;
+			for (int32 k = 0; k < Ng; ++k)
+			{
+				const float Ang = GFxRng.FRandRange(0.f, 2.f * PI), Rr = 150.f + 1250.f * FMath::Square(GFxRng.FRand());   // más densas cerca
+				const float X = L0.X + FMath::Cos(Ang) * Rr, Y = L0.Y + FMath::Sin(Ang) * Rr;
+				FHitResult Ht;
+				if (!Wd->LineTraceSingleByChannel(Ht, FVector(X, Y, L0.Z + 900.f), FVector(X, Y, L0.Z - 900.f), ECC_Visibility)) continue;
+				const float Sz = 2.f + 2.5f * GFxRng.FRand();
+				Spawn(Ht.ImpactPoint + FVector(0, 0, 2.f), FVector(GFxRng.FRandRange(-40.f, 40.f), GFxRng.FRandRange(-40.f, 40.f), GFxRng.FRandRange(110.f, 230.f)), 0.26f, Sz, Sz * 2.6f, 9.8f, 2.f, FLinearColor(0.82f, 0.87f, 0.93f, 0.30f));
+			}
+			const float nR = RainNow * 45.f * Dt; int32 Nr = (int32)nR; if (GFxRng.FRand() < nR - Nr) ++Nr;
+			for (int32 k = 0; k < Nr; ++k)
+			{
+				const FVector Pp = L0 + Fwd * GFxRng.FRandRange(-0.45f, 0.45f) * Sp.BodyL * 100.f + Right * GFxRng.FRandRange(-0.4f, 0.4f) * Sp.BodyW * 100.f + FVector(0, 0, Sp.BodyTop * 100.f + 3.f);
+				Spawn(Pp, VelCm * 0.6f + FVector(GFxRng.FRandRange(-30.f, 30.f), GFxRng.FRandRange(-30.f, 30.f), GFxRng.FRandRange(80.f, 170.f)), 0.2f, 1.5f, 4.f, 9.8f, 2.f, FLinearColor(0.85f, 0.9f, 0.95f, 0.26f));
+			}
+		}
+	}
 	// golpe al entrar en el agua
 	if (bInWater && WaterDepthM > 0.1f && !bWasInWater && Speed > 2.f)
 	{
@@ -157,6 +209,25 @@ void ADustlineCar::EmitFx(float Dt)
 			for (int32 k = 0; k < n; ++k)
 				Spawn(Base + Jit(15.f), VelCm * 0.4f - Fwd * SlipV * 40.f * FMath::Sign(W.Omega) + FVector(0, 0, 80.f + SlipV * 30.f) + Jit(60.f), 1.3f, 18.f, 110.f, 1.5f, 2.f, FLinearColor(0.86f, 0.89f, 0.93f, 0.5f));
 		}
+		// patinaje: humo de goma sobre suelo duro, nube de polvo sobre tierra/arena/grava secas (también con el coche parado)
+		if (SlipVis[i] > 0.15f)
+		{
+			const float Sv = SlipVis[i], Hd = FMath::Clamp(W.WRock + W.WDirt * (1.f - W.Wet) * 0.5f + W.WGrav * 0.3f, 0.f, 1.f);
+			const float Dr = FMath::Clamp(W.WDirt * (1.f - W.Wet) + W.WSand + W.WGrav, 0.f, 1.f);
+			const FVector Back = -Fwd * FMath::Sign(W.Omega * Sp.R - FVector::DotProduct(Vel, Fwd) + 1e-3f);
+			if (Hd > 0.3f)
+			{
+				const int32 n = Count(40.f * Sv * Hd);
+				for (int32 k = 0; k < n; ++k)
+					Spawn(Base + Jit(10.f), VelCm * 0.5f + Back * (60.f + SlipV * 25.f) + FVector(0, 0, 70.f) + Jit(40.f), 1.5f, 22.f, 130.f, -0.25f, 1.4f, FLinearColor(0.78f, 0.78f, 0.80f, 0.34f * Sv));
+			}
+			if (Dr > 0.3f && W.Wet < 0.35f)
+			{
+				const int32 n = Count(34.f * Sv * Dr);
+				for (int32 k = 0; k < n; ++k)
+					Spawn(Base + Jit(20.f), VelCm * 0.4f + Back * (110.f + SlipV * 35.f) + FVector(0, 0, 90.f) + Jit(70.f), 2.0f, 35.f, 240.f, -0.2f, 1.5f, FLinearColor(0.52f, 0.44f, 0.33f, 0.32f * Sv));
+			}
+		}
 		const float Dry = W.WDirt + W.WSand + W.WGrav;
 		if (W.Wet < 0.3f && Dry > 0.4f && Speed > 4.f && i >= 2)
 		{
@@ -187,13 +258,21 @@ void ADustlineCar::UpdateRuts(float Dt)
 			+ FLinearColor(0.66f, 0.72f, 0.58f) * (W.WGrass + W.WTall) + FLinearColor(0.58f, 0.53f, 0.48f) * W.WDirt + FLinearColor(0.80f, 0.80f, 0.80f) * W.WGrav) * (1.f / Ws);
 		FVector Dir = bStart ? Fwd : (P - R.Last().P).GetSafeNormal();
 		R.Add({ P, W.CN, Dir, Sp.Width * 100.f, A, C, Now, bStart });
+		// altura de los bordes de tierra removida (cm): más alta cuanto más blanda la superficie y más hundida la rueda
+		R.Last().H = FMath::Clamp(1.0f + Soft * (2.0f + W.Sink * 100.f * 0.35f), 1.f, 8.f);
 		if (R.Num() > MaxRut) { R.RemoveAt(0); R[0].bStart = true; }
 		bRutDirty = true;
 	}
 	RutT += Dt;
-	if (!bRutDirty || RutT < 0.12f || !RutMesh) return;
+	if (!bRutDirty || RutT < 0.3f || !RutMesh) return;
 	RutT = 0.f; bRutDirty = false;
+	// Sección 0: huella que oscurece el suelo (Modulate). Sección 1: relieve con luz: fondo del surco entre dos bordes de tierra
+	// removida (perfil de 6 puntos por muestra) que se ven en 3D y reciben sombra del sol.
 	TArray<FVector> V; TArray<int32> T; TArray<FVector> N; TArray<FVector2D> UV; TArray<FLinearColor> C; TArray<FProcMeshTangent> Tg;
+	TArray<FVector> V2; TArray<int32> T2; TArray<FVector> N2; TArray<FVector2D> UV2; TArray<FLinearColor> C2; TArray<FProcMeshTangent> Tg2;
+	static const float PL[6] = { -1.5f, -1.2f, -0.8f, 0.8f, 1.2f, 1.5f };   // posición lateral (× medio ancho)
+	static const float PH[6] = { 0.f, 1.f, 0.15f, 0.15f, 1.f, 0.f };      // altura (× H) sobre el fondo
+	static const float PA[6] = { 0.f, 1.f, 1.f, 1.f, 1.f, 0.f };           // máscara
 	for (int32 w = 0; w < 4; ++w)
 	{
 		const TArray<FRutPt>& R = Ruts[w];
@@ -202,21 +281,46 @@ void ADustlineCar::UpdateRuts(float Dt)
 		{
 			const FRutPt& p = R[k];
 			if (!p.bStart && k > 0) Dist += FVector::Dist(R[k - 1].P, p.P);
-			const float Age = (float)(Now - p.T), Fade = 1.f - FMath::Clamp((Age - 180.f) / 120.f, 0.f, 1.f);
-			const FVector Lat = FVector::CrossProduct(p.N, p.Dir).GetSafeNormal() * p.W * 0.5f, Up = p.N * 3.f;
+			const float Age = (float)(Now - p.T), Fade = 1.f - FMath::Clamp((Age - 420.f) / 180.f, 0.f, 1.f);
+			const FVector LatDir = FVector::CrossProduct(p.N, p.Dir).GetSafeNormal(), Lat = LatDir * p.W * 0.5f;
 			const int32 b = V.Num();
-			V.Add(p.P + Up - Lat); V.Add(p.P + Up + Lat);
+			const FVector Up4 = p.N * 4.2f;
+			V.Add(p.P + Up4 - Lat); V.Add(p.P + Up4 + Lat);
 			UV.Add(FVector2D(0, Dist / 60.f)); UV.Add(FVector2D(1, Dist / 60.f));
 			for (int32 e = 0; e < 2; ++e) { N.Add(p.N); C.Add(FLinearColor(p.C.R, p.C.G, p.C.B, p.A * Fade)); Tg.Add(FProcMeshTangent(p.Dir, false)); }
 			if (k > 0 && !p.bStart) T.Append({ b - 2, b + 1, b, b - 2, b - 1, b + 1 });   // cara visible hacia arriba
+			// relieve
+			const float Hh = p.H * (0.4f + 0.6f * p.A), Hw = p.W * 0.5f;
+			const float Snow = FMath::Clamp((p.C.B - p.C.R - 0.08f) / 0.1f, 0.f, 1.f);
+			const FLinearColor Alb = p.C * (0.38f + 0.5f * Snow);
+			const int32 b2 = V2.Num();
+			for (int32 j = 0; j < 6; ++j)
+			{
+				V2.Add(p.P + p.N * (3.f + PH[j] * Hh) + LatDir * (PL[j] * Hw));
+				UV2.Add(FVector2D((PL[j] + 1.5f) / 3.f, Dist / 60.f));
+				// normal del perfil: pendiente media de los dos tramos vecinos
+				const int32 j0 = FMath::Max(j - 1, 0), j1 = FMath::Min(j + 1, 5);
+				const float dl = (PL[j1] - PL[j0]) * Hw, du = (PH[j1] - PH[j0]) * Hh;
+				const FVector Nv = (p.N * dl - LatDir * du).GetSafeNormal();
+				N2.Add(Nv); Tg2.Add(FProcMeshTangent(p.Dir, false));
+				C2.Add(FLinearColor(Alb.R, Alb.G, Alb.B, PA[j] * FMath::Clamp(p.A * 2.f, 0.f, 1.f) * Fade));
+			}
+			if (k > 0 && !p.bStart)
+				for (int32 j = 0; j < 5; ++j)
+					T2.Append({ b2 - 6 + j, b2 + j + 1, b2 + j, b2 - 6 + j, b2 - 6 + j + 1, b2 + j + 1 });
 		}
 	}
 	RutMesh->ClearAllMeshSections();
 	if (T.Num())
 	{
 		RutMesh->CreateMeshSection_LinearColor(0, V, T, N, UV, C, Tg, false);
-		static UMaterialInterface* RutMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Weather/M_Rut.M_Rut"));
 		if (RutMat) RutMesh->SetMaterial(0, RutMat);
+	}
+	if (T2.Num())
+	{
+		RutMesh->CreateMeshSection_LinearColor(1, V2, T2, N2, UV2, C2, Tg2, false);
+		if (RutRelief) RutMesh->SetMaterial(1, RutRelief);
+		RutMesh->SetCastShadow(true);
 	}
 }
 
@@ -225,9 +329,8 @@ void ADustlineCar::UpdateSound(float Dt)
 	FDustlineSoundParams P;
 	const FDustlineSettings& S = FDustlineSettings::Get();
 	P.Rpm = Rpm; P.Load = LastThr * (bStalled ? 0.f : 1.f); P.Spool = TurboSpool * FMath::Clamp(Setup.Turbo, 0.f, 1.5f);
-	P.Speed = (bGarage || bShowcase) ? 0.f : Vel.Size();
-	int32 Cyl = FMath::Clamp(FMath::RoundToInt(Setup.EngineCC / 650.f), 2, 12); if (Cyl > 6 && (Cyl % 2)) Cyl += 1;
-	P.Cyl = Cyl; P.bDiesel = Sp.bDiesel; P.bEngineOn = !bStalled; P.Redline = Sp.Redline;
+	P.Speed = (bGarage || bShowcase || bMapOpen) ? 0.f : Vel.Size();
+	P.Cyl = EngineCylinders(Setup.EngineCC); P.bDiesel = Sp.bDiesel; P.bEngineOn = !bStalled; P.Redline = Sp.Redline;
 	float Screech = 0.f, Nw = 0.f, Spin = 0.f;
 	for (int32 i = 0; i < 4; ++i)
 	{
@@ -252,7 +355,8 @@ void ADustlineCar::UpdateSound(float Dt)
 	P.Rain = Wx.Rain + 0.5f * Wx.Snowfall * 0.f; P.Wind = Wx.Wind.Size();
 	if (PrevThr > 0.6f && LastThr < 0.1f && TurboSpool > 0.5f && Setup.Turbo > 0.2f) P.BlowOff = 1.f;
 	P.Impact = ImpactSnd; P.ImpactKind = ImpactKindSnd; ImpactSnd = 0.f;
-	P.Volume = S.Volume / 100.f * (bPaused ? 0.25f : 1.f) * ((bGarage || bShowcase) ? 0.6f : 1.f);
+	P.Glass = SndGlass; P.Crumple = SndCrumple; P.Clank = SndClank; SndGlass = SndCrumple = SndClank = 0.f;
+	P.Volume = S.Volume / 100.f * ((bPaused || bMapOpen) ? 0.25f : 1.f) * ((bGarage || bShowcase) ? 0.6f : 1.f);
 	if (Synth) Synth->SetParams(P);
 	if (DumpGen.IsValid())
 	{

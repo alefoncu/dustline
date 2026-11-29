@@ -15,7 +15,8 @@ void UDustlineSynth::SetParams(const FDustlineSoundParams& P)
 	FScopeLock L(&Lock);
 	const float Spl = FMath::Max(Params.Splash, P.Splash), Imp = FMath::Max(Params.Impact, P.Impact);
 	const int32 Kind = P.Impact >= Params.Impact ? P.ImpactKind : Params.ImpactKind;
-	Params = P; Params.Splash = Spl; Params.Impact = Imp; Params.ImpactKind = Kind;
+	const float Gl = FMath::Max(Params.Glass, P.Glass), Cr = FMath::Max(Params.Crumple, P.Crumple), Cl = FMath::Max(Params.Clank, P.Clank);
+	Params = P; Params.Splash = Spl; Params.Impact = Imp; Params.ImpactKind = Kind; Params.Glass = Gl; Params.Crumple = Cr; Params.Clank = Cl;
 }
 
 bool UDustlineSynth::Init(int32& SampleRate)
@@ -33,7 +34,7 @@ bool UDustlineSynth::Init(int32& SampleRate)
 int32 UDustlineSynth::OnGenerateAudio(float* OutAudio, int32 NumSamples)
 {
 	FDustlineSoundParams P;
-	{ FScopeLock L(&Lock); P = Params; Params.Splash = 0.f; Params.BlowOff = 0.f; Params.Impact = 0.f; }
+	{ FScopeLock L(&Lock); P = Params; Params.Splash = 0.f; Params.BlowOff = 0.f; Params.Impact = 0.f; Params.Glass = 0.f; Params.Crumple = 0.f; Params.Clank = 0.f; }
 	Gen.Render(P, OutAudio, NumSamples);
 	return NumSamples;
 }

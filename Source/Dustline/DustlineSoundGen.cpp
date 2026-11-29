@@ -138,6 +138,7 @@ void FDustlineSoundGen::Render(const FDustlineSoundParams& P, float* Out, int N)
 	}
 	// las capas grabadas solo si el golpe es claramente nuevo (no en cada fotograma de un roce contra el mismo árbol)
 	if (!Clips.empty() && P.Impact > 0.06f && P.Impact > CrashHold * 1.35f) { Crash(P.Impact, P.ImpactKind); CrashHold = P.Impact; }
+	if (!Clips.empty() && (P.Glass > 0.05f || P.Crumple > 0.05f || P.Clank > 0.05f)) Extras(P.Glass, P.Crumple, P.Clank);
 	if (P.BlowOff > 0.5f && Blow < 0.1f) { Blow = std::min(1.f, P.BlowOff); BlowF = 3600.f; }
 	const float Redline = std::max(P.Redline, 2000.f);
 
@@ -376,6 +377,8 @@ void FDustlineSoundGen::Layer(int Cat, float Gain, float Rate, float DelaySec, f
 void FDustlineSoundGen::Crash(float S, int Kind)
 {
 	S = Clamp01(S);
+	// el cuerpo del coche al parar en seco: dos modos graves que se hunden
+	Spawn(0.34f * S, 58.f, 0.42f, 0.f, false); Spawn(0.22f * S, 96.f, 0.30f, 0.f, false);
 	const float Lp = 2200.f + 10000.f * S;             // los golpes flojos suenan apagados (se oyen desde dentro)
 	auto R = [this](float A, float B) { return A + (B - A) * Rand01(); };
 	// golpe sordo: la masa del coche (tono bajado ~una octava)
@@ -385,7 +388,14 @@ void FDustlineSoundGen::Crash(float S, int Kind)
 		// árbol: madera grave + la chapa que cede; si se parte, el crujido de la madera llega un poco después
 		Layer(4, 0.85f * S, R(0.5f, 0.66f), 0.004f, Lp);
 		Layer(2, 0.45f * S, R(0.72f, 0.86f), 0.012f, Lp);
-		if (Kind == 2) { Layer(4, 0.7f * S + 0.15f, R(0.42f, 0.52f), R(0.05f, 0.09f), Lp); Layer(4, 0.4f * S, R(0.8f, 1.0f), R(0.14f, 0.22f), Lp); }
+		if (Kind == 2)
+		{
+			Layer(4, 0.7f * S + 0.15f, R(0.42f, 0.52f), R(0.05f, 0.09f), Lp); Layer(4, 0.4f * S, R(0.8f, 1.0f), R(0.14f, 0.22f), Lp);
+			// la copa cae: golpe seco contra el suelo, ramas que rompen y hojas/agujas que llueven
+			Layer(0, 0.75f, R(0.36f, 0.48f), R(0.7f, 1.0f), 700.f); Layer(4, 0.55f, R(0.5f, 0.7f), R(0.65f, 0.95f), 3200.f);
+			Layer(4, 0.35f, R(0.8f, 1.1f), R(0.45f, 0.7f), 4500.f);
+			for (int i = 0; i < 7; ++i) Layer(5, 0.1f * R(0.6f, 1.f), R(1.1f, 1.6f), R(0.55f, 1.5f), 6500.f);
+		}
 	}
 	else
 	{
@@ -398,4 +408,30 @@ void FDustlineSoundGen::Crash(float S, int Kind)
 	if (S > 0.55f) Layer(3, std::min(0.9f, (S - 0.45f) * 1.4f), R(0.88f, 1.05f), R(0.025f, 0.07f), 14000.f);
 	const int Debris = (int)(S * 4.f);
 	for (int i = 0; i < Debris; ++i) Layer(5, 0.16f * S * R(0.6f, 1.f), R(0.9f, 1.25f), R(0.09f, 0.45f), 9000.f);
+}
+
+// Eventos de destrozo: luna que estalla (golpe + lluvia de esquirlas), chapa que se arruga (rosario de crujidos de metal) y
+// brazo/rueda que se dobla (golpe metálico seco con eco).
+void FDustlineSoundGen::Extras(float Glass, float Crumple, float Clank)
+{
+	auto R = [this](float A, float B) { return A + (B - A) * Rand01(); };
+	if (Glass > 0.05f)
+	{
+		Layer(3, 0.95f * Glass, R(0.82f, 1.0f), 0.f, 16000.f);
+		Layer(3, 0.6f * Glass, R(1.0f, 1.25f), R(0.02f, 0.05f), 15000.f);
+		const int N = 4 + (int)(5.f * Glass);
+		for (int i = 0; i < N; ++i) Layer(i & 1 ? 5 : 3, 0.3f * Glass * R(0.5f, 1.f), R(1.15f, 1.7f), R(0.06f, 0.9f), 14000.f);
+	}
+	if (Crumple > 0.05f)
+	{
+		const int N = 3 + (int)(6.f * Crumple);
+		for (int i = 0; i < N; ++i) Layer(i % 3 == 0 ? 1 : 2, 0.5f * Crumple * R(0.4f, 1.f), R(0.45f, 0.85f), i * R(0.03f, 0.07f), 4500.f + 4000.f * Crumple);
+		Spawn(0.16f * Crumple, R(700.f, 1300.f), 0.28f, 0.f, true);   // rasgado
+	}
+	if (Clank > 0.05f)
+	{
+		Layer(1, 0.75f * Clank, R(0.4f, 0.55f), 0.f, 6500.f);
+		Layer(5, 0.4f * Clank, R(0.6f, 0.85f), 0.07f, 8000.f);
+		Layer(1, 0.3f * Clank, R(0.7f, 0.9f), 0.16f, 5000.f);
+	}
 }

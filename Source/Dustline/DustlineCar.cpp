@@ -45,6 +45,16 @@ const ADustlineCar::FHandling& ADustlineCar::HandlingFor(int32 Style) { return G
 const FDustlineModel& ADustlineCar::GetModel(int32 I) { return GModels[FMath::Clamp(I, 0, UE_ARRAY_COUNT(GModels) - 1)]; }
 int32 ADustlineCar::NumModels() { return UE_ARRAY_COUNT(GModels); }
 FString ADustlineCar::ModelName(int32 I) { return GetModel(I).Name; }
+
+int32 ADustlineCar::EngineCylinders(float CapacityCc)
+{
+	// Los motores del catálogo comparten esta definición en malla, taller, HUD y audio.
+	if (CapacityCc < 1200.f) return 2;
+	if (CapacityCc < 2800.f) return 4;
+	if (CapacityCc < 3600.f) return 6;
+	if (CapacityCc < 8000.f) return 8;
+	return 10;
+}
 FDustlineSetup ADustlineCar::StockSetup(int32 I)
 {
 	const FDustlineModel& M = GetModel(I); FDustlineSetup S;
@@ -75,10 +85,21 @@ void ADustlineCar::SetXRay(bool bOn) { bXRay = bOn; RefreshMaterials(); }
 float ADustlineCar::BodyH() const
 {
 	const FDustlineModel& M = GetModel(Setup.Model);
-	const float stock = 0.40f * M.Radius * 100.f + 0.28f * M.Travel * 100.f;
+	const float stock = 40.f * M.Radius + 28.f * M.Travel;
 	return M.H + FMath::Max(0.f, GroundClearance() - stock);
 }
-float ADustlineCar::GroundClearance() const { if (bKen) return KBodyZ + 22.f * KSz; return 0.40f * Setup.TireRadiusM * 100.f + 0.28f * Setup.TravelM * 100.f; }
+float ADustlineCar::GroundClearance() const { return GroundClearance(Setup); }
+float ADustlineCar::GroundClearance(const FDustlineSetup& S) const
+{
+	if (bKen && S.Model == Setup.Model)
+	{
+		const FKen& K = GKen[GKenIdx[FMath::Clamp(S.Model, 0, NumModels() - 1)]];
+		const float Radius = S.TireRadiusM * 100.f;
+		const float Lift = FMath::Max(0.f, S.TravelM * 30.f - 10.f);
+		return Lift + Radius + FMath::Max(0.f, Radius - 42.f) + (22.f - K.WheelZ) * KSz;
+	}
+	return 40.f * S.TireRadiusM + 28.f * S.TravelM;
+}
 float ADustlineCar::FrontX() const { return bKen ? GKen[GKenIdx[FMath::Clamp(Setup.Model, 0, (int32)UE_ARRAY_COUNT(GKenIdx) - 1)]].FrontY * KSy : GetModel(Setup.Model).Wheelbase * 0.5f; }
 float ADustlineCar::RearX() const { return bKen ? GKen[GKenIdx[FMath::Clamp(Setup.Model, 0, (int32)UE_ARRAY_COUNT(GKenIdx) - 1)]].BackY * KSy : -GetModel(Setup.Model).Wheelbase * 0.5f; }
 float ADustlineCar::BodyFront() const { if (!bKen) return GetModel(Setup.Model).L * 0.5f + DustlineBodyXOff(GetModel(Setup.Model).Style); const FKen& K = GKen[GKenIdx[FMath::Clamp(Setup.Model, 0, (int32)UE_ARRAY_COUNT(GKenIdx) - 1)]]; return (K.OY + K.Ey) * KSy; }

@@ -21,6 +21,7 @@ struct FDustlineSoundParams
 	float BlowOff = 0.f;      // soltar gas con el turbo cargado
 	float Impact = 0.f;       // golpe (se consume en el audio)
 	int ImpactKind = 0;       // contra qué: 0 roca/suelo, 1 árbol (madera), 2 árbol que se parte, 3 otro (chapa, objeto)
+	float Glass = 0.f, Crumple = 0.f, Clank = 0.f;   // luna que estalla, chapa que se arruga, rueda/brazo que se dobla (se consumen)
 };
 
 namespace DustlineSnd
@@ -101,6 +102,7 @@ private:
 	float CrashHold = 0.f;   // nivel del último choque (decae): evita repetir capas en cada roce
 	void Layer(int Cat, float Gain, float Rate, float DelaySec, float LpHz);
 	void Crash(float S, int Kind);
+	void Extras(float Glass, float Crumple, float Clank);
 	void Spawn(float Amp, float Freq, float DecaySec, float Chirp, bool bNoise);
 	void SetupEngine(int Cyl);
 };

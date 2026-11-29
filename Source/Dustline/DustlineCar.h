@@ -60,6 +60,7 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Dustline") static FString ModelName(int32 Index);
 	/** Stock setup for a model index. */
 	UFUNCTION(BlueprintPure, Category = "Dustline") static FDustlineSetup StockSetup(int32 Index);
+	static int32 EngineCylinders(float CapacityCc);
 
 	virtual void OnConstruction(const FTransform& Transform) override;
 	virtual void BeginPlay() override;
@@ -147,15 +148,27 @@ private:
 	float ZCom = 100.f, ComX = 0.f, SteerAngle = 0.f, TurboSpool = 0.f, CamYaw = 0.f, Clock = 0.f, Accum = 0.f;
 	int32 CamMode = 0;           // 0-2: persecución cercana/media/lejana · 3: conductor
 	FVector FpvHead = FVector(0, -35.f, 150.f);   // ojos del conductor en ejes de la carrocería (cm)
-	float CamFovDefault = -1.f, FpvLook = 0.f; bool bGlassInside = false; UMaterialInterface* GlassMatSeen = nullptr;
+	FVector RecoveryLocation = FVector::ZeroVector;
+	FVector SafeP = FVector::ZeroVector; double SafeYaw = 0.0; bool bHaveSafe = false; float SafeT = 0.f; int32 SaneN = 0;
+	float RecoveryYaw = 0.f, FpvLook = 0.f; bool bGlassInside = false;
 	struct FWheelPhys { FVector CP = FVector::ZeroVector, CN = FVector::UpVector; float WMud = 0, WSnow = 0, WSand = 0, WGrav = 0, WGrass = 0, WTall = 0, WDirt = 0, WRock = 0, Wet = 0, SlipA = 0; bool bWater = false; float Length = 0.5f; float Spin = 0.f; bool Contact = false; float Omega = 0.f, Sink = 0.f, Slip = 0.f, Peak = 0.15f, Load = 0.f, Comp = 0.f; int32 Surf = 0; float Clog = 0.f, WaterD = 0.f, VsF = 0.f; };
 	FWheelPhys Wh[4];
-	struct FBodyRest { TArray<FVector> P, N, Off; TArray<int32> I; int32 Sec = 0; };
+	struct FBodyRest { TArray<FVector> P, N, Off; TArray<int32> I; TArray<uint8> Dead; int32 Sec = 0; };   // Dead: triángulos rotos (cristal)
+	// ---- daños visibles (DustlineDamage.cpp) ----
+	float SndGlass = 0.f, SndCrumple = 0.f, SndClank = 0.f, LastCrumpleT = -9.f;   // eventos de sonido de destrozo
+	float WheelBend[4] = {};                           // 0..1 rueda torcida por un golpe
+	TArray<TWeakObjectPtr<AActor>> Debris;             // piezas sueltas con física
+	UPROPERTY(Transient) TMap<int32, UMaterialInstanceDynamic*> DebrisMats;
+	void OnBodyHit(const FVector& WorldP, const FVector& WorldIn, float Dv);
+	void SpawnDebris(const FVector& WorldP, const FVector& Dir, int32 Kind, int32 Count, float Speed);
+	void UpdateDamageFx(float Dt);
+	void SmashTest();   // -bodysmash: golpes de prueba en el escaparate
+	void BreakGlass(const FVector& BodyLocalCtr, float RadiusCm);
 	TArray<FBodyRest> BodyRest;                       // malla de la carrocería sin abollar (para deformarla y repararla)
 	struct FDent { FVector P, Dir; float Depth, Radius; };
 	TArray<FDent> PendingDents; float DentCool[11] = {}; float DentSum = 0.f;
 	void SnapshotBody(); void ApplyDents();
-	bool TryBreakTree(const FHitResult& Hit);
+	bool TryBreakTree(const FHitResult& Hit);   // DustlineDamage.cpp
 	struct FPhysSpec
 	{
 		float Mass, HP, FMax, VMaxGear, SpringK, SpringC, RestLen, R, Width, Inertia[3], Cd;
@@ -170,11 +183,19 @@ private:
 	UPROPERTY() UProceduralMeshComponent* FxMesh = nullptr;
 	UPROPERTY() UProceduralMeshComponent* RutMesh = nullptr;
 	UPROPERTY() class UMaterialInstanceDynamic* FxMat = nullptr;
+	UPROPERTY(Transient) UMaterialInterface* RutMat = nullptr;
+	UPROPERTY(Transient) UMaterialInterface* RutRelief = nullptr;
 	struct FFxPart { FVector P, V; float Age, Life, S0, S1, Grav, Drag; FLinearColor C; };
 	TArray<FFxPart> Parts;
-	struct FRutPt { FVector P, N, Dir; float W, A; FLinearColor C; double T; bool bStart; };
+	struct FRutPt { FVector P, N, Dir; float W, A; FLinearColor C; double T; bool bStart; float H = 2.f; };
 	TArray<FRutPt> Ruts[4]; float RutT = 0.f; bool bRutDirty = false;
 	float LastThr = 0.f, PrevThr = 0.f; bool bWasInWater = false;
+	// ---- tracción para el HUD: patinaje por rueda y coche atascado/bloqueado (DustlineCarFx.cpp) ----
+	float SlipVis[4] = {};       // 0..1 cuánto patina cada rueda (suavizado)
+	float StuckT = 0.f;          // segundos acelerando sin avanzar
+	int32 StuckKind = 0;         // 0 nada, 1 ruedas girando en vacío (hundido/sin agarre), 2 bloqueado (las ruedas casi no giran)
+	bool bSpinning = false;      // alguna rueda patina ahora mismo
+	void UpdateTraction(float Dt);
 	TArray<int16> AudioDump; TSharedPtr<class FDustlineSoundGen> DumpGen;
 	void InitFx();
 	void UpdateFx(float Dt);
@@ -215,9 +236,10 @@ private:
 	void BuildShellV2(FDustlineMeshBuilder& B); void BuildBuggyBody(FDustlineMeshBuilder& B);
 	float BodyH() const; void BuildBodyKen();
 	UMaterialInstanceDynamic* MakeMat(const TCHAR* BasePath, const FLinearColor& Color, float Metallic, float Roughness);
-	TMap<int32, UMaterialInterface*> Mats;
+	UPROPERTY(Transient) TMap<int32, UMaterialInterface*> Mats;
 	void RefreshMaterials();
 	float GroundClearance() const;
+	float GroundClearance(const FDustlineSetup& S) const;
 	void ComputeKenney(); bool bKen = false; float KSx = 1, KSy = 1, KSz = 1, KBodyZ = 0;
 	float FrontX() const; float RearX() const; float BodyFront() const;
 	FVector WheelPos(int32 I) const;

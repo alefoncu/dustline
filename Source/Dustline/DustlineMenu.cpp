@@ -13,6 +13,7 @@
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SScrollBox.h"
+#include "Widgets/Layout/SScaleBox.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/App.h"
 #include "DustlineWorld.h"
@@ -94,7 +95,7 @@ namespace
 	/** Motor en pocas palabras: "4.0 V8 Turbo", "2.0 L4", "6.5 V12 Biturbo". */
 	FString EngineLabel(const FDustlineSetup& S)
 	{
-		int32 Cyl = FMath::Clamp(FMath::RoundToInt(S.EngineCC / 650.f), 2, 12); if (Cyl > 6 && (Cyl % 2)) Cyl += 1;   // como en el taller
+		const int32 Cyl = ADustlineCar::EngineCylinders(S.EngineCC);
 		const FString Layout = Cyl <= 3 ? FString::Printf(TEXT("%d cil."), Cyl) : (Cyl <= 5 ? FString::Printf(TEXT("L%d"), Cyl) : FString::Printf(TEXT("V%d"), Cyl));
 		const TCHAR* Tb = S.Turbo > 1.6f ? TEXT(" Biturbo") : (S.Turbo > 0.05f ? TEXT(" Turbo") : TEXT(""));
 		return FString::Printf(TEXT("%.1f %s%s"), S.EngineCC / 1000.f, *Layout, Tb);
@@ -115,6 +116,7 @@ namespace
 			auto ToMap = [&](const FVector& P) { return FVector2D((P.X + Half) / (2.f * Half) * Sz.X, (P.Y + Half) / (2.f * Half) * Sz.Y); };
 			const FSlateBrush* White = FCoreStyle::Get().GetBrush("WhiteBrush");
 			const FSlateFontInfo F = Font(15.f, 1);
+			const TSharedRef<FSlateFontMeasure> FontMeasure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
 			for (const DustlineWorld::FPoi& P : DustlineWorld::Pois())
 			{
 				const FVector2D M = ToMap(P.P);
@@ -122,8 +124,15 @@ namespace
 				FSlateDrawElement::MakeBox(Out, Layer, G.ToPaintGeometry(FVector2D(14, 14), FSlateLayoutTransform(M - FVector2D(7, 7))), White, ESlateDrawEffect::None, FLinearColor(0, 0, 0, 0.6f));
 				FSlateDrawElement::MakeBox(Out, Layer + 1, G.ToPaintGeometry(FVector2D(10, 10), FSlateLayoutTransform(M - FVector2D(5, 5))), White, ESlateDrawEffect::None, Cc);
 				const FString Label = P.bFound ? P.Name : FString::Printf(TEXT("%s ?"), DustlineWorld::PoiKindName(P.Kind));
-				FSlateDrawElement::MakeText(Out, Layer + 2, G.ToPaintGeometry(FVector2D(300, 24), FSlateLayoutTransform(M + FVector2D(12, -9))), Label, F, ESlateDrawEffect::None, FLinearColor(0, 0, 0, 0.8f));
-				FSlateDrawElement::MakeText(Out, Layer + 3, G.ToPaintGeometry(FVector2D(300, 24), FSlateLayoutTransform(M + FVector2D(11, -10))), Label, F, ESlateDrawEffect::None, Cc);
+				const FVector2D TextSize = FontMeasure->Measure(Label, F);
+				constexpr double LabelGap = 11.0, Inset = 5.0;
+				const double Right = M.X + LabelGap;
+				const double X = Right + TextSize.X <= Sz.X - Inset ? Right : M.X - LabelGap - TextSize.X;
+				const FVector2D TextPos(
+					FMath::Clamp(X, Inset, FMath::Max(Inset, Sz.X - TextSize.X - Inset)),
+					FMath::Clamp(M.Y - TextSize.Y * 0.5, Inset, FMath::Max(Inset, Sz.Y - TextSize.Y - Inset)));
+				FSlateDrawElement::MakeText(Out, Layer + 2, G.ToPaintGeometry(TextSize, FSlateLayoutTransform(TextPos + FVector2D(1, 1))), Label, F, ESlateDrawEffect::None, FLinearColor(0, 0, 0, 0.8f));
+				FSlateDrawElement::MakeText(Out, Layer + 3, G.ToPaintGeometry(TextSize, FSlateLayoutTransform(TextPos)), Label, F, ESlateDrawEffect::None, Cc);
 			}
 			const FVector2D Cm = ToMap(C->GetActorLocation());
 			const float R = FMath::DegreesToRadians(C->GetActorRotation().Yaw);
@@ -346,7 +355,7 @@ TSharedRef<SWidget> FDustlineMenu::BuildPage(int32 P)
 			Row(TEXT("Unidades de velocidad"), Segmented({ TEXT("km/h"), TEXT("mph") }, [&S]() { return S.Units; }, [&S](int32 I) { S.Units = I; S.Save(); })) }));
 		Add(Section(TEXT("Asistencias")));
 		Add(Group({
-			Row(TEXT("Cambio"), Segmented({ TEXT("Automático"), TEXT("Manual") }, [&S]() { return S.bManual ? 1 : 0; }, [&S](int32 I) { S.bManual = I == 1; S.Save(); }), TEXT("En manual: E sube, Q baja (desde 1ª, marcha atrás)")),
+			Row(TEXT("Cambio"), Segmented({ TEXT("Automático"), TEXT("Manual") }, [&S]() { return S.bManual ? 1 : 0; }, [&S](int32 I) { S.bManual = I == 1; S.Save(); }), TEXT("En manual: E sube, Q baja. En punto muerto y casi parado, Q pone marcha atrás. W acelera también en R.")),
 			Row(TEXT("ABS"), SNew(SToggle).IsOn_Lambda([&S]() { return S.bAbs; }).OnToggled(FOnBooleanValueChanged::CreateLambda([&S](bool B) { S.bAbs = B; S.Save(); })), TEXT("Sin ABS las ruedas se bloquean al frenar fuerte y el coche desliza")),
 			Row(TEXT("Control de tracción y estabilidad"), SNew(SToggle).IsOn_Lambda([&S]() { return S.bTc; }).OnToggled(FOnBooleanValueChanged::CreateLambda([&S](bool B) { S.bTc = B; S.Save(); })), TEXT("Recorta el gas si patinan las ruedas y frena una rueda si el coche se cruza (ESC en los modelos que lo traen). Sin él, a fondo en barro o nieve el coche se entierra")) }));
 		Add(SNew(SBox).Padding(FMargin(20, 12, 20, 0))[ Text(TEXT("El clima no se elige: cambia solo y depende de la zona del mapa. Frentes de lluvia y nieve cruzan con el viento, la montaña es más fría y el suelo se moja, se embarra, se hiela o se cubre de nieve poco a poco."), 15.f, Label2(), 0, true) ]);
@@ -456,6 +465,29 @@ TSharedRef<SWidget> FDustlineMenu::BuildHud()
 		[ Glass(SNew(STextBlock).Font(Font(22.f, 1)).ColorAndOpacity(Label()).Text_Lambda([C]()
 			{ if (!C) return FText(); return FText::FromString(C->bOverturned ? TEXT("Volcado: pulsa R") : (C->bHydrolock ? TEXT("Motor hidrobloqueado: al taller (G)") : TEXT("Motor ahogado"))); }), 26.f, FMargin(24, 12)) ];
 
+	// tracción: un punto por rueda (delanteras arriba, traseras abajo) que se pone naranja/rojo al patinar,
+	// y un aviso cuando el coche acelera sin avanzar
+	auto WheelDot = [C](int32 i) -> TSharedRef<SWidget>
+	{
+		return SNew(SBox).WidthOverride(22.f).HeightOverride(34.f)
+			[ SNew(SBorder).BorderImage(Box(DUI::Clear(), 8.f))
+				.BorderBackgroundColor_Lambda([C, i]() { const float S = C ? C->SlipVis[i] : 0.f; return FMath::Lerp(FLinearColor(1, 1, 1, 0.28f), FLinearColor(1.f, 0.35f, 0.15f, 1.f), FMath::Clamp(S * 1.6f, 0.f, 1.f)); }) ];
+	};
+	TSharedRef<SWidget> TractionW = SNew(SBox).Visibility_Lambda([C]() { return C && (C->bSpinning || C->StuckKind) ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; })
+		[ Glass(SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+			[ SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight()[ SNew(SHorizontalBox) + SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 14, 8)[ WheelDot(0) ] + SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 0, 8)[ WheelDot(1) ] ]
+				+ SVerticalBox::Slot().AutoHeight()[ SNew(SHorizontalBox) + SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 14, 0)[ WheelDot(2) ] + SHorizontalBox::Slot().AutoWidth()[ WheelDot(3) ] ] ]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(18, 0, 6, 0)
+			[ SNew(STextBlock).Font(Font(22.f, 1)).ColorAndOpacity(Label()).Text_Lambda([C]()
+				{
+					if (!C) return FText();
+					if (C->StuckKind == 1) return FText::FromString(TEXT("Atascado: las ruedas giran en vacío\nSuelta gas, prueba marcha atrás o bloqueo (B)"));
+					if (C->StuckKind == 2) return FText::FromString(TEXT("Bloqueado: algo te frena\nRetrocede y busca otra línea"));
+					return FText::FromString(TEXT("Patinando"));
+				}) ] , 26.f, FMargin(20, 14)) ];
+
 	TSharedRef<SWidget> CompassW = Glass(SNew(SCompass).Heading_Lambda([C]() { return Heading(C); }), 74.f, FMargin(8));
 
 	TSharedRef<SWidget> Chip = Glass(
@@ -482,8 +514,10 @@ TSharedRef<SWidget> FDustlineMenu::BuildHud()
 	TSharedRef<SWidget> MapW = SNew(SBox).Visibility_Lambda([C]() { return C && C->bMapOpen && DustlineWorld::MapTexture() ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; })
 		[ SNew(SOverlay)
 			+ SOverlay::Slot()[ SNew(SBorder).BorderImage(Box(Col(0, 0, 0, 0.45f), 0.f)) ]
-			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
-			[ Glass(SNew(SVerticalBox)
+			+ SOverlay::Slot().Padding(16.f)
+			[ SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly)
+				.HAlign(HAlign_Center).VAlign(VAlign_Center)
+				[ Glass(SNew(SVerticalBox)
 				+ SVerticalBox::Slot().AutoHeight().Padding(4, 0, 4, 14)
 				[ SNew(SHorizontalBox)
 					+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)[ Text(TEXT("Mapa"), 32.f, Label(), 1) ]
@@ -493,15 +527,18 @@ TSharedRef<SWidget> FDustlineMenu::BuildHud()
 					[ SNew(SOverlay)
 						+ SOverlay::Slot()[ SNew(SImage).Image(&MapBrush) ]
 						+ SOverlay::Slot()[ SNew(SMapMarks).Car(C) ] ] ],
-				30.f, FMargin(26, 20, 26, 26)) ] ];
+				30.f, FMargin(26, 20, 26, 26)) ] ] ];
 
-	return SNew(SBox).Visibility_Lambda([Driving, S]() { return Driving() && S->bHUD ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; })
+	return SNew(SBox).Visibility_Lambda([Driving]() { return Driving() ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; })
 		[ SNew(SOverlay)
+			+ SOverlay::Slot()
+			[ SNew(SOverlay).Visibility_Lambda([C, S]() { return S->bHUD && C && !C->bMapOpen ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; })
 			+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(0, 0, 48, 48)[ SpeedCard ]
 			+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(48, 44, 0, 0)[ Chip ]
 			+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(0, 36, 48, 0)[ CompassW ]
 			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Top).Padding(0, 44, 0, 0)[ Alert ]
 			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Top).Padding(0, 120, 0, 0)[ ToastW ]
-			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0, 0, 0, 48)[ Hints ]
+			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0, 0, 0, 150)[ TractionW ]
+			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0, 0, 0, 48)[ Hints ] ]
 			+ SOverlay::Slot()[ MapW ] ];
 }
