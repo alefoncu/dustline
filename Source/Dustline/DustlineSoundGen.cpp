@@ -73,6 +73,7 @@ void FDustlineSoundGen::Init(int InSampleRate)
 	SqHiss.BandPass(1900.f, 1.1f, SR); SqAmLp.LowPass(32.f, 0.7f, SR);
 	WadeBp.BandPass(450.f, 0.6f, SR); SplashLp.LowPass(2500.f, 0.7f, SR);
 	RainBody.BandPass(650.f, 0.5f, SR); RainMid.BandPass(2600.f, 0.45f, SR); RainAir.BandPass(6200.f, 0.5f, SR); RainMod.LowPass(1.1f, 0.7f, SR); GrainLp.LowPass(7500.f, 0.7f, SR);
+	RoadBp.BandPass(3300.f, 0.45f, SR); RoadHp.HighPass(1200.f, 0.7f, SR); ThunderA.LowPass(95.f, 0.8f, SR); ThunderB.LowPass(210.f, 0.7f, SR); ThunderC.BandPass(1400.f, 0.6f, SR); FarBp.BandPass(1700.f, 0.35f, SR);
 	RainHp.HighPass(1600.f, 0.7f, SR); RainLp.LowPass(9000.f, 0.7f, SR); DropHp.HighPass(1800.f, 0.6f, SR);
 		WindLp.LowPass(300.f, 0.7f, SR); WindLp2.LowPass(300.f, 0.7f, SR); ThudLp.LowPass(150.f, 0.9f, SR);
 	RattleA.BandPass(190.f, 18.f, SR); RattleB.BandPass(433.f, 22.f, SR); RattleC.BandPass(761.f, 26.f, SR); RattleD.BandPass(1274.f, 30.f, SR);
@@ -273,9 +274,9 @@ void FDustlineSoundGen::Render(const FDustlineSoundParams& P, float* Out, int N)
 		const float Swell = std::max(0.5f, 1.f + 40.f * RainMod.Run(Noise()));
 		const float Bed = (RainBody.Run(Noise()) * 1.9f + RainMid.Run(Noise()) * 0.55f + RainAir.Run(Noise()) * 0.22f) * RainEnv * Swell * 0.085f;
 		// gotas sueltas: unas rebotan en el suelo (chasquido corto de ruido) y otras son burbujas de agua (tono que sube)
-		if (Rand01() < Rain * 520.f * InvSR)
+		if (Rand01() < (Rain * 1250.f + 60.f * (Rain > 0.01f)) * InvSR)
 		{
-			FDrop& D = Drops[DropW]; DropW = (DropW + 1) % 48;
+			FDrop& D = Drops[DropW]; DropW = (DropW + 1) % 96;
 			const float R = Rand01();
 			D.Amp = (0.012f + 0.055f * R * R * R); D.Ph = 0.f; D.bNoise = Rand01() < 0.45f;
 			D.F = 2300.f + 3800.f * Rand01() * Rand01(); D.Up = std::exp((2.f + 5.f * Rand01()) * InvSR);
@@ -289,9 +290,30 @@ void FDustlineSoundGen::Render(const FDustlineSoundParams& P, float* Out, int N)
 			else { D.Ph += 6.2831853f * D.F * InvSR; if (D.Ph > 6.2831853f) D.Ph -= 6.2831853f; D.F *= D.Up; GrainSum += std::sin(D.Ph) * D.Amp; }
 			D.Amp *= D.Dec;
 		}
-		// gotas gordas en la chapa: tintineo corto con su propio tono, poco frecuente
-		if (Rand01() < Rain * 38.f * InvSR) Spawn(0.012f + 0.05f * Rand01() * Rand01(), 900.f * std::pow(3.f, Rand01()), 0.012f + 0.02f * Rand01(), 1.f, false);
-		const float RainS = Bed + GrainLp.Run(GrainSum);
+		// gotas gordas en la chapa y el techo: golpecitos graves con su propio tono (cuerpo del coche), poco frecuentes
+		if (Rand01() < Rain * 70.f * InvSR) Spawn(0.010f + 0.040f * Rand01() * Rand01(), 260.f * std::pow(3.6f, Rand01()), 0.014f + 0.03f * Rand01(), 1.f, false);
+		if (Rand01() < Rain * 22.f * InvSR) Spawn(0.008f + 0.025f * Rand01(), 1200.f * std::pow(2.6f, Rand01()), 0.008f + 0.012f * Rand01(), 1.f, false);
+		// lejanía: la lluvia sobre el bosque y el suelo a lo lejos es un siseo ancho y suave, con su propio oleaje
+		const float Far = FarBp.Run(Noise()) * RainEnv * (0.7f + 0.3f * Swell) * 0.05f;
+		// neumáticos sobre asfalto/tierra mojados: el agua que lanzan produce un siseo que crece con la velocidad
+		const float Spray = (RoadBp.Run(Noise()) * 0.8f + RoadHp.Run(Noise()) * 0.3f) * std::sqrt(Rain) * std::pow(std::min(V / 22.f, 1.f), 1.3f) * 0.22f;
+		// trueno lejano con lluvia fuerte: retumbo grave que sube en 0,4 s y rueda varios segundos con chasquidos al principio
+		ThunderT -= InvSR;
+		if (ThunderT < 0.f)
+		{
+			ThunderT = 30.f + 50.f * Rand01();
+			if (Rain > 0.55f) { ThunderAge = 0.f; ThunderAmp = 0.5f + 0.5f * Rand01(); }
+		}
+		float ThunderS = 0.f;
+		if (ThunderAge < 9.f)
+		{
+			ThunderAge += InvSR;
+			const float Att = std::min(ThunderAge / 0.35f, 1.f);
+			const float ThRoll = std::exp(-ThunderAge / 2.6f) * (0.65f + 0.35f * std::sin(ThunderAge * 7.f + 1.3f * std::sin(ThunderAge * 2.3f)));
+			const float Crack = std::exp(-ThunderAge * 3.5f);
+			ThunderS = (ThunderA.Run(Noise()) * 2.2f + ThunderB.Run(Noise()) * 0.9f + ThunderC.Run(Noise()) * Crack * 0.18f) * Att * ThRoll * ThunderAmp * 0.55f;
+		}
+		const float RainS = Bed + GrainLp.Run(GrainSum) + Far + Spray + ThunderS;
 
 		// ---------------- viento ----------------
 		const float WindAmt = std::pow(std::min(V / 28.f, 1.f), 2.f) * 0.24f + std::min(Sm[13] / 15.f, 1.f) * 0.07f * (0.4f + Gust);

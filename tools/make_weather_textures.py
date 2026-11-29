@@ -5,13 +5,22 @@ out = sys.argv[1] if len(sys.argv) > 1 else "/Volumes/SSD/Weather-Setup"
 os.makedirs(out, exist_ok=True)
 random.seed(7)
 W, H = 256, 512
-im = Image.new('L', (W, H), 0); d = ImageDraw.Draw(im)
-for i in range(140):
-    x = random.uniform(0, W); y = random.uniform(0, H); L = random.uniform(25, 90); a = random.randint(60, 200); w = random.choice([1, 1, 1, 2])
-    for k in range(-1, 2):
-        y0 = y + k * H; d.line([(x, y0), (x, y0 + L)], fill=a, width=w)
-        if x < 3: d.line([(x + W, y0), (x + W, y0 + L)], fill=a, width=w)
-im = im.filter(ImageFilter.GaussianBlur(0.6))
+# rayas finas que se afinan en la cola (cabeza brillante, estela suave), anchos y largos variados y algo de neblina de gotas lejanas
+import math
+im = Image.new('L', (W, H), 0); px = im.load()
+def streak(x, y, L, a, w):
+    for t in range(int(L)):
+        f = t / L; v = a * (f ** 0.7) * (1 - f) ** 0.25 * (0.25 + 0.75 * f)   # cola tenue -> cabeza fuerte
+        for dx in range(-int(w), int(w) + 1):
+            k = max(0.0, 1 - abs(dx) / (w + 0.6))
+            xx = (int(x) + dx) % W
+            for yy in (int(y + t) % H,):
+                px[xx, yy] = min(255, px[xx, yy] + int(v * k))
+for i in range(170):
+    streak(random.uniform(0, W), random.uniform(0, H), random.uniform(28, 120), random.randint(70, 230), random.choice([0.4, 0.5, 0.5, 0.8, 1.1]))
+for i in range(260):
+    streak(random.uniform(0, W), random.uniform(0, H), random.uniform(10, 40), random.randint(30, 90), 0.4)
+im = im.filter(ImageFilter.GaussianBlur(0.5)).transpose(Image.FLIP_TOP_BOTTOM)   # la cabeza (abajo en el mundo) lleva el brillo
 Image.merge('RGBA', (im, im, im, im)).save(os.path.join(out, 'T_Rain.png'))
 S = 512
 im = Image.new('L', (S, S), 0); d = ImageDraw.Draw(im)

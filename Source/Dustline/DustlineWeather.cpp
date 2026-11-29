@@ -34,7 +34,7 @@ namespace
 	}
 	struct FLayerDef { float R; float TileW, TileH; float Fall, SpeedU; float Op; };
 	const FLayerDef GLayers[6] = {
-		{ 350.f, 140.f, 300.f, 900.f, 0.f, 0.26f }, { 800.f, 150.f, 320.f, 900.f, 0.f, 0.22f }, { 1600.f, 170.f, 360.f, 900.f, 0.f, 0.17f },
+		{ 350.f, 140.f, 300.f, 900.f, 0.f, 0.36f }, { 800.f, 150.f, 320.f, 900.f, 0.f, 0.30f }, { 1600.f, 170.f, 360.f, 900.f, 0.f, 0.22f },
 		{ 350.f, 220.f, 220.f, 120.f, 0.05f, 0.85f }, { 800.f, 240.f, 240.f, 110.f, -0.04f, 0.75f }, { 1600.f, 260.f, 260.f, 100.f, 0.03f, 0.60f },
 	};
 }

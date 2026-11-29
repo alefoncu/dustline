@@ -109,6 +109,11 @@ int main()
 	{
 		P.Cyl = 6; P.Redline = 6000.f; P.Rpm = 800.f; P.Rain = Lerp(0.f, 1.f, T / 6.f); P.Wind = 8.f;
 	});
+	// lluvia fuerte rodando a 60 km/h (siseo de neumáticos mojados) y trueno
+	Scene("lluvia_ruta", 40.f, [](float, FDustlineSoundParams& P)
+	{
+		P.Cyl = 6; P.Redline = 6000.f; P.Rpm = 2600.f; P.Load = 0.4f; P.Speed = 17.f; P.Rain = 1.f; P.Wind = 8.f;
+	});
 	// nieve
 	Scene("nieve", 7.f, [](float T, FDustlineSoundParams& P)
 	{
