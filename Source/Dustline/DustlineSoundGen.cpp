@@ -1,0 +1,284 @@
+#include "DustlineSoundGen.h"
+#include <cmath>
+#include <algorithm>
+
+/*
+ * Sonido procedural con modelos físicos sencillos (sin muestras grabadas):
+ *  - Motor: cada cilindro da un pulso de escape en su ángulo de cigüeñal (orden de encendido real; el V8 de cigüeñal
+ *    en cruz manda los pulsos a cada bancada de forma irregular, de ahí su borboteo). Los pulsos varían un poco de un ciclo
+ *    a otro y cada cilindro tiene su propio peso (el ralentí "late"). Pasan por colectores y cola de escape modelados como
+ *    tubos resonantes (guías de onda) y por el silenciador (paso bajo que se abre con la carga y una cámara de graves).
+ *    Además: rugido de admisión pulsado con la carga, petardeos al soltar gas en gasolina, golpeteo de la inyección en
+ *    diésel, silbido y soplido del turbo.
+ *  - Ruedas: rodadura y retumbo según la velocidad y el suelo; piedrecitas sueltas en la grava, succiones y chapoteo en el
+ *    barro, granos que crujen en la nieve, roce de la hierba. Al perder tracción: chirrido con vibración en suelo duro,
+ *    lluvia de piedras en grava, salpicadura de barro, nieve que sale despedida.
+ *  - Agua: corriente y burbujas (cada una con su tono que sube, como las de verdad) y golpe al entrar.
+ *  - Lluvia: miles de gotas sueltas (unas en el suelo, otras tintineando en la chapa) y su siseo; viento con rachas.
+ *  - Golpes: estampido grave y chapa que vibra.
+ */
+namespace
+{
+	constexpr float kPi = 3.14159265358979f;
+	inline float Clamp01(float X) { return X < 0.f ? 0.f : (X > 1.f ? 1.f : X); }
+	inline float ClampF(float X, float A, float B) { return X < A ? A : (X > B ? B : X); }
+	inline float Soft(float X) { const float A = ClampF(X, -3.f, 3.f); return A * (27.f + A * A) / (27.f + 9.f * A * A); }
+}
+
+namespace DustlineSnd
+{
+	void FBiquad::LowPass(float Fc, float Q, float SR)
+	{
+		const float W = 2.f * kPi * ClampF(Fc, 10.f, SR * 0.45f) / SR, Al = std::sin(W) / (2.f * Q), C = std::cos(W), A0 = 1.f + Al;
+		B0 = (1.f - C) * 0.5f / A0; B1 = (1.f - C) / A0; B2 = B0; A1 = -2.f * C / A0; A2 = (1.f - Al) / A0;
+	}
+	void FBiquad::HighPass(float Fc, float Q, float SR)
+	{
+		const float W = 2.f * kPi * ClampF(Fc, 10.f, SR * 0.45f) / SR, Al = std::sin(W) / (2.f * Q), C = std::cos(W), A0 = 1.f + Al;
+		B0 = (1.f + C) * 0.5f / A0; B1 = -(1.f + C) / A0; B2 = B0; A1 = -2.f * C / A0; A2 = (1.f - Al) / A0;
+	}
+	void FBiquad::BandPass(float Fc, float Q, float SR)
+	{
+		const float W = 2.f * kPi * ClampF(Fc, 10.f, SR * 0.45f) / SR, Al = std::sin(W) / (2.f * Q), C = std::cos(W), A0 = 1.f + Al;
+		B0 = Al / A0; B1 = 0.f; B2 = -Al / A0; A1 = -2.f * C / A0; A2 = (1.f - Al) / A0;
+	}
+	void FBiquad::Peak(float Fc, float Q, float GainDb, float SR)
+	{
+		const float A = std::pow(10.f, GainDb / 40.f), W = 2.f * kPi * ClampF(Fc, 10.f, SR * 0.45f) / SR, Al = std::sin(W) / (2.f * Q), C = std::cos(W), A0 = 1.f + Al / A;
+		B0 = (1.f + Al * A) / A0; B1 = -2.f * C / A0; B2 = (1.f - Al * A) / A0; A1 = -2.f * C / A0; A2 = (1.f - Al / A) / A0;
+	}
+	float FPipe::Run(float X)
+	{
+		// lectura con interpolación lineal del retardo de ida y vuelta
+		float Rd = (float)W - Delay; while (Rd < 0.f) Rd += (float)Size;
+		const int I0 = (int)Rd, I1 = (I0 + 1) % Size; const float Fr = Rd - (float)I0;
+		const float Back = Buf[I0] * (1.f - Fr) + Buf[I1] * Fr;
+		Lp += (Back - Lp) * (1.f - Damp);                 // el extremo pierde agudos al reflejar
+		const float Y = X + Refl * Lp;
+		Buf[W] = Y; W = (W + 1) % Size;
+		return Y;
+	}
+}
+
+using namespace DustlineSnd;
+
+void FDustlineSoundGen::Init(int InSampleRate)
+{
+	SR = (float)InSampleRate;
+	MasterHp.HighPass(28.f, 0.7f, SR); ExhHp.HighPass(32.f, 0.7f, SR);
+	KnockBp.BandPass(3200.f, 1.4f, SR); TurboBp.BandPass(2600.f, 0.9f, SR); BlowBp.BandPass(3200.f, 1.6f, SR);
+	RumbleLp.LowPass(75.f, 0.8f, SR); GrassHp.HighPass(2600.f, 0.7f, SR); MudLp.LowPass(260.f, 0.9f, SR); SnowBp.BandPass(900.f, 1.2f, SR);
+	SqHiss.BandPass(1900.f, 1.1f, SR); SqAmLp.LowPass(32.f, 0.7f, SR);
+	WadeBp.BandPass(450.f, 0.6f, SR); SplashLp.LowPass(2500.f, 0.7f, SR);
+	RainHp.HighPass(1600.f, 0.7f, SR); RainLp.LowPass(9000.f, 0.7f, SR); DropHp.HighPass(1800.f, 0.6f, SR);
+		WindLp.LowPass(300.f, 0.7f, SR); WindLp2.LowPass(300.f, 0.7f, SR); ThudLp.LowPass(150.f, 0.9f, SR);
+	RattleA.BandPass(190.f, 18.f, SR); RattleB.BandPass(433.f, 22.f, SR); RattleC.BandPass(761.f, 26.f, SR); RattleD.BandPass(1274.f, 30.f, SR);
+	for (int b = 0; b < 2; ++b)
+	{
+		// colectores ~0,8-1 m y cola ~2,3-2,5 m (gas caliente: ~520 m/s); la bancada derecha un poco más larga (doble salida)
+		Header[b].Delay = SR * 2.f * (b ? 0.97f : 0.78f) / 520.f; Header[b].Refl = -0.45f; Header[b].Damp = 0.45f;
+		Tail[b].Delay = SR * 2.f * (b ? 2.52f : 2.31f) / 520.f; Tail[b].Refl = -0.72f; Tail[b].Damp = 0.4f;
+		Chamber[b].Peak(115.f, 1.1f, 7.f, SR);
+	}
+	SetupEngine(6);
+}
+
+void FDustlineSoundGen::SetupEngine(int Cyl)
+{
+	CylN = std::max(1, std::min(Cyl, 16));
+	// a qué bancada va cada explosión, en orden de encendido
+	static const int V8Cross[8] = { 0, 1, 0, 0, 1, 0, 1, 1 };   // 1-8-4-3-6-5-7-2: el borboteo del V8
+	uint32_t Seed = 9001u + (uint32_t)CylN * 77u;
+	auto R = [&Seed]() { Seed = Seed * 1664525u + 1013904223u; return ((Seed >> 8) & 0xFFFF) / 65535.f; };
+	for (int i = 0; i < CylN; ++i)
+	{
+		FireAt[i] = std::max(0.5f, 720.f * (float)i / (float)CylN + (R() - 0.5f) * 3.f);   // pequeñas tolerancias de fabricación
+		Bank[i] = CylN == 8 ? V8Cross[i] : (CylN >= 6 ? (i & 1) : 0);
+		CylGain[i] = 0.88f + 0.24f * R();                                                // cada cilindro empuja un poco distinto
+	}
+	NextFire = 0; Crank = 0.0;
+}
+
+float FDustlineSoundGen::Kick(FVoice& V)
+{
+	if (V.Amp < 1e-4f) return 0.f;
+	float S;
+	if (V.bNoise) { const float A = 1.f - std::exp(-2.f * kPi * V.Freq / SR); V.NoiseLp += A * (Noise() - V.NoiseLp); S = V.NoiseLp * 1.6f; }
+	else { S = std::sin(V.Ph); V.Ph += 2.f * kPi * V.Freq / SR; if (V.Ph > 2.f * kPi) V.Ph -= 2.f * kPi; V.Freq *= V.Chirp; }
+	const float Out = S * V.Amp; V.Amp *= V.Decay;
+	return Out;
+}
+
+void FDustlineSoundGen::Spawn(float Amp, float Freq, float DecaySec, float Chirp, bool bNoise)
+{
+	FVoice& V = Voices[VoiceW]; VoiceW = (VoiceW + 1) % 64;
+	V.Amp = Amp; V.Freq = Freq; V.Decay = std::exp(-1.f / (DecaySec * SR)); V.Chirp = Chirp; V.Ph = 0.f; V.bNoise = bNoise; V.NoiseLp = 0.f;
+}
+
+void FDustlineSoundGen::Render(const FDustlineSoundParams& P, float* Out, int N)
+{
+	if (P.Cyl != CylN) SetupEngine(P.Cyl);
+	const float Tgt[16] = { P.Rpm, P.Load, P.Spool, P.Speed, P.Screech, P.Spin, P.Gravel, P.Mud, P.Snow, P.Grass, P.Hard, P.Wade, P.Rain, P.Wind, P.Volume, P.bEngineOn ? 1.f : 0.f };
+	if (bFirst) { for (int i = 0; i < 16; ++i) Sm[i] = Tgt[i]; bFirst = false; }
+	const float K = 1.f - std::exp(-1.f / (SR * 0.035f));
+	if (P.Splash > Splash) { Splash = P.Splash; SplashBubbles = P.Splash; }
+	if (P.Impact > 0.05f && P.Impact > Thud)
+	{
+		Thud = P.Impact;
+		static const float Modes[4] = { 190.f, 433.f, 761.f, 1274.f };
+		for (float M : Modes) Spawn(0.22f * P.Impact * (0.6f + 0.4f * Rand01()), M * (0.97f + 0.06f * Rand01()), 0.18f + 0.15f * Rand01(), 1.f, false);
+	}
+	if (P.BlowOff > 0.5f && Blow < 0.1f) { Blow = std::min(1.f, P.BlowOff); BlowF = 3600.f; }
+	const float Redline = std::max(P.Redline, 2000.f);
+
+	for (int n = 0; n < N; ++n)
+	{
+		for (int i = 0; i < 16; ++i) Sm[i] += (Tgt[i] - Sm[i]) * K;
+		const float Rpm = std::max(Sm[0], 0.f), Load = Clamp01(Sm[1]), Spool = Clamp01(Sm[2]), V = std::max(Sm[3], 0.f), On = Clamp01(Sm[15]);
+		const float RpmN = Rpm / Redline;
+
+		// filtros que dependen del estado: cada 64 muestras
+		if ((Ctl++ & 63) == 0)
+		{
+			const float Fc = 330.f + 1700.f * Load + 0.24f * Rpm;   // el silenciador "se abre" con la carga y las vueltas
+			for (int b = 0; b < 2; ++b) { Muffler[b].LowPass(Fc, 0.75f, SR); MufLp2[b].LowPass(Fc * 1.4f, 0.6f, SR); }
+			IntakeBp.BandPass(240.f + 0.085f * Rpm, 1.3f, SR);
+			BlowBp.BandPass(BlowF, 1.6f, SR);
+			RollBp.BandPass(std::min(90.f + 22.f * V, 750.f), 0.7f, SR);
+			WadeBp.BandPass(380.f + 140.f * WadeMod, 0.6f, SR);
+			SplashLp.LowPass(500.f + 3500.f * Splash, 0.7f, SR);
+			const float Wf = 140.f + V * 14.f + 260.f * Gust; WindLp.LowPass(Wf, 0.7f, SR); WindLp2.LowPass(Wf * 1.3f, 0.6f, SR);
+			// rachas: cada ~1,5 s cambia el objetivo
+			GustT -= 64.f / SR; if (GustT <= 0.f) { GustT = 0.8f + 1.6f * Rand01(); WadeMod = Rand01(); }
+		}
+		Gust += ((GustT > 1.2f ? 0.9f : 0.2f) - Gust) * 0.00002f;
+
+		// ---------------- motor ----------------
+		float Exh[2] = { 0.f, 0.f };
+		{
+			const double DCrank = (double)Rpm / 60.0 * 360.0 / (double)SR;
+			Crank += DCrank;
+			if (Crank >= 720.0) { Crank -= 720.0; NextFire = 0; }
+			if (NextFire < CylN && Crank >= FireAt[NextFire])
+			{
+				const int c = NextFire++;
+				if (On > 0.5f && Rpm > 180.f)
+				{
+					const float Interval = 120.f / (std::max(Rpm, 200.f) * (float)CylN);
+					// al soltar gas por encima de ~1300 rpm el motor apenas quema: pulsos flojos (retención)
+					const float Overrun = Clamp01((Rpm - 1300.f) / 900.f) * Clamp01(1.f - Load * 8.f);
+					float A = (0.32f + 0.68f * Load) * (1.f - Overrun) + 0.11f * Overrun;
+					A *= CylGain[c] * (1.f + 0.12f * Noise());
+					if (!P.bDiesel && Overrun > 0.3f && Rand01() < 0.016f * Overrun * (0.4f + RpmN)) { A = 1.6f + Rand01(); Pop = 1.f; }   // petardeo
+					FPulse& Pu = Pulses[PulseW]; PulseW = (PulseW + 1) % 24;
+					Pu.T = 0.f; Pu.Amp = A; Pu.Tau = ClampF((P.bDiesel ? 0.15f : 0.21f) * Interval, 0.00032f, 0.0034f); Pu.Bank = Bank[c];
+					if (P.bDiesel) KnockEnv = std::max(KnockEnv, 0.5f + 0.5f * (1.f - RpmN) * (0.6f + 0.4f * Load));
+					IntakeEnv = 1.f;
+				}
+			}
+			const float Dt = 1.f / SR;
+			for (FPulse& Pu : Pulses)
+			{
+				if (Pu.T > 10.f * Pu.Tau) continue;
+				const float X = Pu.T / Pu.Tau, G = X * std::exp(1.f - X);
+				Exh[Pu.Bank] += Pu.Amp * (G + Noise() * G * G * 0.35f);   // presión del pulso + turbulencia de la combustión
+				Pu.T += Dt;
+			}
+		}
+		float Eng = 0.f;
+		for (int b = 0; b < 2; ++b)
+		{
+			float Y = Tail[b].Run(Header[b].Run(Exh[b]));
+			Y = MufLp2[b].Run(Muffler[b].Run(Y));
+			Y = Chamber[b].Run(Y);
+			Eng += Y;
+		}
+		Eng = ExhHp.Run(Eng);
+		// petardeo: chasquido seco en la salida
+		Eng += Noise() * Pop * 0.5f; Pop *= std::exp(-1.f / (SR * 0.012f));
+		// diésel: golpeteo de la inyección (agudo, sincronizado con cada explosión)
+		float Knock = 0.f;
+		if (P.bDiesel) { Knock = KnockBp.Run(Noise()) * KnockEnv * 0.55f; KnockEnv *= std::exp(-1.f / (SR * 0.0022f)); }
+		// admisión: rugido pulsado que crece con la carga y las vueltas
+		const float Intake = IntakeBp.Run(Noise()) * IntakeEnv * Load * (0.25f + 0.75f * RpmN) * 0.55f;
+		IntakeEnv *= std::exp(-1.f / (SR * std::max(0.004f, 60.f / std::max(Rpm, 300.f) / (float)CylN)));
+		// mecánica: zumbido de distribución y alternador, muy bajo
+		WhinePh += 2.f * kPi * (Rpm / 60.f) * 7.3f / SR; if (WhinePh > 2.f * kPi) WhinePh -= 2.f * kPi;
+		const float Whine = std::sin(WhinePh) * 0.004f * (0.3f + RpmN);
+		// turbo: silbido que sube con la presión y soplido de la válvula al soltar gas
+		TurboPh += 2.f * kPi * (1700.f + 5600.f * Spool + 30.f * Noise()) / SR; if (TurboPh > 2.f * kPi) TurboPh -= 2.f * kPi;
+		float Turbo = std::sin(TurboPh) * 0.028f * Spool * (0.25f + 0.75f * Load) + TurboBp.Run(Noise()) * 0.05f * Spool * Load;
+		Turbo += BlowBp.Run(Noise()) * Blow * 0.6f; Blow *= std::exp(-1.f / (SR * 0.32f)); BlowF = std::max(1400.f, BlowF * 0.99996f);
+		const float EngGain = 0.20f * (0.55f + 0.45f * Load) * (0.6f + 0.4f * std::min(RpmN * 1.6f, 1.2f));
+		float EngineOut = (Eng * EngGain + Knock + Intake + Whine) * On + Turbo;
+
+		// ---------------- ruedas y suelo ----------------
+		const float Spin = Clamp01(Sm[5]), Gr = Clamp01(Sm[6]), Mud = Clamp01(Sm[7]), Snow = Clamp01(Sm[8]), Grass = Clamp01(Sm[9]), Hard = Clamp01(Sm[10]);
+		const float Roll = RollBp.Run(Noise()) * 0.05f * std::min(V / 12.f, 1.6f) * (0.4f + 0.6f * Hard + 0.5f * Gr);
+		const float Rumble = RumbleLp.Run(Noise()) * 0.16f * std::min(V / 8.f, 1.2f) * (0.45f + Gr + 0.5f * Mud + 0.3f * Snow);
+		const float InvSR = 1.f / SR;
+		// grava: piedrecitas que saltan; al patinar, una lluvia de ellas
+		if (Rand01() < Gr * (V * 30.f + Spin * 900.f) * InvSR)
+		{
+			const float F = 1200.f * std::pow(4.6f, Rand01());
+			Spawn((0.05f + 0.22f * Spin) * (0.3f + 0.7f * Rand01() * Rand01()), F, 0.003f + 0.009f * Rand01(), 1.f, false);
+			if (Rand01() < 0.4f) Spawn(0.07f + 0.1f * Spin, 700.f + 900.f * Rand01(), 0.008f, 1.f, true);
+		}
+		// barro: chapoteo continuo, succiones graves que bajan de tono y, patinando, salpicaduras
+		const float Slosh = MudLp.Run(Noise()) * Mud * (0.05f + 0.014f * std::min(V, 8.f) + 0.12f * Spin);
+		if (Rand01() < Mud * (V * 2.5f + Spin * 70.f) * InvSR) Spawn(0.22f * (0.4f + 0.6f * Rand01()), 90.f + 180.f * Rand01(), 0.03f + 0.05f * Rand01(), std::exp(-3.f * InvSR), false);
+		if (Rand01() < Mud * Spin * 260.f * InvSR) Spawn(0.05f + 0.05f * Rand01(), 1500.f + 2000.f * Rand01(), 0.006f, 1.f, true);
+		// nieve: granos que crujen al compactarse
+		if (Rand01() < Snow * (V * 35.f + Spin * 320.f) * InvSR) Spawn(0.05f + 0.1f * Rand01(), 1500.f + 2200.f * Rand01(), 0.006f + 0.01f * Rand01(), 1.f, true);
+		const float SnowCreak = SnowBp.Run(Noise()) * Snow * std::min(V, 8.f) * 0.006f;
+		// hierba: roce
+		const float GrassS = GrassHp.Run(Noise()) * (Grass * std::min(V / 10.f, 1.f) * 0.035f + Gr * Spin * 0.05f);
+		// chirrido: el neumático se agarra y suelta muy deprisa (tono con vibración irregular) más siseo
+		float Squeal = 0.f;
+		if (Sm[4] > 0.005f)
+		{
+			SqDrift += (Noise() * 0.5f - SqDrift) * 0.0004f;
+			SqF = 760.f + 260.f * SqDrift + 120.f * Sm[4];
+			SqPh += 2.f * kPi * SqF / SR; if (SqPh > 2.f * kPi) SqPh -= 2.f * kPi;
+			const float Am = ClampF(0.6f + 3.5f * SqAmLp.Run(Noise()), 0.f, 1.3f);
+			Squeal = ((std::sin(SqPh) + 0.45f * std::sin(2.f * SqPh + 0.3f) + 0.2f * std::sin(3.f * SqPh + 1.1f)) * Am * 0.7f + SqHiss.Run(Noise()) * 0.9f) * Sm[4] * 0.16f;
+		}
+		else SqAmLp.Run(0.f);
+
+		// ---------------- agua ----------------
+		const float Wade = Clamp01(Sm[11]);
+		const float WadeS = WadeBp.Run(Noise()) * Wade * (0.05f + 0.025f * std::min(V, 6.f));
+		if (Rand01() < (Wade * (12.f + V * 75.f) + SplashBubbles * 1400.f) * InvSR)
+		{
+			const float F = 330.f * std::pow(5.5f, Rand01());   // burbuja de 0,5-10 mm: el tono depende del tamaño y sube al salir
+			Spawn(0.04f + 0.09f * Rand01(), F, 0.006f + 2.5f / F, std::exp(6.f * InvSR), false);
+		}
+		const float SplashS = SplashLp.Run(Noise()) * Splash * 0.7f;
+		Splash *= std::exp(-1.f / (SR * 0.45f)); SplashBubbles *= std::exp(-1.f / (SR * 0.7f));
+
+		// ---------------- lluvia ----------------
+		const float Rain = Clamp01(Sm[12]);
+		float Drop = 0.f;
+		if (Rand01() < Rain * 1900.f * InvSR)
+		{
+			const float R = Rand01(); Drop = R * R * R * 0.9f + 0.05f;
+			// gota en la chapa: tintineo corto, cada una con su tono (según dónde cae); con tonos fijos sonaba a silbido
+			if (Rand01() < 0.12f) Spawn(Drop * 0.12f, 1800.f * std::pow(3.2f, Rand01()), 0.006f + 0.016f * Rand01(), 1.f, false);
+		}
+		const float RainS = DropHp.Run(Drop) * 0.55f + RainLp.Run(RainHp.Run(Noise())) * Rain * 0.028f;
+
+		// ---------------- viento ----------------
+		const float WindAmt = std::pow(std::min(V / 28.f, 1.f), 2.f) * 0.24f + std::min(Sm[13] / 15.f, 1.f) * 0.07f * (0.4f + Gust);
+		const float WindS = WindLp2.Run(WindLp.Run(Noise())) * WindAmt * 2.2f;
+
+		// ---------------- golpes ----------------
+		const float ThudS = ThudLp.Run(Noise()) * Thud * 2.4f; Thud *= std::exp(-1.f / (SR * 0.11f));
+		const float Rattle = (RattleA.Run(Noise()) + RattleB.Run(Noise()) + RattleC.Run(Noise()) + RattleD.Run(Noise())) * Thud * 0.9f;
+
+		float Vo = 0.f; for (FVoice& Vc : Voices) Vo += Kick(Vc);
+
+		float X = EngineOut + Roll + Rumble + Slosh + SnowCreak + GrassS + Squeal + WadeS + SplashS + RainS + WindS + ThudS + Rattle + Vo;
+		X = MasterHp.Run(X) * Sm[14];
+		Out[n] = Soft(X * 1.15f) * 0.9f;
+	}
+}

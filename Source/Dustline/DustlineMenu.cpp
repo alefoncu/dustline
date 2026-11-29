@@ -23,6 +23,8 @@
 #include "Styling/CoreStyle.h"
 #include "Engine/Texture2D.h"
 #include "Camera/PlayerCameraManager.h"
+#include "Fonts/FontMeasure.h"
+#include "Framework/Application/SlateApplication.h"
 
 using namespace DUI;
 
@@ -32,42 +34,72 @@ static const TCHAR* kVersion = TEXT("0.3");
 // ------------------------------------------------------------------ brújula y mapa
 namespace
 {
-	/** Ángulo (grados, + a la derecha) del punto P visto desde el coche, respecto a hacia dónde mira la cámara. */
-	float RelAngle(ADustlineCar* C, const FVector& P)
+	/** Rumbo de la cámara en grados de brújula (0 = norte = arriba del mapa, 90 = este). */
+	float Heading(ADustlineCar* C)
 	{
-		APlayerController* PC = PCOf(C); if (!C || !PC || !PC->PlayerCameraManager) return 0.f;
-		const FVector D = P - C->GetActorLocation();
-		return FMath::FindDeltaAngleDegrees(PC->PlayerCameraManager->GetCameraRotation().Yaw, FMath::RadiansToDegrees(FMath::Atan2(D.Y, D.X)));
+		APlayerController* PC = PCOf(C);
+		const float Yaw = (PC && PC->PlayerCameraManager) ? PC->PlayerCameraManager->GetCameraRotation().Yaw : (C ? C->GetActorRotation().Yaw : 0.f);
+		return FMath::Fmod(Yaw + 90.f + 720.f, 360.f);   // en el mundo +X es el este y +Y el sur (como en el mapa)
 	}
-	const DustlineWorld::FPoi* NextPoi(ADustlineCar* C)
-	{
-		if (!C) return nullptr;
-		const DustlineWorld::FPoi* Best = nullptr; float Bd = 1e30f;
-		for (const DustlineWorld::FPoi& P : DustlineWorld::Pois()) if (!P.bFound) { const float D = FVector2D::DistSquared(FVector2D(C->GetActorLocation()), FVector2D(P.P)); if (D < Bd) { Bd = D; Best = &P; } }
-		return Best;
-	}
-	/** Flecha que apunta en una dirección (0 = arriba, + a la derecha). */
-	class SDirArrow : public SLeafWidget
+	/** Brújula redonda: la esfera gira con el rumbo y la marca fija de arriba señala hacia dónde se mira. */
+	class SCompass : public SLeafWidget
 	{
 	public:
-		SLATE_BEGIN_ARGS(SDirArrow) {}
-			SLATE_ATTRIBUTE(float, Angle)
-			SLATE_ARGUMENT(FLinearColor, Color)
+		SLATE_BEGIN_ARGS(SCompass) {}
+			SLATE_ATTRIBUTE(float, Heading)
 		SLATE_END_ARGS()
-		void Construct(const FArguments& A) { Angle = A._Angle; Color = A._Color; }
-		virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D(34, 34); }
-		virtual int32 OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRect&, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle&, bool) const override
+		void Construct(const FArguments& A) { Head = A._Heading; }
+		virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D(132, 132); }
+		virtual int32 OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRect&, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle& Style, bool) const override
 		{
-			const float R = FMath::DegreesToRadians(Angle.Get());
-			const FVector2D Cn = G.GetLocalSize() * 0.5f;
-			auto Rot = [&](float x, float y) { return Cn + FVector2D(x * FMath::Cos(R) - y * FMath::Sin(R), x * FMath::Sin(R) + y * FMath::Cos(R)); };
-			TArray<FVector2D> L = { Rot(0, -14), Rot(10, 11), Rot(0, 5), Rot(-10, 11), Rot(0, -14) };
-			FSlateDrawElement::MakeLines(Out, Layer, G.ToPaintGeometry(), L, ESlateDrawEffect::None, Color, true, 3.5f);
-			return Layer + 1;
+			// giro suave por el camino corto (sin saltar de 359° a 0°)
+			const float Target = Head.Get(0.f);
+			Shown += FMath::FindDeltaAngleDegrees(Shown, Target) * (1.f - FMath::Exp(-12.f * FApp::GetDeltaTime()));
+			Shown = FMath::Fmod(Shown + 360.f, 360.f);
+			const FVector2D Sz = G.GetLocalSize(), Cn = Sz * 0.5f; const float R = FMath::Min(Sz.X, Sz.Y) * 0.5f - 4.f;
+			const FLinearColor Tint = Style.GetColorAndOpacityTint();
+			auto At = [&](float Bearing, float Rad) { const float A = FMath::DegreesToRadians(Bearing - Shown - 90.f); return Cn + FVector2D(Rad * FMath::Cos(A), Rad * FMath::Sin(A)); };
+			// aro
+			{ TArray<FVector2D> P; for (int32 i = 0; i <= 96; ++i) { const float A = 2.f * PI * i / 96.f; P.Add(Cn + FVector2D(R * FMath::Cos(A), R * FMath::Sin(A))); }
+			  FSlateDrawElement::MakeLines(Out, Layer, G.ToPaintGeometry(), P, ESlateDrawEffect::None, FLinearColor(1, 1, 1, 0.16f) * Tint, true, 2.f); }
+			// marcas cada 15° (más largas cada 45°)
+			for (int32 d = 0; d < 360; d += 15)
+			{
+				if (d % 90 == 0) continue;
+				const bool bMid = d % 45 == 0;
+				TArray<FVector2D> L = { At((float)d, R - 3.f), At((float)d, R - (bMid ? 13.f : 8.f)) };
+				FSlateDrawElement::MakeLines(Out, Layer + 1, G.ToPaintGeometry(), L, ESlateDrawEffect::None, FLinearColor(1, 1, 1, bMid ? 0.55f : 0.3f) * Tint, true, bMid ? 2.f : 1.5f);
+			}
+			// letras cardinales
+			const FSlateFontInfo F = Font(19.f, 1);
+			const TCHAR* Names[4] = { TEXT("N"), TEXT("E"), TEXT("S"), TEXT("O") };
+			const TSharedRef<FSlateFontMeasure> FM = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
+			for (int32 k = 0; k < 4; ++k)
+			{
+				const FString Lb = Names[k]; const FVector2D TS = FM->Measure(Lb, F);
+				const FVector2D P = At(k * 90.f, R - 19.f) - TS * 0.5f;
+				const FLinearColor Cc = k == 0 ? FLinearColor(1.f, 0.32f, 0.28f) : FLinearColor(1, 1, 1, 0.9f);
+				FSlateDrawElement::MakeText(Out, Layer + 2, G.ToPaintGeometry(TS, FSlateLayoutTransform(P)), Lb, F, ESlateDrawEffect::None, Cc * Tint);
+			}
+			// marca fija arriba (hacia dónde se mira) y rumbo en grados en el centro
+			TArray<FVector2D> Tri = { Cn + FVector2D(0, -R + 1.f), Cn + FVector2D(-7, -R - 9.f), Cn + FVector2D(7, -R - 9.f), Cn + FVector2D(0, -R + 1.f) };
+			FSlateDrawElement::MakeLines(Out, Layer + 3, G.ToPaintGeometry(), Tri, ESlateDrawEffect::None, Accent() * Tint, true, 3.f);
+			const FSlateFontInfo F2 = Font(17.f, 1); const FString Deg = FString::Printf(TEXT("%d°"), FMath::RoundToInt(Target) % 360);
+			const FVector2D DS = FM->Measure(Deg, F2);
+			FSlateDrawElement::MakeText(Out, Layer + 3, G.ToPaintGeometry(DS, FSlateLayoutTransform(Cn - DS * 0.5f)), Deg, F2, ESlateDrawEffect::None, FLinearColor(1, 1, 1, 0.85f) * Tint);
+			return Layer + 4;
 		}
 	private:
-		TAttribute<float> Angle; FLinearColor Color;
+		TAttribute<float> Head; mutable float Shown = 0.f;
 	};
+	/** Motor en pocas palabras: "4.0 V8 Turbo", "2.0 L4", "6.5 V12 Biturbo". */
+	FString EngineLabel(const FDustlineSetup& S)
+	{
+		int32 Cyl = FMath::Clamp(FMath::RoundToInt(S.EngineCC / 650.f), 2, 12); if (Cyl > 6 && (Cyl % 2)) Cyl += 1;   // como en el taller
+		const FString Layout = Cyl <= 3 ? FString::Printf(TEXT("%d cil."), Cyl) : (Cyl <= 5 ? FString::Printf(TEXT("L%d"), Cyl) : FString::Printf(TEXT("V%d"), Cyl));
+		const TCHAR* Tb = S.Turbo > 1.6f ? TEXT(" Biturbo") : (S.Turbo > 0.05f ? TEXT(" Turbo") : TEXT(""));
+		return FString::Printf(TEXT("%.1f %s%s"), S.EngineCC / 1000.f, *Layout, Tb);
+	}
 	/** Marcas del mapa: puntos de interés y el coche, sobre la imagen del mapa. */
 	class SMapMarks : public SLeafWidget
 	{
@@ -410,55 +442,32 @@ TSharedRef<SWidget> FDustlineMenu::BuildHud()
 	auto Driving = [C, Weak]() { auto M = Weak.Pin(); return C && M.IsValid() && M->Screen == EScreen::None && !C->bGarage && !C->bShowcase; };
 	auto Speed = [C, S]() { const float V = C ? C->SpeedKmh : 0.f; return S->Units == 1 ? V * 0.621371f : V; };
 
-	auto SpeedFrac = [C, Speed]() { return C ? FMath::Clamp(Speed() / (C->Sp.VMaxGear * 3.6f * 1.2f * (C && FDustlineSettings::Get().Units == 1 ? 0.621371f : 1.f)), 0.f, 1.f) : 0.f; };
+	// cuentarrevoluciones en el aro exterior (se pone rojo cerca del corte) y, dentro, la velocidad y la marcha
+	auto RpmFrac = [C]() { return C && C->Sp.Redline > 0.f ? FMath::Clamp(C->Rpm / C->Sp.Redline, 0.f, 1.f) : 0.f; };
 	TSharedRef<SWidget> SpeedCard = Glass(
-		SNew(SVerticalBox)
-		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
-		[ SNew(SBox).WidthOverride(330.f).HeightOverride(300.f)
-			[ SNew(SOverlay)
-				+ SOverlay::Slot()[ SNew(SArc).Thickness(14.f).Inset(4.f).Color(Accent()).Value_Lambda(SpeedFrac) ]
-				+ SOverlay::Slot().Padding(0, 0, 0, 0)[ SNew(SBox).Visibility_Lambda([C]() { return C && C->Setup.Turbo > 0.05f ? EVisibility::Visible : EVisibility::Collapsed; })[ SNew(SArc).Thickness(7.f).Inset(26.f).Color(Orange()).Value_Lambda([C]() { return C ? C->TurboSpool : 0.f; }) ] ]
-				+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(0, 0, 0, 14)
-				[ SNew(SVerticalBox)
-					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[ SNew(STextBlock).Font(Font(104.f, 1)).ColorAndOpacity(Label()).Text_Lambda([Speed]() { return FText::FromString(FString::FromInt(FMath::RoundToInt(Speed()))); }) ]
-					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[ SNew(STextBlock).Font(Font(26.f)).ColorAndOpacity(Label2()).Text_Lambda([S]() { return FText::FromString(S->Units == 1 ? TEXT("mph") : TEXT("km/h")); }) ] ] ] ]
-		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 4, 0, 0)
-		[ SNew(STextBlock).Font(Font(20.f)).ColorAndOpacity(Label2()).Text_Lambda([C]()
-			{
-				if (!C) return FText();
-				return FText::FromString(FString::Printf(TEXT("%s  \u00B7  %s %.0f\u00B0"), *C->SurfaceName, *C->WeatherLabel, C->TempC));
-			}) ]
-		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 6, 0, 0)
-		[ SNew(STextBlock).Font(Font(18.f, 1)).Justification(ETextJustify::Center).ColorAndOpacity(Label()).Text_Lambda([C]()
-			{
-				if (!C) return FText();
-				const FString G = C->Gear < 0 ? TEXT("R") : (C->Gear == 0 ? TEXT("N") : FString::FromInt(C->Gear));
-				// avisos por prioridad (lo urgente primero); como mucho 4, en dos líneas, para que no crezca sin límite
-				TArray<FString> T;
-				if (C->bOverturned) T.Add(TEXT("Volcado: pulsa R"));
-				if (C->bHydrolock) T.Add(TEXT("Motor hidrobloqueado (al taller)")); else if (C->bStalled) T.Add(TEXT("Motor ahogado"));
-				if (C->bFloating) T.Add(TEXT("Flotando")); else if (C->WaterDepthM > 0.05f) T.Add(FString::Printf(TEXT("Vadeo %.0f cm"), C->WaterDepthM * 100.f));
-				if (C->bInWater && C->BowWave > 0.25f) T.Add(TEXT("Ola alta: más despacio"));
-				if (C->bInWater && C->CurrentMs > 1.2f) T.Add(FString::Printf(TEXT("Corriente %.0f km/h"), C->CurrentMs * 3.6f));
-				if (C->WaterDepthM <= 0.05f && C->MaxSinkM() > 0.06f) T.Add(FString::Printf(TEXT("Hundido %.0f cm"), C->MaxSinkM() * 100.f));
-				if (C->WetBrakes > 0.3f) T.Add(TEXT("Frenos mojados"));
-				if (C->TyreClog() > 0.45f) T.Add(TEXT("Ruedas embarradas"));
-				if (C->DamageTotal() > 0.05f) T.Add(FString::Printf(TEXT("Daños %.0f %%"), C->DamageTotal() * 100.f));
-				if (C->bLowRange) T.Add(TEXT("4L"));
-				if (C->bDiffLock) T.Add(TEXT("Bloqueo"));
-				if (C->bHdcActive) T.Add(TEXT("Descenso"));
-				if (C->bEscActive) T.Add(TEXT("ESC"));
-				{ const FRotator R = C->GetActorRotation(); if (!C->bOverturned && (FMath::Abs(R.Pitch) > 8.f || FMath::Abs(R.Roll) > 8.f)) T.Add(FString::Printf(TEXT("%s %.0f\u00B0 / lateral %.0f\u00B0"), R.Pitch > 0.f ? TEXT("Subida") : TEXT("Bajada"), FMath::Abs(R.Pitch), FMath::Abs(R.Roll))); }
-				FString Tags;
-				for (int32 k = 0; k < FMath::Min(4, T.Num()); ++k) Tags += (k == 2 ? FString(TEXT("\n")) : FString(TEXT("  \u00B7  "))) + T[k];
-				return FText::FromString(FString::Printf(TEXT("%s  \u00B7  %.0f rpm%s"), *G, C->Rpm, *Tags));
-			}) ],
-		40.f, FMargin(26, 24, 26, 22));
+		SNew(SBox).WidthOverride(300.f).HeightOverride(280.f)
+		[ SNew(SOverlay)
+			+ SOverlay::Slot()[ SNew(SArc).Thickness(12.f).Inset(2.f).Color(Accent()).Value_Lambda(RpmFrac) ]
+			+ SOverlay::Slot()[ SNew(SBox).Visibility_Lambda([RpmFrac]() { return RpmFrac() > 0.88f ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })[ SNew(SArc).Thickness(12.f).Inset(2.f).Color(FLinearColor(1.f, 0.27f, 0.23f)).Value_Lambda(RpmFrac) ] ]
+			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(0, 0, 0, 4)
+			[ SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[ SNew(STextBlock).Font(Font(96.f, 1)).ColorAndOpacity(Label()).Text_Lambda([Speed]() { return FText::FromString(FString::FromInt(FMath::RoundToInt(Speed()))); }) ]
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, -6, 0, 0)[ SNew(STextBlock).Font(Font(20.f)).ColorAndOpacity(Label2()).Text_Lambda([S]() { return FText::FromString(S->Units == 1 ? TEXT("mph") : TEXT("km/h")); }) ]
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 10, 0, 0)[ SNew(STextBlock).Font(Font(26.f, 1)).ColorAndOpacity(Label()).Text_Lambda([C]()
+					{ if (!C) return FText(); return FText::FromString(C->Gear < 0 ? FString(TEXT("R")) : (C->Gear == 0 ? FString(TEXT("N")) : FString::Printf(TEXT("%dª"), C->Gear))); }) ] ] ],
+		40.f, FMargin(18, 16, 18, 10));
+
+	// avisos urgentes (solo cuando pasan): arriba en el centro, debajo de los mensajes
+	TSharedRef<SWidget> Alert = SNew(SBox).Visibility_Lambda([C]() { return C && (C->bOverturned || C->bHydrolock || C->bStalled) ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; })
+		[ Glass(SNew(STextBlock).Font(Font(22.f, 1)).ColorAndOpacity(Label()).Text_Lambda([C]()
+			{ if (!C) return FText(); return FText::FromString(C->bOverturned ? TEXT("Volcado: pulsa R") : (C->bHydrolock ? TEXT("Motor hidrobloqueado: al taller (G)") : TEXT("Motor ahogado"))); }), 26.f, FMargin(24, 12)) ];
+
+	TSharedRef<SWidget> CompassW = Glass(SNew(SCompass).Heading_Lambda([C]() { return Heading(C); }), 74.f, FMargin(8));
 
 	TSharedRef<SWidget> Chip = Glass(
 		SNew(SHorizontalBox)
-		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[ SNew(STextBlock).Font(Font(20.f)).ColorAndOpacity(Label()).Text_Lambda([C]() { return FText::FromString(C ? ADustlineCar::ModelName(C->Setup.Model) : FString()); }) ]
-		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(14, 0, 0, 0)[ SNew(STextBlock).Font(Font(17.f)).ColorAndOpacity(Label2()).Text_Lambda([C]() { return FText::FromString(C ? FString::Printf(TEXT("%.0f CV  ·  %.0f kg%s"), C->Sp.HP * (1.f + 0.5f * C->Setup.Turbo * C->TurboSpool), C->Sp.Mass, DustlineCareer::Enabled() ? *(TEXT("  ·  ") + DustlineCareer::Fmt(DustlineCareer::Credits())) : TEXT("")) : FString()); }) ],
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[ SNew(STextBlock).Font(Font(20.f, 1)).ColorAndOpacity(Label()).Text_Lambda([C]() { return FText::FromString(C ? ADustlineCar::ModelName(C->Setup.Model) : FString()); }) ]
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(14, 0, 0, 0)[ SNew(STextBlock).Font(Font(18.f)).ColorAndOpacity(Label2()).Text_Lambda([C]() { return FText::FromString(C ? EngineLabel(C->Setup) : FString()); }) ],
 		26.f, FMargin(22, 11));
 
 	auto HintKey = [](const TCHAR* K, const TCHAR* L) -> TSharedRef<SWidget>
@@ -469,16 +478,6 @@ TSharedRef<SWidget> FDustlineMenu::BuildHud()
 		[ Glass(SNew(SHorizontalBox) + SHorizontalBox::Slot().AutoWidth()[ HintKey(TEXT("Esc"), TEXT("Pausa")) ] + SHorizontalBox::Slot().AutoWidth()[ HintKey(TEXT("G"), TEXT("Taller")) ]
 			+ SHorizontalBox::Slot().AutoWidth()[ HintKey(TEXT("C"), TEXT("Cámara")) ] + SHorizontalBox::Slot().AutoWidth()[ HintKey(TEXT("R"), TEXT("Enderezar")) ] + SHorizontalBox::Slot().AutoWidth()[ HintKey(TEXT("M"), TEXT("Mapa")) ], 26.f, FMargin(20, 11, 0, 11)) ];
 
-	// destino: el punto de interés sin descubrir más cercano, con flecha y distancia
-	TSharedRef<SWidget> Goal = SNew(SBox).Visibility_Lambda([C]() { return NextPoi(C) ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; })
-		[ Glass(SNew(SHorizontalBox)
-			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[ SNew(SDirArrow).Color(Accent()).Angle_Lambda([C]() { const DustlineWorld::FPoi* P = NextPoi(C); return P ? RelAngle(C, P->P) : 0.f; }) ]
-			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(12, 0, 0, 0)[ SNew(STextBlock).Font(Font(19.f, 1)).ColorAndOpacity(Label()).Text_Lambda([C]()
-				{ const DustlineWorld::FPoi* P = NextPoi(C); if (!P || !C) return FText(); const float D = FVector2D::Distance(FVector2D(C->GetActorLocation()), FVector2D(P->P)) / 100.f;
-				  return FText::FromString(FString::Printf(TEXT("%s ?  \u00B7  %s"), DustlineWorld::PoiKindName(P->Kind), D > 1000.f ? *FString::Printf(TEXT("%.1f km"), D / 1000.f) : *FString::Printf(TEXT("%.0f m"), D))); }) ]
-			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(16, 0, 0, 0)[ SNew(STextBlock).Font(Font(16.f)).ColorAndOpacity(Label2()).Text_Lambda([]()
-				{ int32 F = 0; for (const DustlineWorld::FPoi& P : DustlineWorld::Pois()) F += P.bFound ? 1 : 0; return FText::FromString(FString::Printf(TEXT("%d/%d  \u00B7  M mapa"), F, DustlineWorld::Pois().Num())); }) ],
-			26.f, FMargin(18, 9, 22, 9)) ];
 	TSharedRef<SWidget> ToastW = SNew(SBorder).BorderImage(Box(DUI::Clear(), 0.f))
 		.Visibility_Lambda([C]() { return C && C->Clock - C->ToastT < 4.5f ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; })   // el cristal no se queda vacío al desvanecerse
 		.ColorAndOpacity_Lambda([C]() { if (!C) return FLinearColor(1, 1, 1, 0); const float T = C->Clock - C->ToastT; return FLinearColor(1, 1, 1, FMath::Clamp(T / 0.3f, 0.f, 1.f) * FMath::Clamp((4.5f - T) / 0.8f, 0.f, 1.f)); })
@@ -506,7 +505,8 @@ TSharedRef<SWidget> FDustlineMenu::BuildHud()
 		[ SNew(SOverlay)
 			+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(0, 0, 48, 48)[ SpeedCard ]
 			+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(48, 44, 0, 0)[ Chip ]
-			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Top).Padding(0, 44, 0, 0)[ Goal ]
+			+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(0, 36, 48, 0)[ CompassW ]
+			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Top).Padding(0, 44, 0, 0)[ Alert ]
 			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Top).Padding(0, 120, 0, 0)[ ToastW ]
 			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0, 0, 0, 48)[ Hints ]
 			+ SOverlay::Slot()[ MapW ] ];

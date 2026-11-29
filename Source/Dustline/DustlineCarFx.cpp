@@ -210,8 +210,8 @@ void ADustlineCar::UpdateSound(float Dt)
 	P.Rpm = Rpm; P.Load = LastThr * (bStalled ? 0.f : 1.f); P.Spool = TurboSpool * FMath::Clamp(Setup.Turbo, 0.f, 1.5f);
 	P.Speed = (bGarage || bShowcase) ? 0.f : Vel.Size();
 	int32 Cyl = FMath::Clamp(FMath::RoundToInt(Setup.EngineCC / 650.f), 2, 12); if (Cyl > 6 && (Cyl % 2)) Cyl += 1;
-	P.Cyl = Cyl; P.bDiesel = Sp.bDiesel; P.bEngineOn = !bStalled;
-	float Screech = 0.f, Nw = 0.f;
+	P.Cyl = Cyl; P.bDiesel = Sp.bDiesel; P.bEngineOn = !bStalled; P.Redline = Sp.Redline;
+	float Screech = 0.f, Nw = 0.f, Spin = 0.f;
 	for (int32 i = 0; i < 4; ++i)
 	{
 		const FWheelPhys& W = Wh[i]; if (!W.Contact) continue;
@@ -220,7 +220,11 @@ void ADustlineCar::UpdateSound(float Dt)
 		const float Comb = FMath::Sqrt(FMath::Square(W.Slip / FMath::Max(W.Peak, 0.05f)) + FMath::Square(W.SlipA));
 		const float Hard = W.WRock + W.WDirt * (1.f - W.Wet) * 0.8f + W.WGrav * 0.3f;
 		Screech = FMath::Max(Screech, FMath::Clamp((Comb - 1.3f) / 2.f, 0.f, 1.f) * Hard);
+		// suelo suelto: la rueda que gira de más lanza grava, barro o nieve (aunque el coche esté parado)
+		const float Loose = FMath::Clamp(W.WGrav + W.WMud + W.WSnow + W.WSand * 0.6f, 0.f, 1.f);
+		Spin = FMath::Max(Spin, FMath::Clamp((FMath::Abs(W.Slip) / FMath::Max(W.Peak, 0.05f) - 1.2f) / 2.5f, 0.f, 1.f) * Loose);
 	}
+	P.Spin = Spin;
 	if (Nw > 0.f) { P.Gravel /= Nw; P.Mud /= Nw; P.Snow /= Nw; P.Grass /= Nw; P.Hard /= Nw; }
 	P.Screech = Screech * FMath::Clamp(Vel.Size() / 3.f, 0.f, 1.f);
 	P.Wade = bInWater ? FMath::Clamp(WaterDepthM / 0.8f + 0.25f, 0.f, 1.f) : 0.f;
