@@ -2,7 +2,6 @@
 #include "DustlineCar.h"
 #include "DustlineUI.h"
 #include "DustlineSettings.h"
-#include "DustlineCareer.h"
 #include "Engine/World.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
@@ -342,7 +341,7 @@ TSharedRef<SWidget> FDustlineMenu::BuildPage(int32 P)
 	{
 		Add(Section(TEXT("Conducción")));
 		Add(Group({
-			Row(TEXT("Cámara"), Segmented({ TEXT("Cercana"), TEXT("Media"), TEXT("Lejana") }, [C]() { return C ? C->CamMode : 0; }, [C](int32 I) { if (C) C->CamMode = I; }), TEXT("También con la tecla C")),
+			Row(TEXT("Cámara"), Segmented({ TEXT("Cercana"), TEXT("Media"), TEXT("Lejana"), TEXT("Conductor") }, [C]() { return C ? C->CamMode : 0; }, [C](int32 I) { if (C) C->CamMode = I; }), TEXT("También con la tecla C")),
 			SliderRow(TEXT("Campo de visión"), 60.f, 110.f, [&S]() { return S.Fov; }, [&S](float V2) { S.Fov = V2; }, [](float V2) { return FString::Printf(TEXT("%.0f°"), V2); }, FSimpleDelegate(), FSimpleDelegate::CreateLambda([&S]() { S.Save(); }), 1.f),
 			Row(TEXT("Unidades de velocidad"), Segmented({ TEXT("km/h"), TEXT("mph") }, [&S]() { return S.Units; }, [&S](int32 I) { S.Units = I; S.Save(); })) }));
 		Add(Section(TEXT("Asistencias")));
@@ -351,12 +350,6 @@ TSharedRef<SWidget> FDustlineMenu::BuildPage(int32 P)
 			Row(TEXT("ABS"), SNew(SToggle).IsOn_Lambda([&S]() { return S.bAbs; }).OnToggled(FOnBooleanValueChanged::CreateLambda([&S](bool B) { S.bAbs = B; S.Save(); })), TEXT("Sin ABS las ruedas se bloquean al frenar fuerte y el coche desliza")),
 			Row(TEXT("Control de tracción y estabilidad"), SNew(SToggle).IsOn_Lambda([&S]() { return S.bTc; }).OnToggled(FOnBooleanValueChanged::CreateLambda([&S](bool B) { S.bTc = B; S.Save(); })), TEXT("Recorta el gas si patinan las ruedas y frena una rueda si el coche se cruza (ESC en los modelos que lo traen). Sin él, a fondo en barro o nieve el coche se entierra")) }));
 		Add(SNew(SBox).Padding(FMargin(20, 12, 20, 0))[ Text(TEXT("El clima no se elige: cambia solo y depende de la zona del mapa. Frentes de lluvia y nieve cruzan con el viento, la montaña es más fría y el suelo se moja, se embarra, se hiela o se cubre de nieve poco a poco."), 15.f, Label2(), 0, true) ]);
-		Add(Section(TEXT("Progreso")));
-		Add(Group({
-			Row(TEXT("Modo carrera"), SNew(SToggle).IsOn_Lambda([&S]() { return S.bCareer; }).OnToggled(FOnBooleanValueChanged::CreateLambda([&S](bool B) { S.bCareer = B; S.Save(); })),
-				FString::Printf(TEXT("Las piezas del taller cuestan créditos. Se ganan descubriendo lugares (%s cada uno) y conduciendo (1 cr cada %.0f m). Sin él, todo el taller está libre"), *DustlineCareer::Fmt(DustlineCareer::PoiReward), DustlineCareer::MetersPerCredit)),
-			Row(TEXT("Créditos"), SNew(STextBlock).Font(Font(19.f, 1)).ColorAndOpacity(Label2()).Text_Lambda([]() { return FText::FromString(DustlineCareer::Fmt(DustlineCareer::Credits())); })),
-			Row(TEXT("Empezar la carrera de cero"), Button(TEXT("Empezar de cero"), []() { DustlineCareer::Reset(); }, EBtn::Danger, 0.f, 18.f), FString::Printf(TEXT("Vuelves a %s y sin piezas compradas (lo montado en cada coche se queda)"), *DustlineCareer::Fmt(DustlineCareer::StartCredits))) }));
 		Add(Section(TEXT("Sonido")));
 		Add(Group({ SliderRow(TEXT("Volumen"), 0.f, 100.f, [&S]() { return S.Volume; }, [&S](float V2) { S.Volume = V2; }, [](float V2) { return FString::Printf(TEXT("%.0f %%"), V2); }, FSimpleDelegate(), FSimpleDelegate::CreateLambda([&S]() { S.Save(); }), 5.f) }));
 		Add(Section(TEXT("Interfaz")));

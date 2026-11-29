@@ -1,5 +1,4 @@
 #include "DustlineCar.h"
-#include "DustlineCareer.h"
 #include "DustlineCarParts.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Engine/World.h"
@@ -19,6 +18,10 @@
 #include "Math/RandomStream.h"
 #include "Algo/Reverse.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Engine/StaticMeshActor.h"
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogDustlineDrive, Log, All);
 using namespace DustlineWorld;
@@ -364,8 +367,15 @@ void ADustlineCar::StepPhysics(float dt, float Throttle, float Steer, bool bHand
 		const FVector a = P + r;
 		WAnchor[i] = a; WaterHere(a, WLv[i], WFl[i]);
 		const FVector Start = a * 100.0 + UpB * 60.0, End = Start - UpB * ((Sp.RestLen + Sp.R) * 100.0 + 160.0);
-		FHitResult Hit;
-		if (!GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params)) { Wh[i].Contact = false; Wh[i].Length = FMath::FInterpTo(Wh[i].Length, Sp.RestLen, dt, 8.f); Wh[i].Sink *= 1.f - dt * 2.f; continue; }
+		// el neumático toca el suelo como una esfera de su radio (no como un rayo por el centro): envuelve piedras y escalones,
+		// no cae en cada hoyo pequeño y, al topar con un borde, la normal inclinada lo empuja hacia atrás y arriba (lo sube)
+		const float Rs = Sp.R * 0.9f;   // algo menor que el radio: los flancos no rozan las paredes de las roderas
+		FHitResult Hit; bool bSphere = true;
+		if (!GetWorld()->SweepSingleByChannel(Hit, Start, End, FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(Rs * 100.f), Params) || Hit.bStartPenetrating)
+		{
+			bSphere = false;
+			if (!GetWorld()->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params)) { Wh[i].Contact = false; Wh[i].Length = FMath::FInterpTo(Wh[i].Length, Sp.RestLen, dt, 8.f); Wh[i].Sink *= 1.f - dt * 2.f; continue; }
+		}
 		const FVector n = Hit.ImpactNormal.GetSafeNormal();
 		// el neumático solo agarra con la banda de rodadura: si el suelo no queda más o menos debajo de la rueda (coche de lado,
 		// volcado o la rueda contra un talud) no hay contacto de rueda; lo que toque lo llevan los puntos de la carrocería
@@ -377,8 +387,9 @@ void ADustlineCar::StepPhysics(float dt, float Throttle, float Steer, bool bHand
 		const float WdHit = WLv[i] - (float)Hit.ImpactPoint.Z / 100.f;   // agua sobre la huella
 		if (WdHit > 0.f) Submerge(c.G, WdHit, WFl[i].Size(), Setup.TireType);   // fondo del río: cantos con verdín o limo
 		const float Bump = c.G.Bump * (VNoise(Hit.ImpactPoint.X / 70.f, Hit.ImpactPoint.Y / 70.f) * 2.f - 1.f) + c.G.Bump * 0.4f * (VNoise(Hit.ImpactPoint.X / 23.f + 7.f, Hit.ImpactPoint.Y / 23.f) * 2.f - 1.f);
-		const float dist = ((Hit.Distance - 60.0) / 100.0) * CosA;
-		const float L = dist - Sp.R + Wh[i].Sink - Bump;
+		// esfera: Hit.Distance es lo que bajó su centro; el centro de la rueda queda (R - Rs) más abajo medido sobre la normal
+		const float L = bSphere ? (float)((Hit.Distance - 60.0) / 100.0) - (Sp.R - Rs) / FMath::Max(CosA, 0.35f) + Wh[i].Sink - Bump
+			: (float)((Hit.Distance - 60.0) / 100.0) * CosA - Sp.R + Wh[i].Sink - Bump;
 		Wh[i].Length = FMath::Clamp(L, 0.1f, Sp.RestLen);
 		if (L >= Sp.RestLen) { Wh[i].Contact = false; continue; }
 		Wh[i].Contact = true;
@@ -387,8 +398,11 @@ void ADustlineCar::StepPhysics(float dt, float Throttle, float Steer, bool bHand
 		const FVector vp = Vel + FVector::CrossProduct(AngVel, c.Rc);
 		const float vn = FVector::DotProduct(vp, n);
 		const float KMul = 2.f * (i < 2 ? H.FrontW : 1.f - H.FrontW);   // muelles tarados para la carga de cada eje
-		float fs = Sp.SpringK * KMul * c.Comp - Sp.SpringC * FMath::Sqrt(KMul) * vn;
-		if (L < 0.1f) fs += 6.f * Sp.SpringK * KMul * (0.1f - L);
+		// amortiguador asimétrico: blando al comprimir (absorbe el bache) y ~2,3 veces más duro al extender (no rebota)
+		const float Cd = Sp.SpringC * FMath::Sqrt(KMul) * (vn < 0.f ? 0.7f : 1.6f);
+		float fs = Sp.SpringK * KMul * c.Comp - Cd * vn;
+		// tope de goma progresivo en los últimos 10 cm (antes un golpe seco)
+		if (L < 0.1f) { const float q = (0.1f - L) / 0.1f; fs += Sp.SpringK * KMul * 0.6f * (0.1f - L) * (1.f + 8.f * q * q); }
 		c.Fs = fs;
 		c.bWater = WdHit > 0.05f;
 	}
@@ -424,6 +438,10 @@ void ADustlineCar::StepPhysics(float dt, float Throttle, float Steer, bool bHand
 			c.Wf = wf; c.Lat = FVector::CrossProduct(c.N, wf);
 			const FVector vp = Vel + FVector::CrossProduct(AngVel, c.Rc);
 			c.Vl = FVector::DotProduct(vp, wf); c.Vs = FVector::DotProduct(vp, c.Lat);
+			// longitud de relajación: la goma tarda ~0,4 m de rodadura en deformarse y dar toda la fuerza lateral (sin esto el
+			// coche reacciona "en seco" y tiembla de lado a lado a poca velocidad)
+			Wh[i].VsF += (c.Vs - Wh[i].VsF) * FMath::Clamp((FMath::Abs(c.Vl) + 3.f) * dt / 0.4f, 0.f, 1.f);
+			c.Vs = Wh[i].VsF;
 			const float Soft = c.G.W[SMud] + c.G.W[SSand] + c.G.W[SSnow];
 			float Mu = c.G.Mu * FMath::Lerp(1.f, widthFactor, Soft) * (1.f - 0.08f * FMath::Clamp(N / Nnom - 1.f, -0.5f, 2.f)) * (1.f - 0.12f * WetTyres);
 			float Crr = c.G.Crr;
@@ -475,7 +493,7 @@ void ADustlineCar::StepPhysics(float dt, float Throttle, float Steer, bool bHand
 			Wh[i].WGrass = c.G.W[SGrass]; Wh[i].WTall = c.G.W[STallGrass]; Wh[i].WDirt = c.G.W[SDirt]; Wh[i].WRock = c.G.W[SRock] + c.G.W[SIce];
 			Wh[i].SlipA = c.Vs / FMath::Max(FMath::Abs(c.Vl), 1.f) / FMath::Max(c.G.PeakAlpha, 0.05f);
 		}
-		else { Wh[i].Load = 0.f; Trr[i] = 1.5f * Wh[i].Omega; }   // rueda al aire: rozamiento de rodamientos y frenos
+		else { Wh[i].Load = 0.f; Wh[i].VsF = 0.f; Trr[i] = 1.5f * Wh[i].Omega; }   // rueda al aire: rozamiento de rodamientos y frenos
 		// rueda que gira dentro del agua: el dibujo bate el agua (frena la rueda y empuja algo el coche, sobre todo flotando)
 		float Jw = 0.f;
 		PaddleF[i] = 0.f;
@@ -564,6 +582,7 @@ void ADustlineCar::StepPhysics(float dt, float Throttle, float Steer, bool bHand
 		FCollisionQueryParams BP(SCENE_QUERY_STAT(DustlineBody), false, this);
 		for (int32 k = 0; k < 11; ++k)
 		{
+			DentCool[k] = FMath::Max(0.f, DentCool[k] - dt);
 			const FVector Lp(PX[k] * Sp.BodyL - ComX, PY[k] * Sp.BodyW, Top[k] ? Sp.BodyTop : Sp.BodyBot);
 			const FVector Wp = P + Q.RotateVector(Lp);
 			if ((SubStep & 1) == 0)
@@ -578,6 +597,8 @@ void ADustlineCar::StepPhysics(float dt, float Throttle, float Steer, bool bHand
 			const FVector rp = Wp - P, vp = Vel + FVector::CrossProduct(AngVel, rp);
 			const float vn = FVector::DotProduct(vp, BodyPlaneN[k]);
 			const float Fn = FMath::Max(0.f, Kb * FMath::Min(d, 0.4f) - Cb * vn);
+			// la carrocería llega al suelo con velocidad (vuelco, caída, panza contra una roca): la chapa se hunde ahí
+			if (vn < -2.6f && DentCool[k] <= 0.f) { AddDent(Wp * 100.0, -BodyPlaneN[k], FMath::Clamp((-vn - 2.6f) * 4.5f, 0.f, 20.f), Top[k] ? 55.f : 45.f); DentCool[k] = 0.4f; }
 			const FVector vt = vp - BodyPlaneN[k] * vn;
 			const FVector Ft = vt.SizeSquared() > 1e-4 ? -vt.GetSafeNormal() * FMath::Min(0.55f * Fn, (float)vt.Size() * (float)mass * 3.f) : FVector::ZeroVector;
 			const FVector Fb = BodyPlaneN[k] * Fn + Ft;
@@ -599,6 +620,13 @@ void ADustlineCar::StepPhysics(float dt, float Throttle, float Steer, bool bHand
 			const FVector Lp((ix - 1) * CL - ComX, (iy - 1) * CW, Sp.BodyBot);
 			const FVector Wb = P + Q.RotateVector(Lp), Wt = P + Q.RotateVector(FVector(Lp.X, Lp.Y, Sp.BodyTop));
 			float Lv; FVector Flow; if (!WaterHere(Wb, Lv, Flow)) continue;
+			// oleaje suave (más con corriente): cada columna ve la ola en su sitio, así el coche que flota cabecea y se balancea
+			{
+				const float Amp = 0.03f + 0.025f * FMath::Min((float)Flow.Size(), 2.f);
+				const FVector2D Dw = Flow.SizeSquared() > 0.01f ? FVector2D(Flow.X, Flow.Y).GetSafeNormal() : FVector2D(0.8f, 0.6f);
+				const float Ph = (float)(Wb.X * Dw.X + Wb.Y * Dw.Y) * (2.f * PI / 7.5f) - Clock * (2.f * PI / 2.2f);
+				Lv += Amp * FMath::Sin(Ph) + 0.4f * Amp * FMath::Sin(Ph * 1.7f + (float)Wb.X * 0.9f + Clock * 1.3f);
+			}
 			// columna de la carrocería entre los bajos y el techo (vale también volcado o de lado)
 			const FVector Lo = Wb.Z <= Wt.Z ? Wb : Wt, Hi = Wb.Z <= Wt.Z ? Wt : Wb;
 			const float Hc = FMath::Max((float)(Hi.Z - Lo.Z), 0.05f);
@@ -610,7 +638,9 @@ void ADustlineCar::StepPhysics(float dt, float Throttle, float Steer, bool bHand
 			// que se hunde y endereza el coche (estabilidad de flotación)
 			const FVector Pt = Lo + (Hi - Lo) * (0.5f * h / Hc), rp = Pt - P;
 			// ~42 % de la caja desplaza agua: pasos de rueda, vano motor y bajos se llenan enseguida
-			const float Vol = CL * CW * HBody * (h / Hc) * 0.42f * (1.f - 0.85f * Flood);
+			// el agua entra antes por delante (rejilla, vano motor, pasos de rueda): el morro se hunde primero
+			const float FloodCol = FMath::Clamp(Flood * (ix == 2 ? 1.45f : (ix == 1 ? 1.f : 0.6f)), 0.f, 1.f);
+			const float Vol = CL * CW * HBody * (h / Hc) * 0.42f * (1.f - 0.85f * FloodCol);
 			const FVector Fb(0, 0, Rho * Gr * Vol);
 			F += Fb; T += FVector::CrossProduct(rp, Fb);
 			// arrastre: de frente solo la fila de columnas que empuja el agua, de lado solo la columna del lado que avanza
@@ -645,6 +675,16 @@ void ADustlineCar::StepPhysics(float dt, float Throttle, float Steer, bool bHand
 			// la ola no puede ser más alta que el agua que empuja (agua somera): profundidad delante = la de las ruedas delanteras
 			const float DFront = FMath::Max(WDep[0], WDep[1]) + FMath::Max(0.f, WaterDepthM - Sp.R);
 			BowWave = FMath::Min3(0.6f * vf * vf / (2.f * Gr), 1.0f * DFront, 0.9f);
+			// agua somera: cerca de la velocidad de la ola (√(g·h)) el coche empuja una pared de agua y le cuesta mucho más
+			{
+				float Hw = 0.f; for (int32 i = 0; i < 4; ++i) Hw = FMath::Max(Hw, WDep[i]);
+				if (Hw > 0.12f && vf > 0.5f)
+				{
+					const float Fr = vf / FMath::Sqrt(Gr * Hw);
+					const float WaveCd = 1.2f * Smooth(0.45f, 1.f, Fr);
+					F += -Fwd * (0.5f * Rho * WaveCd * Sp.BodyW * Hw * vf * vf);
+				}
+			}
 			const FVector IntakeP = P + Q.RotateVector(FVector(0.3f * Sp.BodyL - ComX, 0.f, Sp.IntakeZ));
 			float LvI; FVector FlI; if (!WaterHere(IntakeP, LvI, FlI)) LvI = TopLv;
 			const float LvIntake = LvI + BowWave * 0.6f - Trough;
@@ -686,13 +726,29 @@ void ADustlineCar::StepPhysics(float dt, float Throttle, float Steer, bool bHand
 	if (bStalled && !bHydrolock && StallT > 2.5f) bStalled = false;
 
 	// aire, gravedad e integración
-	F += -Vel * Vel.Size() * 0.5f * 1.2f * Sp.CdA;
+	// aire con viento relativo (viento del clima + rachas): de lado la caja ofrece ~3 veces más superficie, así que el viento
+	// cruzado empuja y gira algo el coche (el centro de presión va por detrás del de masas)
+	{
+		const FLocal Wx = WeatherAt((float)P.X * 100.f, (float)P.Y * 100.f);
+		const float GustT = Clock * 0.7f + (float)(P.X + P.Y) * 0.01f;
+		const float Gust = 1.f + 0.45f * FMath::Sin(GustT) * FMath::Sin(GustT * 2.3f + 1.7f) + 0.25f * FMath::Sin(GustT * 5.1f);
+		const FVector Wind = bInWater ? FVector::ZeroVector : FVector(Wx.Wind.X * Gust, Wx.Wind.Y * Gust, 0.f);
+		const FVector Vab = Q.UnrotateVector(Vel - Wind);
+		const float SideA = Sp.CdA * 3.2f;
+		const FVector Fab(-0.6f * Sp.CdA * Vab.X * FMath::Abs(Vab.X), -0.6f * SideA * Vab.Y * FMath::Abs(Vab.Y), -0.6f * SideA * Vab.Z * FMath::Abs(Vab.Z));
+		const FVector Fa = Q.RotateVector(Fab);
+		F += Fa; T += FVector::CrossProduct(Q.RotateVector(FVector(-0.12f * Sp.BodyL, 0.f, 0.1f)), Q.RotateVector(FVector(0.f, Fab.Y, 0.f)));
+	}
 	F += FVector(0, 0, -Gr * mass);
 	Vel += F / mass * dt;
-	T += -AngVel * 120.f * (mass / 1500.f);
+	// algo de amortiguación de giro (rozamientos, aire sobre la caja); antes era el doble y el coche "flotaba" en los saltos
+	T += -AngVel * 60.f * (mass / 1500.f);
 	const FQuat Qi = Q.Inverse();
 	const FVector Tl = Qi.RotateVector(T); FVector wl = Qi.RotateVector(AngVel);
-	wl += FVector(Tl.X / Sp.Inertia[2], Tl.Y / Sp.Inertia[0], Tl.Z / Sp.Inertia[1]) * dt;   // alabeo X, cabeceo Y, guiñada Z
+	// efecto giroscópico (ω × Iω): en el aire el coche que gira sobre un eje inestable se tambalea como uno de verdad
+	const FVector Iw(wl.X * Sp.Inertia[2], wl.Y * Sp.Inertia[0], wl.Z * Sp.Inertia[1]);
+	const FVector Gyro = FVector::CrossProduct(wl, Iw);
+	wl += FVector((Tl.X - Gyro.X) / Sp.Inertia[2], (Tl.Y - Gyro.Y) / Sp.Inertia[0], (Tl.Z - Gyro.Z) / Sp.Inertia[1]) * dt;   // alabeo X, cabeceo Y, guiñada Z
 	AngVel = Q.RotateVector(wl);
 	AngVel = AngVel.GetClampedToMaxSize(12.f);
 	P += Vel * dt;
@@ -713,6 +769,8 @@ void ADustlineCar::StepPhysics(float dt, float Throttle, float Steer, bool bHand
 		static double LastB = 0.0; const double Nw = GetWorld()->GetTimeSeconds();
 		if (Nw - LastB > 1.0) { LastB = Nw; UE_LOG(LogDustlineDrive, Display, TEXT("PTBLOCK %s / %s n=%s"), Blocked.GetActor() ? *Blocked.GetActor()->GetName() : TEXT("-"), Blocked.GetComponent() ? *Blocked.GetComponent()->GetName() : TEXT("-"), *Blocked.ImpactNormal.ToString()); }
 	}
+	// árbol joven contra un coche rápido: el tronco cede, el árbol cae empujado y el coche solo pierde parte de su velocidad
+	if (Blocked.bBlockingHit && TryBreakTree(Blocked)) Blocked = FHitResult();
 	if (Blocked.bBlockingHit)
 	{
 		// choque como impulso en el punto de contacto: el coche rebota poco, gira si golpea con una esquina y se raspa
@@ -737,6 +795,8 @@ void ADustlineCar::StepPhysics(float dt, float Throttle, float Steer, bool bHand
 				Vel -= t * (Jt / (float)mass); AngVel -= InvI(FVector::CrossProduct(rc, t * Jt));
 			}
 			const float Dv = Jn / (float)mass;   // cambio de velocidad del golpe (m/s)
+			// chapa abollada alrededor del punto de choque: más honda y más ancha cuanto más fuerte el golpe
+			if (Dv > 1.f) AddDent(Blocked.ImpactPoint, -n, FMath::Clamp((Dv - 1.f) * 5.f, 0.f, 32.f), FMath::Clamp(32.f + Dv * 4.f, 32.f, 95.f));
 			if (Dv > 2.5f)
 			{
 				const FVector Nl = Qc.UnrotateVector(-n);
@@ -770,6 +830,33 @@ void ADustlineCar::UpdateVisuals(float Throttle)
 void ADustlineCar::UpdateCamera(float dt)
 {
 	const FDustlineModel& M = GetModel(Setup.Model);
+	if (CamFovDefault < 0.f) CamFovDefault = Cam->FieldOfView;
+	static const int32 ForcedCam = [] { int32 v = -1; FParse::Value(FCommandLine::Get(), TEXT("dcam="), v); return v; }();   // pruebas
+	if (ForcedCam >= 0) CamMode = ForcedCam;
+	// desde dentro el cristal tiene que dejar ver (desde fuera es oscuro y brillante)
+	{
+		const bool bIn = CamMode == 3;
+		if (bIn != bGlassInside || GlassMatSeen != Mats.FindRef(SGlass))
+		{
+			bGlassInside = bIn; GlassMatSeen = Mats.FindRef(SGlass); DirtShown = -1.f;   // vuelve a poner el barro (sin él en el parabrisas desde dentro)
+			if (UMaterialInstanceDynamic* Gm = Cast<UMaterialInstanceDynamic>(GlassMatSeen)) Gm->SetScalarParameterValue(TEXT("Fade"), bIn ? 0.1f : (bXRay ? 0.08f : 1.f));
+		}
+	}
+	if (CamMode == 3 && Body)
+	{
+		// cámara del conductor: los ojos van con la carrocería (botes y balanceo incluidos); la cabeza compensa un poco la
+		// inclinación lateral (como hace el cuello) y mira hacia la curva al girar el volante
+		const FTransform BT = Body->GetComponentTransform();
+		FVector Eye = BT.TransformPosition(FpvHead);
+		if (CamShake > 0.01f) { Eye += FVector(FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f)) * CamShake * 4.f; CamShake *= FMath::Exp(-dt * 6.f); }
+		const FRotator CarR = GetActorRotation();
+		FpvLook = FMath::FInterpTo(FpvLook, SteerAngle * 0.35f, dt, 4.f);
+		FRotator R(CarR.Pitch * 0.85f - 4.f, CarR.Yaw - FMath::RadiansToDegrees(FpvLook), CarR.Roll * 0.6f);
+		Cam->SetWorldLocationAndRotation(Eye, R);
+		Cam->SetFieldOfView(82.f);
+		return;
+	}
+	Cam->SetFieldOfView(CamFovDefault);
 	const FVector f = GetActorForwardVector();
 	const float yaw = FMath::Atan2(f.Y, f.X);
 	float d = yaw - CamYaw; while (d > PI) d -= 2 * PI; while (d < -PI) d += 2 * PI;
@@ -784,7 +871,6 @@ void ADustlineCar::UpdateCamera(float dt)
 	Cam->SetWorldLocationAndRotation(CamPos, (Loc + FVector(0, 0, 40) - CamPos).Rotation());
 }
 
-void DustlineCareerSelfTest(ADustlineCar* Car);
 void ADustlineCar::UpdateDirt(float Dt, float RainNow)
 {
 	static const float Forced = [] { float v = -1.f; FParse::Value(FCommandLine::Get(), TEXT("ddirt="), v); return v; }();
@@ -816,7 +902,7 @@ void ADustlineCar::UpdateDirt(float Dt, float RainNow)
 			if (UMaterialInstanceDynamic* MI = Cast<UMaterialInstanceDynamic>(KV.Value))
 			{
 				// los cristales y las luces se ensucian menos (se limpian con el limpiaparabrisas / no se ve el barro emisivo)
-				const float K = (KV.Key == SGlass) ? 0.35f : ((KV.Key == SLight || KV.Key == STail || KV.Key == SAmber) ? 0.2f : 1.f);
+				const float K = (KV.Key == SGlass) ? (CamMode == 3 ? 0.f : 0.35f) : ((KV.Key == SLight || KV.Key == STail || KV.Key == SAmber) ? 0.2f : 1.f);
 				MI->SetScalarParameterValue(TEXT("Dirt"), Dirt * K); MI->SetScalarParameterValue(TEXT("DirtH"), DirtH);
 			}
 	}
@@ -932,7 +1018,7 @@ void ADustlineCar::Tick(float DeltaTime)
 			{
 				PT = 0.f; float Off = 1e9f;   // distancia a la pista
 				for (int32 k = FMath::Max(0, Seg - 2); k < FMath::Min(Path.Num() - 1, Seg + 3); ++k) { const FVector2D A = Path[k], B = Path[k + 1]; const float t = FMath::Clamp(FVector2D::DotProduct(L - A, B - A) / FMath::Max(1.f, (B - A).SizeSquared()), 0.f, 1.f); Off = FMath::Min(Off, FVector2D::Distance(L, A + (B - A) * t) / 100.f); }
-				UE_LOG(LogDustlineDrive, Display, TEXT("TT t=%.0f v=%.0f recorrido=%.0f m tramo=%d/%d fuera=%.1f m pitch=%.0f roll=%.0f max=%.0f/%.0f surf=%s up=%.2f agua=%.2f barro=%.2f/%.0fcm cr=%d"), T, SpeedKmh, Done, Seg, Path.Num(), Off, GetActorRotation().Pitch, GetActorRotation().Roll, MaxPitch, MaxRoll, *SurfaceName, GetActorUpVector().Z, WaterDepthM, Dirt, DirtH, DustlineCareer::Credits());
+				UE_LOG(LogDustlineDrive, Display, TEXT("TT t=%.0f v=%.0f recorrido=%.0f m tramo=%d/%d fuera=%.1f m pitch=%.0f roll=%.0f max=%.0f/%.0f surf=%s up=%.2f agua=%.2f barro=%.2f/%.0fcm "), T, SpeedKmh, Done, Seg, Path.Num(), Off, GetActorRotation().Pitch, GetActorRotation().Roll, MaxPitch, MaxRoll, *SurfaceName, GetActorUpVector().Z, WaterDepthM, Dirt, DirtH);
 			}
 			if (Seg >= Path.Num() - 2 && FVector2D::Distance(L, Path.Last()) < 1500.f) { UE_LOG(LogDustlineDrive, Display, TEXT("TT FIN pista completa: %.0f m en %.0f s"), Done, T); FPlatformMisc::RequestExit(false); }
 			// atascado: 60 s sin avanzar por la pista (o volcado) -> se registra dónde y se termina la prueba
@@ -942,6 +1028,55 @@ void ADustlineCar::Tick(float DeltaTime)
 		}
 		float Lim = 240.f; FParse::Value(FCommandLine::Get(), TEXT("ttmax="), Lim);
 		if (T > Lim) { UE_LOG(LogDustlineDrive, Display, TEXT("TT FIN tiempo: %.0f m, tramo %d/%d"), Done, Seg, Path.Num()); FPlatformMisc::RequestExit(false); }
+	}
+	else if (FParse::Param(FCommandLine::Get(), TEXT("dtreetest")))
+	{
+		// prueba: el coche se pone a 25 m de un pino de menos de 10 m y acelera contra él
+		static bool bPlaced = false; static FVector Tgt = FVector::ZeroVector;
+		if (!bPlaced && Clock > 1.5f)
+		{
+			bPlaced = true; float Bd = 1e12f;
+			for (TObjectIterator<UHierarchicalInstancedStaticMeshComponent> It; It; ++It)
+			{
+				if (It->GetWorld() != GetWorld() || !It->GetStaticMesh() || !It->GetStaticMesh()->GetName().Contains(TEXT("Fir"))) continue;
+				const float Hz = It->GetStaticMesh()->GetBoundingBox().GetSize().Z;
+				for (int32 k = 0; k < It->GetInstanceCount(); ++k)
+				{
+					FTransform X; It->GetInstanceTransform(k, X, true);
+					if (Hz * X.GetScale3D().Z > 950.f) continue;
+					const float D = FVector::DistSquared2D(X.GetLocation(), GetActorLocation()); if (D < Bd) { Bd = D; Tgt = X.GetLocation(); }
+				}
+			}
+			const FVector Dir = (Tgt - GetActorLocation()).GetSafeNormal2D(), St = Tgt - Dir * 2500.f;
+			FHitResult Gh; if (GetWorld()->LineTraceSingleByChannel(Gh, St + FVector(0, 0, 5000), St - FVector(0, 0, 5000), ECC_Visibility))
+			{ SetActorLocationAndRotation(Gh.ImpactPoint + FVector(0, 0, ZCom + 40.f), Dir.Rotation(), false, nullptr, ETeleportType::TeleportPhysics); Vel = FVector::ZeroVector; AngVel = FVector::ZeroVector; }
+			UE_LOG(LogDustlineDrive, Display, TEXT("TREETEST objetivo a %.0f m"), FMath::Sqrt(Bd) / 100.f);
+		}
+		if (bPlaced) { const float W = FMath::RadiansToDegrees(FMath::Atan2(Tgt.Y - GetActorLocation().Y, Tgt.X - GetActorLocation().X)); Steer = FMath::Clamp(-FMath::FindDeltaAngleDegrees(GetActorRotation().Yaw, W) / 20.f, -1.f, 1.f); Throttle = 1.f; }
+	}
+	else if (float CrashV = 0.f; FParse::Value(FCommandLine::Get(), TEXT("dcrash="), CrashV))
+	{
+		// prueba de choque: un bloque aparece detrás del coche y se le embiste marcha atrás a CrashV km/h (la cámara ve la abolladura)
+		static bool bSpawned = false; static float LastSum = -1.f, HitT = -1.f; static TWeakObjectPtr<AActor> BlkW;
+		if (!bSpawned && Clock > 1.5f)
+		{
+			bSpawned = true;
+			const FVector Back = GetActorLocation() - GetActorForwardVector() * 2600.f;
+			FHitResult Gh; FVector Gp = Back;
+			if (GetWorld()->LineTraceSingleByChannel(Gh, Back + FVector(0, 0, 3000), Back - FVector(0, 0, 3000), ECC_Visibility)) Gp = Gh.ImpactPoint;
+			if (AStaticMeshActor* Blk = GetWorld()->SpawnActor<AStaticMeshActor>(Gp + FVector(0, 0, 100.f), GetActorRotation()))
+			{
+				BlkW = Blk;
+				Blk->GetStaticMeshComponent()->SetMobility(EComponentMobility::Movable);
+				Blk->GetStaticMeshComponent()->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
+				Blk->GetStaticMeshComponent()->SetWorldScale3D(FVector(1.5f, 4.f, 3.f));
+				Blk->GetStaticMeshComponent()->SetCollisionProfileName(TEXT("BlockAll"));
+			}
+		}
+		Throttle = (Clock > 2.f && Vel.Size() * 3.6f < CrashV && DentTotal() < 0.5f) ? -1.f : 0.f; Steer = 0.f;
+		if (DentTotal() > 0.f && HitT < 0.f) HitT = Clock;
+		if (HitT > 0.f && Clock - HitT > 3.f && BlkW.IsValid()) BlkW->Destroy();   // se quita el bloque para ver la chapa
+		if (DentTotal() != LastSum) { LastSum = DentTotal(); UE_LOG(LogDustlineDrive, Display, TEXT("CRASH abolladuras acumuladas %.1f cm, daños %.2f/%.2f/%.2f/%.2f"), DentTotal(), Damage[0], Damage[1], Damage[2], Damage[3]); }
 	}
 	else if (bAutoDrive) { Throttle = 1.f; Steer = 0.55f * FMath::Sin(Clock * 0.45f); Boost = Clock > 3.f; }
 	else if (PC && !bPaused && !bShowcase && !bGarage && !(Menu.IsValid() && Menu->IsOpen()))
@@ -962,7 +1097,7 @@ void ADustlineCar::Tick(float DeltaTime)
 		Boost = PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::Gamepad_FaceButton_Left);
 		auto Pressed = [PC](FKey K1, FKey K2) { return PC->WasInputKeyJustPressed(K1) || PC->WasInputKeyJustPressed(K2); };
 		if (Pressed(EKeys::R, EKeys::Gamepad_Special_Left)) ResetUpright();
-		if (Pressed(EKeys::C, EKeys::Gamepad_FaceButton_Top)) CamMode = (CamMode + 1) % 3;
+		if (Pressed(EKeys::C, EKeys::Gamepad_FaceButton_Top)) CamMode = (CamMode + 1) % 4;
 		if (Pressed(EKeys::B, EKeys::Gamepad_FaceButton_Right)) bDiffLock = !bDiffLock;
 		if (Pressed(EKeys::L, EKeys::Gamepad_DPad_Down) && Sp.bHasLow && SpeedKmh < 8.f) { bLowRange = !bLowRange; Gear = Gear < 0 ? -1 : 1; }
 		if (Pressed(EKeys::M, EKeys::Gamepad_DPad_Up)) bMapOpen = !bMapOpen;
@@ -976,9 +1111,6 @@ void ADustlineCar::Tick(float DeltaTime)
 	// puntos de interés: se descubren al llegar (a menos de 35 m)
 	if (!bGarage && !bShowcase)
 	{
-		// modo carrera: créditos por kilómetro recorrido con las ruedas en el suelo (no cuenta derrapar parado ni volar)
-		int32 NC = 0; for (const FWheelPhys& W : Wh) NC += W.Contact ? 1 : 0;
-		if (DustlineCareer::Enabled() && NC >= 2 && !bStalled) DustlineCareer::AddDistance(FVector2D(Vel).Size() * dt);
 		TArray<DustlineWorld::FPoi>& P = DustlineWorld::Pois();
 		const FVector L = GetActorLocation();
 		for (DustlineWorld::FPoi& Pt : P)
@@ -987,7 +1119,6 @@ void ADustlineCar::Tick(float DeltaTime)
 				Pt.bFound = true; DustlineWorld::SaveDiscovered();
 				int32 Nf = 0; for (const DustlineWorld::FPoi& Q : P) Nf += Q.bFound ? 1 : 0;
 				Toast = FString::Printf(TEXT("Descubierto: %s  \u00B7  %d de %d"), *Pt.Name, Nf, P.Num()); ToastT = Clock;
-				if (DustlineCareer::Enabled()) { DustlineCareer::Earn(DustlineCareer::PoiReward); Toast += TEXT("  \u00B7  +") + DustlineCareer::Fmt(DustlineCareer::PoiReward); }
 				UE_LOG(LogDustlineDrive, Display, TEXT("POI descubierto %s (%d/%d)"), *Pt.Name, Nf, P.Num());
 			}
 	}
@@ -1096,7 +1227,6 @@ void ADustlineCar::Tick(float DeltaTime)
 	}
 	else if (PC && PC->WasInputKeyJustPressed(EKeys::G)) ToggleGarage();
 	if (FParse::Param(FCommandLine::Get(), TEXT("uidemo"))) UiDemo();
-	if (FParse::Param(FCommandLine::Get(), TEXT("careertest")) && Clock > 2.f) { static bool bOnce = false; if (!bOnce) { bOnce = true; DustlineCareerSelfTest(this); FPlatformMisc::RequestExit(false); } }
 	if (FParse::Param(FCommandLine::Get(), TEXT("wheeltest"))) WheelTest();
 	if (FParse::Param(FCommandLine::Get(), TEXT("enginetest"))) EngineTest();
 	if (FParse::Param(FCommandLine::Get(), TEXT("bodytest"))) BodyTest();
@@ -1125,6 +1255,7 @@ void ADustlineCar::Tick(float DeltaTime)
 		const float h = 1.f / 240.f;
 		while (Accum >= h) { StepPhysics(h, Throttle, Steer, Hand, Boost); Accum -= h; }
 		UpdateVisuals(Throttle);
+		ApplyDents();
 		UpdateCamera(dt);
 	}
 	SpeedKmh = Vel.Size() * 3.6f;
@@ -1148,4 +1279,40 @@ void ADustlineCar::Tick(float DeltaTime)
 		if (!bDone && Clock > ShotAt) { FScreenshotRequest::RequestScreenshot(Shot, true, false); bDone = true; T0 = Clock; }
 		else if (bDone && Clock - T0 > 6.f) FPlatformMisc::RequestExit(false);
 	}
+}
+
+bool ADustlineCar::TryBreakTree(const FHitResult& Hit)
+{
+	UHierarchicalInstancedStaticMeshComponent* Hc = Cast<UHierarchicalInstancedStaticMeshComponent>(Hit.GetComponent());
+	if (!Hc || Hit.Item < 0 || !Hc->GetStaticMesh() || !Hc->GetStaticMesh()->GetName().Contains(TEXT("Fir"))) return false;
+	FTransform Xf; if (!Hc->GetInstanceTransform(Hit.Item, Xf, true)) return false;
+	const float Hm = Hc->GetStaticMesh()->GetBoundingBox().GetSize().Z * (float)Xf.GetScale3D().Z / 100.f;   // altura del árbol (m)
+	const FVector n = Hit.ImpactNormal;
+	const float vn = -(float)FVector::DotProduct(Vel, n);   // velocidad contra el tronco (m/s)
+	// los pinos jóvenes (7 m) ceden a ~25 km/h, los de 10 m a ~36 y los de 15 m solo pasados 60; un coche pesado los parte antes
+	const float Vth = (4.f + 6.f * FMath::Square(Hm / 10.f)) * FMath::Sqrt(2000.f / FMath::Max(Sp.Mass, 500.f));
+	if (vn < Vth) return false;
+	UStaticMesh* Mesh = Hc->GetStaticMesh();
+	Hc->RemoveInstance(Hit.Item);
+	if (AStaticMeshActor* T = GetWorld()->SpawnActor<AStaticMeshActor>(Xf.GetLocation(), Xf.Rotator()))
+	{
+		UStaticMeshComponent* Mc = T->GetStaticMeshComponent();
+		Mc->SetMobility(EComponentMobility::Movable);
+		Mc->SetStaticMesh(Mesh); Mc->SetWorldScale3D(Xf.GetScale3D());
+		for (int32 m = 0; m < Hc->GetNumMaterials(); ++m) Mc->SetMaterial(m, Hc->GetMaterial(m));
+		Mc->SetCollisionProfileName(TEXT("PhysicsActor"));
+		Mc->IgnoreActorWhenMoving(this, true); Collision->IgnoreActorWhenMoving(T, true);
+		Mc->SetSimulatePhysics(true);
+		Mc->SetMassOverrideInKg(NAME_None, 120.f * Hm, true);
+		// empujón a media altura en la dirección del coche: el árbol cae hacia donde iba el coche
+		Mc->AddImpulseAtLocation(FVector(Vel.X, Vel.Y, 0.f) * 100.f * 120.f * Hm * 0.35f, Xf.GetLocation() + FVector(0, 0, Hm * 100.f * 0.45f));
+		T->SetLifeSpan(60.f);
+	}
+	// el coche cede algo de velocidad (partir el tronco) y se lleva un golpe moderado
+	const float Lost = FMath::Min(vn, 2.5f + 0.25f * Hm);
+	Vel += n * Lost;
+	AddDent(Hit.ImpactPoint, -n, FMath::Clamp(Lost * 2.5f, 0.f, 12.f), 35.f);
+	ImpactSnd = FMath::Max(ImpactSnd, FMath::Clamp(Lost / 6.f, 0.3f, 1.f)); CamShake = FMath::Max(CamShake, 0.5f);
+	UE_LOG(LogDustlineDrive, Display, TEXT("DRIVE árbol partido: %.0f m de alto, a %.1f m/s (umbral %.1f)"), Hm, vn, Vth);
+	return true;
 }

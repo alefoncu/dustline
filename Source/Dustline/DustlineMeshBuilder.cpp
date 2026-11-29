@@ -224,3 +224,51 @@ void FDustlineMeshBuilder::Build(UProceduralMeshComponent* PMC, const TMap<int32
 		if (UMaterialInterface* const* M = Mats.Find(KV.Key)) PMC->SetMaterial(KV.Key, *M);
 	}
 }
+
+void FDustlineMeshBuilder::Subdivide(float MaxEdge, int32 MaxPasses)
+{
+	const float Max2 = MaxEdge * MaxEdge;
+	for (auto& KV : Sections)
+	{
+		FSec& Sc = KV.Value;
+		for (int32 Pass = 0; Pass < MaxPasses; ++Pass)
+		{
+			FSec O; O.V.Reserve(Sc.V.Num() * 2); O.I.Reserve(Sc.I.Num() * 2);
+			bool bAny = false;
+			// vértice nuevo a medio camino entre dos de este triángulo (con su normal, UV, tangente y color)
+			auto Mid = [&](int32 A, int32 B)
+			{
+				O.V.Add((Sc.V[A] + Sc.V[B]) * 0.5); O.N.Add((Sc.N[A] + Sc.N[B]).GetSafeNormal()); O.UV.Add((Sc.UV[A] + Sc.UV[B]) * 0.5);
+				O.T.Add(FProcMeshTangent(((Sc.T[A].TangentX + Sc.T[B].TangentX) * 0.5).GetSafeNormal(), false)); O.C.Add((Sc.C[A] + Sc.C[B]) * 0.5f);
+				return O.V.Num() - 1;
+			};
+			auto Copy = [&](int32 A) { O.V.Add(Sc.V[A]); O.N.Add(Sc.N[A]); O.UV.Add(Sc.UV[A]); O.T.Add(Sc.T[A]); O.C.Add(Sc.C[A]); return O.V.Num() - 1; };
+			auto Tri3 = [&](int32 A, int32 B, int32 C) { O.I.Add(A); O.I.Add(B); O.I.Add(C); };
+			for (int32 t = 0; t + 2 < Sc.I.Num(); t += 3)
+			{
+				int32 v[3] = { Sc.I[t], Sc.I[t + 1], Sc.I[t + 2] };
+				bool Sp[3];   // lado k: v[k] -> v[k+1]
+				for (int32 k = 0; k < 3; ++k) Sp[k] = FVector::DistSquared(Sc.V[v[k]], Sc.V[v[(k + 1) % 3]]) > Max2;
+				const int32 Ns = (int32)Sp[0] + (int32)Sp[1] + (int32)Sp[2];
+				if (Ns == 0) { Tri3(Copy(v[0]), Copy(v[1]), Copy(v[2])); continue; }
+				bAny = true;
+				if (Ns == 3)
+				{
+					const int32 a = Copy(v[0]), b = Copy(v[1]), c = Copy(v[2]), ab = Mid(v[0], v[1]), bc = Mid(v[1], v[2]), ca = Mid(v[2], v[0]);
+					Tri3(a, ab, ca); Tri3(ab, b, bc); Tri3(ca, bc, c); Tri3(ab, bc, ca);
+					continue;
+				}
+				// gira el triángulo (sin cambiar el sentido) para dejar los lados partidos en una posición fija
+				int32 r = 0;
+				if (Ns == 1) { while (!Sp[r]) ++r; }                 // lado partido: v0-v1
+				else { while (Sp[(r + 2) % 3]) ++r; }                // lado entero: v2-v0
+				const int32 w0 = v[r], w1 = v[(r + 1) % 3], w2 = v[(r + 2) % 3];
+				const int32 a = Copy(w0), b = Copy(w1), c = Copy(w2);
+				if (Ns == 1) { const int32 m = Mid(w0, w1); Tri3(a, m, c); Tri3(m, b, c); }
+				else { const int32 m01 = Mid(w0, w1), m12 = Mid(w1, w2); Tri3(a, m01, m12); Tri3(m01, b, m12); Tri3(a, m12, c); }
+			}
+			Sc = MoveTemp(O);
+			if (!bAny) break;
+		}
+	}
+}

@@ -224,7 +224,41 @@ void ADustlineGrass::BuildTile(const FIntPoint& T)
 		const float Sc = R.FRandRange(0.7f, 1.25f) * (0.6f + 0.4f * FMath::Clamp(Want * 1.5f, 0.f, 1.f));
 		X[R.RandHelper(Meshes.Num())].Add(FTransform(Rot, H.ImpactPoint, FVector(Sc, Sc, Sc * R.FRandRange(0.85f, 1.15f))));
 	}
+	// hierba corta: por todo el prado (no en tierra, barro, grava ni nieve), más tupida y solo cerca (se corta a 30 m)
+	TArray<FTransform> Xs[3];
+	{
+		const float Step2 = 72.f / FMath::Sqrt(Mult);
+		const int32 NS2 = FMath::CeilToInt(GTile / Step2);
+		for (int32 j = 0; j < NS2; ++j) for (int32 i = 0; i < NS2; ++i)
+		{
+			const float Px = T.X * GTile + (i + R.FRand()) * Step2, Py = T.Y * GTile + (j + R.FRand()) * Step2;
+			const FMask M = SampleMask(Px, Py);
+			const float Want = (1.f - M.Dirt) * (1.f - M.Mud) * (1.f - M.Gravel) * (1.f - 0.8f * M.TallGrass);
+			if (R.FRand() > Want * 1.3f - 0.15f) continue;
+			if (WeatherAt(Px, Py).SnowM > 0.03f) continue;
+			FHitResult H;
+			if (!W->LineTraceSingleByChannel(H, FVector(Px, Py, Cam.Z + 30000.f), FVector(Px, Py, Cam.Z - 30000.f), ECC_Visibility, P)) continue;
+			if (!H.GetComponent() || !H.GetComponent()->IsA<ULandscapeHeightfieldCollisionComponent>()) continue;
+			if (H.ImpactNormal.Z < 0.8f || H.ImpactPoint.Z < 60.f) continue;
+			{ float Lv; FVector2D Fl; if (WaterAt(Px, Py, Lv, Fl) && Lv > H.ImpactPoint.Z - 10.f) continue; }
+			const FQuat Rot = FQuat::Slerp(FQuat::Identity, FQuat::FindBetweenNormals(FVector::UpVector, H.ImpactNormal), 0.8f) * FQuat(FVector::UpVector, R.FRandRange(0.f, 2 * PI));
+			const float Sc = R.FRandRange(0.55f, 0.95f);
+			Xs[R.RandHelper(Meshes.Num())].Add(FTransform(Rot, H.ImpactPoint - FVector(0, 0, 3.f), FVector(Sc * 1.2f, Sc * 1.2f, Sc * 0.7f)));
+		}
+	}
 	bool bAny = false;
+	for (int32 m = 0; m < Meshes.Num(); ++m)
+	{
+		if (Xs[m].Num() == 0) continue;
+		UHierarchicalInstancedStaticMeshComponent* C = NewObject<UHierarchicalInstancedStaticMeshComponent>(this);
+		C->SetStaticMesh(Meshes[m]); C->SetupAttachment(GetRootComponent());
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetCastShadow(false); C->SetCullDistances(2200, 3000);
+		C->bAffectDistanceFieldLighting = false;
+		C->RegisterComponent();
+		C->AddInstances(Xs[m], false, true);
+		Tiles.Add(FIntPoint(T.X * 8 + 4 + m, T.Y), C);   // claves aparte de la hierba alta
+		bAny = true;
+	}
 	for (int32 m = 0; m < Meshes.Num(); ++m)
 	{
 		if (X[m].Num() == 0) continue;
@@ -234,11 +268,11 @@ void ADustlineGrass::BuildTile(const FIntPoint& T)
 		C->bAffectDistanceFieldLighting = false;
 		C->RegisterComponent();
 		C->AddInstances(X[m], false, true);
-		Tiles.Add(FIntPoint(T.X * 4 + m, T.Y), C);   // clave por baldosa y variante
+		Tiles.Add(FIntPoint(T.X * 8 + m, T.Y), C);   // clave por baldosa y variante (8 huecos por baldosa)
 		bAny = true;
 	}
 	if (!bAny) Empty.Add(T);
-	else Tiles.Add(FIntPoint(T.X * 4 + 3, T.Y), nullptr);   // marca "baldosa hecha"
+	else Tiles.Add(FIntPoint(T.X * 8 + 3, T.Y), nullptr);   // marca "baldosa hecha"
 }
 
 void ADustlineGrass::Tick(float Dt)
@@ -247,7 +281,7 @@ void ADustlineGrass::Tick(float Dt)
 	FVector Cam; if (!CameraPos(GetWorld(), Cam)) return;
 	const int32 Cx = FMath::FloorToInt(Cam.X / GTile), Cy = FMath::FloorToInt(Cam.Y / GTile);
 	const int32 Rt = FMath::CeilToInt(GRadius / GTile);
-	auto Done = [&](const FIntPoint& T) { return Empty.Contains(T) || Tiles.Contains(FIntPoint(T.X * 4 + 3, T.Y)); };
+	auto Done = [&](const FIntPoint& T) { return Empty.Contains(T) || Tiles.Contains(FIntPoint(T.X * 8 + 3, T.Y)); };
 	// construir la baldosa pendiente más cercana (una por fotograma)
 	float Best = 1e18f; FIntPoint BestT(0, 0); bool bFound = false;
 	for (int32 dy = -Rt; dy <= Rt; ++dy) for (int32 dx = -Rt; dx <= Rt; ++dx)
@@ -263,7 +297,7 @@ void ADustlineGrass::Tick(float Dt)
 	TArray<FIntPoint> Kill;
 	for (auto& It : Tiles)
 	{
-		const int32 TX = FMath::FloorToInt(It.Key.X / 4.f), TY = It.Key.Y;
+		const int32 TX = FMath::FloorToInt(It.Key.X / 8.f), TY = It.Key.Y;
 		const FVector2D C((TX + 0.5f) * GTile, (TY + 0.5f) * GTile);
 		if (FVector2D::Distance(C, FVector2D(Cam.X, Cam.Y)) > GRadius + GTile * 2.f) Kill.Add(It.Key);
 	}

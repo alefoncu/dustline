@@ -3,6 +3,8 @@
 #include "Engine/World.h"
 #include "GameFramework/GameUserSettings.h"
 #include "HAL/IConsoleManager.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "JsonObjectConverter.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -31,12 +33,18 @@ void FDustlineSettings::ApplyGlobal() const
 
 namespace DustlineGfx
 {
+int32 GetQuality();
 void ReapplyCritical(UWorld* World)
 {
 	// Estos tres ajustes mantienen el rendimiento en un Mac de 8 GB; ninguna calidad los vuelve a encender.
 	if (!GEngine) return;
 	GEngine->Exec(World, TEXT("r.Shadow.Virtual.Enable 0"));
-	GEngine->Exec(World, TEXT("r.DynamicGlobalIlluminationMethod 0"));
+	// iluminación global en pantalla (barata, sin Lumen) en calidad alta y épica: la luz rebota en el suelo y las sombras
+	// dejan de ser grises planas; en baja/media se queda apagada
+	int32 ForceGI = -1; FParse::Value(FCommandLine::Get(), TEXT("dgi="), ForceGI);   // pruebas A/B
+	const bool bGI = ForceGI >= 0 ? ForceGI > 0 : GetQuality() >= 2;
+	GEngine->Exec(World, bGI ? TEXT("r.DynamicGlobalIlluminationMethod 2") : TEXT("r.DynamicGlobalIlluminationMethod 0"));
+	if (bGI) { GEngine->Exec(World, TEXT("r.SSGI.Quality 2")); GEngine->Exec(World, TEXT("r.SSGI.HalfRes 1")); }
 	GEngine->Exec(World, TEXT("r.ReflectionMethod 2"));
 }
 void SetQuality(UWorld* World, int32 Level)
@@ -47,7 +55,12 @@ void SetQuality(UWorld* World, int32 Level)
 }
 int32 GetQuality()
 {
-	UGameUserSettings* U = GEngine ? GEngine->GetGameUserSettings() : nullptr; return U ? FMath::Clamp(U->GetOverallScalabilityLevel(), 0, 3) : 2;
+	UGameUserSettings* U = GEngine ? GEngine->GetGameUserSettings() : nullptr; if (!U) return 2;
+	const int32 O = U->GetOverallScalabilityLevel();
+	if (O >= 0) return FMath::Clamp(O, 0, 3);
+	// niveles mezclados (p. ej. la resolución distinta del resto): manda el de sombras (antes salía -1 y contaba como "baja")
+	IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(TEXT("sg.ShadowQuality"));
+	return V ? FMath::Clamp(V->GetInt(), 0, 3) : 2;
 }
 void SetFullscreen(UWorld* World, bool bFull)
 {

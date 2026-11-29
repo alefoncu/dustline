@@ -6,6 +6,13 @@
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "DustlineWeather.h"
 #include "DustlineWorld.h"
+#include "PipelineStateCache.h"
+#include "PSOPrecacheComponent.h"
+#include "TimerManager.h"
+#include "DustlineSettings.h"
+#include "Components/DirectionalLightComponent.h"
+#include "Components/SkyAtmosphereComponent.h"
+#include "Engine/DirectionalLight.h"
 
 ADustlineGameMode::ADustlineGameMode()
 {
@@ -25,6 +32,13 @@ void ADustlineGameMode::BeginPlay()
 	int32 NW = 0;
 	for (TActorIterator<AActor> It(W); It; ++It) if (It->ActorHasTag(TEXT("DustlineWater"))) { ++NW; It->SetActorEnableCollision(false); }
 	UE_LOG(LogTemp, Display, TEXT("DUSTLINE water actors=%d data=%d"), NW, DustlineWorld::LoadData() ? 1 : 0);
+	// luz: sombras de contacto (piedras, ruedas y troncos asientan en el suelo) y más bruma de distancia (profundidad)
+	for (TObjectIterator<UDirectionalLightComponent> It; It; ++It) if (It->GetWorld() == W) { It->ContactShadowLength = 0.03f; It->MarkRenderStateDirty(); }
+	for (TObjectIterator<USkyAtmosphereComponent> It; It; ++It) if (It->GetWorld() == W) It->SetAerialPespectiveViewDistanceScale(2.2f);
+	DustlineGfx::ReapplyCritical(W);
+	// registro: shaders (PSO) que quedan por compilar al empezar (si es >0, con la estrategia 1 esos objetos no se veían)
+	UE_LOG(LogTemp, Display, TEXT("DUSTLINE pso pendientes=%u estrategia=%d"), PipelineStateCache::NumActivePrecacheRequests(), (int32)GetPSOPrecacheProxyCreationStrategy());
+	{ FTimerHandle Th; W->GetTimerManager().SetTimer(Th, FTimerDelegate::CreateLambda([]() { UE_LOG(LogTemp, Display, TEXT("DUSTLINE pso pendientes a los 10 s=%u"), PipelineStateCache::NumActivePrecacheRequests()); }), 10.f, false); }
 	W->SpawnActor<ADustlineWeather>();
 	W->SpawnActor<ADustlineGrass>();
 	// Corrección de color / acabado de imagen suave (sin tocar la exposición automática)

@@ -43,4 +43,7 @@ struct FDustlineMeshBuilder
 	static TArray<FVector> Smooth(const TArray<FVector>& Pts, int32 Sub = 6);
 
 	void Build(UProceduralMeshComponent* PMC, const TMap<int32, UMaterialInterface*>& Mats, bool bCollision = false);
+	/** Parte los triángulos con lados más largos que MaxEdge (cm) para que la chapa se pueda abollar. La decisión depende solo
+	 *  del lado (sus dos extremos), así dos triángulos vecinos lo parten igual y no se abren grietas al deformar. */
+	void Subdivide(float MaxEdge, int32 MaxPasses = 7);
 };

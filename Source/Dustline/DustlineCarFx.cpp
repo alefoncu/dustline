@@ -113,6 +113,19 @@ void ADustlineCar::EmitFx(float Dt)
 			Spawn(Pp, Vv + VelCm * 0.3f, 0.9f, 18.f, 80.f, 9.8f, 0.8f, FLinearColor(0.80f, 0.85f, 0.90f, 0.5f));
 		}
 	}
+	// estela: espuma que se abre a los lados y queda detrás en la superficie (también flotando o con la corriente)
+	if (bInWater && WaterDepthM > 0.08f && (Speed > 0.8f || CurrentMs > 0.8f))
+	{
+		const float Rel = FMath::Max(Speed, CurrentMs);
+		const float nW = FMath::Min(Rel, 7.f) * 14.f * Dt; int32 Nb = (int32)nW; if (GFxRng.FRand() < nW - Nb) ++Nb;
+		const FVector C0 = GetActorLocation();
+		for (int32 k = 0; k < Nb; ++k)
+		{
+			const float sd = GFxRng.FRand() < 0.5f ? -1.f : 1.f, along = GFxRng.FRandRange(-0.5f, 0.3f);
+			const FVector Pp = FVector(C0.X, C0.Y, WaterZ * 100.f + 3.f) + Fwd * (along * Sp.BodyL * 100.f) + Right * (sd * Sp.BodyW * 55.f);
+			Spawn(Pp, Right * (sd * (40.f + Rel * 18.f)) + Jit(15.f), 2.2f, 14.f, 70.f, 0.f, 1.6f, FLinearColor(0.74f, 0.8f, 0.84f, 0.16f));
+		}
+	}
 	for (int32 i = 0; i < 4; ++i)
 	{
 		const FWheelPhys& W = Wh[i];

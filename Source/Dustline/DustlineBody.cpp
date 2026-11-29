@@ -33,7 +33,9 @@ void ADustlineCar::BuildBody()
 	FDustlineMeshBuilder B;
 	const int32 St = GetModel(Setup.Model).Style;
 	if (St == 4) BuildBuggyBody(B); else BuildShellV2(B);
+	B.Subdivide(14.f);   // chapa con vértices cada ~14 cm: así se puede abollar
 	B.Build(Body, Mats, false);
+	SnapshotBody();
 }
 
 // ---------------------------------------------------------------- buggy: UTV deportivo tipo Can-Am Maverick X3
@@ -118,6 +120,7 @@ void ADustlineCar::BuildBuggyBody(FDustlineMeshBuilder& B)
 	for (int32 s = -1; s <= 1; s += 2) B.Tube(SRubber, { FVector(10.f, s * 38.f, zT + 5.f), FVector(8.f, s * 40.f, zT) }, 1.2f, 6);
 
 	// --- interior: baquets, consola, salpicadero, volante ---
+	FpvHead = FVector(-18.f, -23.f, zFl + 80.f);   // ojos del piloto (baquet izquierdo)
 	for (int32 s = -1; s <= 1; s += 2)
 	{
 		B.SuperBox(SInterior, FVector(-14.f, s * 23.f, zFl + 12.f), FVector(17.f, 16.f, 5.5f), 0.4f, 8);

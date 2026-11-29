@@ -813,4 +813,40 @@ void ADustlineCar::BuildShellV2(FDustlineMeshBuilder& B)
 		}
 	}
 	Reset();
+	// ------------------------------------------------------------------ habitáculo (se ve desde la cámara del conductor)
+	{
+		// parabrisas: el último tramo de cristal del techo va del borde del techo (arriba) a la base sobre el capó
+		const bool bGlass = D.TopGlass.Num() > 0;
+		const float xWt = bGlass ? D.TopGlass.Last().X : 0.55f * L, xWb = bGlass ? D.TopGlass.Last().Y : 0.62f * L;
+		const float xHead = xWt - 40.f, yDrv = -0.38f * D.Half;
+		const float zRoof = TopAt(xHead), zFloor = BotAt(xHead) + 14.f, zBelt = ShAt(xWb + 2.f);
+		const float zHead = FMath::Min(zRoof - 24.f, zFloor + 112.f), zSeat = zHead - 82.f, wIn = WAt(xHead) - 6.f;
+		// salpicadero bajo la base del parabrisas, con el cuadro delante del conductor y la consola central
+		SB(SInterior, FVector(XB(xWb - 24.f), 0.f, zBelt - 16.f), FVector(22.f, wIn, 13.f), 0.25f, 8);
+		SB(SDark, FVector(XB(xWb - 44.f), yDrv, zBelt - 5.f), FVector(7.f, 17.f, 6.f), 0.35f, 8);
+		SB(SDark, FVector(XB(xWb - 40.f), yDrv, zBelt - 9.f), FVector(1.f, 14.f, 4.f), 0.2f, 6);   // esfera de los relojes
+		SB(SInterior, FVector(XB(xHead + 18.f), 0.f, zSeat - 4.f), FVector(42.f, 9.f, 12.f), 0.3f, 8);   // consola
+		SB(SDark, FVector(XB(xWb - 33.f), 0.f, zBelt - 18.f), FVector(1.f, 10.f, 7.f), 0.2f, 6);       // pantalla central
+		// volante (aro, tres radios y columna) inclinado hacia el conductor
+		{
+			const FVector Wc(XB(xHead + 52.f), yDrv, zHead - 36.f), Ax = FVector(-1.f, 0.f, 0.5f).GetSafeNormal();
+			B.Torus(SDark, Wc, Ax, 18.f, 1.9f, 28, 8);
+			const FVector U = FVector::CrossProduct(Ax, FVector(0, 1, 0)).GetSafeNormal(), Vv = FVector::CrossProduct(Ax, U);
+			for (float Ang : { 90.f, 210.f, 330.f }) { const float a = FMath::DegreesToRadians(Ang); B.Tube(SDark, { Wc, Wc + (U * FMath::Cos(a) + Vv * FMath::Sin(a)) * 17.f }, 1.3f, 6); }
+			SB(SDark, Wc + Ax * 1.5f, FVector(4.f, 6.f, 4.f), 0.4f, 6);
+			B.Tube(SDark, { Wc - Ax * 2.f, Wc - Ax * 26.f }, 2.6f, 8);
+		}
+		// asientos delanteros y banqueta trasera
+		for (int32 s = -1; s <= 1; s += 2)
+		{
+			const float y = s * 0.38f * D.Half;
+			SB(SInterior, FVector(XB(xHead + 10.f), y, zSeat), FVector(24.f, 23.f, 7.f), 0.35f, 8);
+			At(FVector(XB(xHead - 14.f), y, zSeat + 34.f), FRotator(-12.f, 0.f, 0.f)); SB(SInterior, FVector(0), FVector(6.f, 23.f, 32.f), 0.35f, 8); Reset();
+			SB(SInterior, FVector(XB(xHead - 20.f), y, zHead + 2.f), FVector(5.f, 12.f, 9.f), 0.45f, 8);   // reposacabezas
+		}
+		SB(SInterior, FVector(XB(xHead - 85.f), 0.f, zSeat + 2.f), FVector(24.f, wIn - 10.f, 8.f), 0.3f, 8);
+		// retrovisor interior
+		SB(SDark, FVector(XB(xWt - 6.f), 0.f, zRoof - 12.f), FVector(1.5f, 11.f, 3.5f), 0.4f, 6);
+		FpvHead = FVector(XB(xHead) + D.XOff, yDrv, zHead);   // en ejes de la carrocería (sin el XOff del constructor)
+	}
 }

@@ -112,7 +112,12 @@ public:
 	float SteerPull = 0.f, CamShake = 0.f, ImpactSnd = 0.f;
 	bool bHdcActive = false, bEscActive = false;
 	float DamageTotal() const { return FMath::Clamp((Damage[0] + Damage[1] + Damage[2] + Damage[3]) * 0.5f, 0.f, 1.f); }
-	void Repair() { for (float& D : Damage) D = 0.f; SteerPull = 0.f; bHydrolock = false; bStalled = false; WetBrakes = 0.f; for (FWheelPhys& W : Wh) W.Clog = 0.f; }
+	void Repair() { for (float& D : Damage) D = 0.f; SteerPull = 0.f; bHydrolock = false; bStalled = false; WetBrakes = 0.f; for (FWheelPhys& W : Wh) W.Clog = 0.f; RestoreBody(); }
+	// ---- chapa abollada (DustlineDeform.cpp) ----
+	/** Abolladura en un punto del mundo, empujando hacia Dir (hacia dentro del coche). Profundidad y radio en cm. */
+	void AddDent(const FVector& WorldP, const FVector& WorldDir, float DepthCm, float RadiusCm);
+	void RestoreBody();
+	float DentTotal() const { return DentSum; }
 	float MaxSinkM() const { float S = 0.f; for (int32 i = 0; i < 4; ++i) S = FMath::Max(S, Wh[i].Sink); return S; }
 	// ---- garage / menús ----
 	UFUNCTION(BlueprintCallable, Category = "Dustline") void ToggleGarage();
@@ -140,9 +145,17 @@ private:
 	// physics state (SI units; position of the centre of mass in cm)
 	FVector Vel = FVector::ZeroVector, AngVel = FVector::ZeroVector;
 	float ZCom = 100.f, ComX = 0.f, SteerAngle = 0.f, TurboSpool = 0.f, CamYaw = 0.f, Clock = 0.f, Accum = 0.f;
-	int32 CamMode = 0;
-	struct FWheelPhys { FVector CP = FVector::ZeroVector, CN = FVector::UpVector; float WMud = 0, WSnow = 0, WSand = 0, WGrav = 0, WGrass = 0, WTall = 0, WDirt = 0, WRock = 0, Wet = 0, SlipA = 0; bool bWater = false; float Length = 0.5f; float Spin = 0.f; bool Contact = false; float Omega = 0.f, Sink = 0.f, Slip = 0.f, Peak = 0.15f, Load = 0.f, Comp = 0.f; int32 Surf = 0; float Clog = 0.f, WaterD = 0.f; };
+	int32 CamMode = 0;           // 0-2: persecución cercana/media/lejana · 3: conductor
+	FVector FpvHead = FVector(0, -35.f, 150.f);   // ojos del conductor en ejes de la carrocería (cm)
+	float CamFovDefault = -1.f, FpvLook = 0.f; bool bGlassInside = false; UMaterialInterface* GlassMatSeen = nullptr;
+	struct FWheelPhys { FVector CP = FVector::ZeroVector, CN = FVector::UpVector; float WMud = 0, WSnow = 0, WSand = 0, WGrav = 0, WGrass = 0, WTall = 0, WDirt = 0, WRock = 0, Wet = 0, SlipA = 0; bool bWater = false; float Length = 0.5f; float Spin = 0.f; bool Contact = false; float Omega = 0.f, Sink = 0.f, Slip = 0.f, Peak = 0.15f, Load = 0.f, Comp = 0.f; int32 Surf = 0; float Clog = 0.f, WaterD = 0.f, VsF = 0.f; };
 	FWheelPhys Wh[4];
+	struct FBodyRest { TArray<FVector> P, N, Off; TArray<int32> I; int32 Sec = 0; };
+	TArray<FBodyRest> BodyRest;                       // malla de la carrocería sin abollar (para deformarla y repararla)
+	struct FDent { FVector P, Dir; float Depth, Radius; };
+	TArray<FDent> PendingDents; float DentCool[11] = {}; float DentSum = 0.f;
+	void SnapshotBody(); void ApplyDents();
+	bool TryBreakTree(const FHitResult& Hit);
 	struct FPhysSpec
 	{
 		float Mass, HP, FMax, VMaxGear, SpringK, SpringC, RestLen, R, Width, Inertia[3], Cd;

@@ -25,6 +25,11 @@ def master(name, foliage):
         mt = mel.create_material_expression(m, unreal.MaterialExpressionMultiply, -300, -100)
         mel.connect_material_expressions(d, "RGB", mt, "A"); mel.connect_material_expressions(tint, "", mt, "B")
         mel.connect_material_property(mt, "", unreal.MaterialProperty.MP_BASE_COLOR)
+        # follaje de doble cara: la luz atraviesa las ramas (verde más claro y cálido a contraluz), así no salen negras
+        ss = mel.create_material_expression(m, unreal.MaterialExpressionMultiply, -150, -250)
+        mel.connect_material_expressions(mt, "", ss, "A"); ss.set_editor_property("const_b", 0.9)
+        mel.connect_material_property(ss, "", unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
+        m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
     else:
         mel.connect_material_property(d, "RGB", unreal.MaterialProperty.MP_BASE_COLOR)
     mel.connect_material_property(nrm, "RGB", unreal.MaterialProperty.MP_NORMAL)
