@@ -69,7 +69,7 @@ namespace
 			D.Bot = V2({ 0,38, 12,31, 35,27, 340,27, 358,32, 368,40 });
 			D.Half = 82.f; D.RcF = 26.f; D.RcR = 16.f;
 			D.RoofIn = 0.84f; D.BeltStep = 2.f; D.Rb = 6.f; D.Rs = 8.f; D.Rr = 10.f; D.CrownH = 3.f; D.CrownR = 4.f; D.Bulge = 1.5f; D.Tuck = 3.f;
-			D.CladZ = 52.f; D.SmoothDeg = 50.f;
+			D.CladZ = 44.f; D.SmoothDeg = 50.f;
 			D.Arch = EArch::Round; D.ArchGap = 5.f; D.FlareMat = SDark; D.FlareOut = 6.f; D.FlareT = 7.f;
 			D.Win = V2({ 48,116, 126,196, 205,305 }); D.DarkPil = V2({ 116,126, 196,205 }); D.TopGlass = V2({ 3,24, 232,314 }); D.Frame = 4.f; D.FrameMat = SDark;
 			D.Gaps = V2({ 121,1, 200.5f,1, 312,0 });
@@ -532,7 +532,7 @@ void ADustlineCar::BuildShellV2(FDustlineMeshBuilder& B)
 		}
 		SB(SDark, FVector(FrontX(0.f, 80.f) + 0.6f, 0, Z(80.f)), FVector(1.f, 27.f, 2.4f), 0.35f, 8);
 		Box(SChrome, FVector(FrontX(0.f, 80.f) + 1.4f, 0, Z(80.f)), FVector(0.3f, 22.f, 0.5f));
-		SB(SDark, FVector(FrontX(0.f, 52.f) - 1.f, 0, Z(52.f)), FVector(6.f, D.Half + 1.f, 15.f), 0.28f, 8);
+		SB(SDark, FVector(FrontX(0.f, 48.f) - 1.f, 0, Z(48.f)), FVector(5.f, D.Half + 1.f, 10.f), 0.28f, 8);
 		SB(SCarbon, FVector(FrontX(0.f, 52.f) + 4.6f, 0, Z(54.f)), FVector(0.8f, 36.f, 7.f), 0.3f, 8);
 		for (int32 q = -1; q <= 1; q += 2) Box(SMetal, FVector(FrontX(0.f, 52.f) + 5.4f, 0, Z(54.f) + q * 2.8f), FVector(0.3f, 34.f, 0.4f));
 		SB(SAlu, FVector(FrontX(0.f, 40.f) - 1.f, 0, Z(37.5f)), FVector(6.f, 44.f, 3.2f), 0.35f, 8);
@@ -554,7 +554,7 @@ void ADustlineCar::BuildShellV2(FDustlineMeshBuilder& B)
 		}
 		Box(SDark, FVector(xk - 0.3f, 0, Z(118.f)), FVector(0.4f, 50.f, 11.f));
 		Box(SGlass, FVector(xk - 0.7f, 0, Z(118.5f)), FVector(0.4f, 47.f, 9.5f));
-		SB(SDark, FVector(RearX(0.f, 52.f) + 1.f, 0, Z(52.f)), FVector(6.f, D.Half + 1.f, 14.f), 0.28f, 8);
+		SB(SDark, FVector(RearX(0.f, 48.f) + 1.f, 0, Z(48.f)), FVector(5.f, D.Half + 1.f, 10.f), 0.28f, 8);
 		SB(SAlu, FVector(RearX(0.f, 40.f) + 1.f, 0, Z(38.f)), FVector(6.f, 40.f, 3.f), 0.35f, 8);
 		Plate(false, 90.f);
 		SB(SChrome, FVector(xk - 0.8f, 0, Z(102.f)), FVector(0.6f, 10.f, 1.0f), 0.35f, 6);
