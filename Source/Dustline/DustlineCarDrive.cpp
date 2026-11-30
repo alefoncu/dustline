@@ -96,7 +96,7 @@ void ADustlineCar::ComputeSpec()
 	const float peak = Sp.HP * (1.f + 0.5f * Setup.Turbo);
 	Sp.R = R; Sp.Width = W;
 	Sp.FMax = peak * 38.f * (0.46f / R);
-	Sp.VMaxGear = 34.f * (R / 0.46f) * (1.f + 0.12f * Setup.Turbo) * (M.Style == 2 ? 0.8f : 1.f);
+	Sp.VMaxGear = 34.f * (R / 0.46f) * (1.f + 0.12f * Setup.Turbo) * (M.Style == 2 ? 0.8f : (M.Style == 6 ? 0.5f : 1.f));   // el crawler va con reductoras muy cortas (~55 km/h): no es un coche de carretera
 	Sp.SpringK = 30000.f * (Sp.Mass / 1500.f) * Setup.Stiffness;
 	const FHandling& Hh = HandlingFor(M.Style);
 	Sp.SpringC = Hh.Damp * 2.f * FMath::Sqrt(Sp.SpringK * Sp.Mass / 4.f);
@@ -494,6 +494,14 @@ void ADustlineCar::StepPhysics(float dt, float Throttle, float Steer, bool bHand
 		// tope de goma progresivo en los últimos 10 cm (antes un golpe seco)
 		if (L < 0.1f) { const float q = (0.1f - Lc) / 0.1f; fs += Sp.SpringK * KMul * 0.6f * (0.1f - Lc) * (1.f + 8.f * q * q); }
 		fs = FMath::Min(fs, (float)(mass * Gr * 4.f));   // ninguna rueda empuja más de 4 veces el peso del coche
+		// aterrizaje violento: la suspensión llega al tope a más de ~5 m/s de caída (≈1,3 m): chapa, ejes y neumáticos lo notan
+		if (L < 0.02f && -vn > 5.f && Clock - LandT > 0.35f)
+		{
+			LandT = Clock; const float Dv = -vn - 3.f;
+			CamShake = FMath::Max(CamShake, FMath::Clamp(Dv / 10.f, 0.2f, 1.f));
+			OnBodyHit(c.Hit * 100.0, n, Dv);
+			UE_LOG(LogDustlineDrive, Display, TEXT("DRIVE aterrizaje duro vn=%.1f m/s rueda=%d"), -vn, i);
+		}
 		c.Fs = fs;
 		c.bWater = WdHit > 0.05f;
 	}
@@ -1087,6 +1095,24 @@ void ADustlineCar::Tick(float DeltaTime)
 		if (PT > 0.5f) { PT = 0.f; UE_LOG(LogDustlineDrive, Display, TEXT("PT t=%.1f v=%.0f ay=%.2f esc=%d gear=%d rpm=%.0f up=%.2f roll=%.1f surf=%s slipF=%.2f slipR=%.2f grounded=%d%d%d%d"), T, SpeedKmh, FMath::Abs(AngVel.Z) * Vel.Size() / 9.81f, bEscActive ? 1 : 0, Gear, Rpm, GetActorUpVector().Z,
 			GetActorRotation().Roll, *SurfaceName, Wh[0].Slip, Wh[2].Slip, Wh[0].Contact, Wh[1].Contact, Wh[2].Contact, Wh[3].Contact); }
 		if (T > 22.f) FPlatformMisc::RequestExit(false);
+	}
+	else if (FParse::Param(FCommandLine::Get(), TEXT("perftest")))
+	{
+		// medición: aceleración a fondo (0-50, 0-100, vmax), frenada a fondo desde la velocidad alcanzada y círculo a 40 km/h a tope de volante
+		static int32 Ph = 0; static float Ph0 = 0.f, Dist = 0.f, T50 = -1.f, T100 = -1.f, Vmax = 0.f, MaxAy = 0.f, PT = 0.f, VB = 0.f, MaxPitch = 0.f;
+		const float T = Clock - 2.f; const float Vk = SpeedKmh;
+		if (T > 0.f)
+		{
+			Dist += Vk / 3.6f * dt; Vmax = FMath::Max(Vmax, Vk); MaxPitch = FMath::Max(MaxPitch, FMath::Abs(GetActorRotation().Pitch));
+			if (Ph == 0) { Throttle = 1.f; if (T50 < 0.f && Vk >= 50.f) T50 = T; if (T100 < 0.f && Vk >= 100.f) T100 = T;
+				if (T > 20.f || Vk > 110.f) { Ph = 1; Ph0 = T; Dist = 0.f; VB = Vk; UE_LOG(LogDustlineDrive, Display, TEXT("PF accel t50=%.1f t100=%.1f vmax=%.0f"), T50, T100, Vmax); } }
+			else if (Ph == 1) { Throttle = -1.f; if (Vk < 1.f || T - Ph0 > 14.f) { Ph = 2; Ph0 = T; UE_LOG(LogDustlineDrive, Display, TEXT("PF freno desde %.0f km/h: %.1f m en %.1f s pitchmax=%.1f"), VB, Dist, T - 0.f, MaxPitch); } }
+			else if (Ph == 2) { if (T - Ph0 > 1.5f) { Ph = 3; Ph0 = T; MaxAy = 0.f; } }
+			else if (Ph == 3) { Throttle = FMath::Clamp((40.f - Vk) * 0.1f, 0.f, 1.f); Steer = 1.f; MaxAy = FMath::Max(MaxAy, (float)(FMath::Abs(AngVel.Z) * Vel.Size() / 9.81f));
+				if (T - Ph0 > 9.f) { UE_LOG(LogDustlineDrive, Display, TEXT("PF circulo 40 km/h: ay max=%.2f g, v=%.0f, roll=%.1f up=%.2f"), MaxAy, Vk, GetActorRotation().Roll, GetActorUpVector().Z); FPlatformMisc::RequestExit(false); } }
+			PT += dt; if (PT > 1.f) { PT = 0.f; UE_LOG(LogDustlineDrive, Display, TEXT("PF t=%.0f ph=%d v=%.0f gear=%d rpm=%.0f surf=%s slipF=%.2f slipR=%.2f up=%.2f"), T, Ph, Vk, Gear, Rpm, *SurfaceName, Wh[0].Slip, Wh[2].Slip, GetActorUpVector().Z); }
+			if (T > 60.f) FPlatformMisc::RequestExit(false);
+		}
 	}
 	else if (FParse::Value(FCommandLine::Get(), TEXT("tumble="), Shot0))
 	{
