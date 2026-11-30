@@ -371,7 +371,7 @@ TSharedRef<SWidget> FDustlineMenu::BuildPage(int32 P)
 		auto Keys = [](std::initializer_list<const TCHAR*> L) -> TSharedRef<SWidget> { TSharedRef<SHorizontalBox> H = SNew(SHorizontalBox); for (const TCHAR* K : L) H->AddSlot().AutoWidth().Padding(4, 0, 0, 0)[ KeyCap(K) ]; return H; };
 		Add(Section(TEXT("Conducción")));
 		Add(Group({ Row(TEXT("Acelerar / frenar y marcha atrás"), Keys({ TEXT("W"), TEXT("S") })), Row(TEXT("Girar"), Keys({ TEXT("A"), TEXT("D") })), Row(TEXT("Freno de mano"), Keys({ TEXT("Espacio") })),
-			Row(TEXT("Turbo"), Keys({ TEXT("Shift") })), Row(TEXT("Enderezar el coche"), Keys({ TEXT("R") })) }));
+			Row(TEXT("Turbo"), Keys({ TEXT("Shift") })), Row(TEXT("Enderezar (mantener: campamento)"), Keys({ TEXT("R") })) }));
 		Add(Section(TEXT("Juego")));
 		Add(Group({ Row(TEXT("Cambiar de cámara"), Keys({ TEXT("C") })), Row(TEXT("Bloquear diferenciales"), Keys({ TEXT("B") })), Row(TEXT("Reductora (parado o muy despacio)"), Keys({ TEXT("L") })), Row(TEXT("Cambio manual: subir / bajar"), Keys({ TEXT("E"), TEXT("Q") })), Row(TEXT("Taller"), Keys({ TEXT("G") })), Row(TEXT("Mapa"), Keys({ TEXT("M") })), Row(TEXT("Pausa y menú"), Keys({ TEXT("Esc") })) }));
 			Add(Section(TEXT("Mando")));
@@ -463,7 +463,7 @@ TSharedRef<SWidget> FDustlineMenu::BuildHud()
 	// avisos urgentes (solo cuando pasan): arriba en el centro, debajo de los mensajes
 	TSharedRef<SWidget> Alert = SNew(SBox).Visibility_Lambda([C]() { return C && (C->bOverturned || C->bHydrolock || C->bStalled) ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; })
 		[ Glass(SNew(STextBlock).Font(Font(22.f, 1)).ColorAndOpacity(Label()).Text_Lambda([C]()
-			{ if (!C) return FText(); return FText::FromString(C->bOverturned ? TEXT("Volcado: pulsa R") : (C->bHydrolock ? TEXT("Motor hidrobloqueado: al taller (G)") : TEXT("Motor ahogado"))); }), 26.f, FMargin(24, 12)) ];
+			{ if (!C) return FText(); return FText::FromString(C->bOverturned ? TEXT("Volcado: pulsa R (mantén R: campamento)") : (C->bHydrolock ? TEXT("Motor hidrobloqueado: al taller (G)") : TEXT("Motor ahogado"))); }), 26.f, FMargin(24, 12)) ];
 
 	// tracción: un punto por rueda (delanteras arriba, traseras abajo) que se pone naranja/rojo al patinar,
 	// y un aviso cuando el coche acelera sin avanzar

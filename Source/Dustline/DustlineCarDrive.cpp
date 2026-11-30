@@ -253,6 +253,7 @@ void ADustlineCar::BeginPlay()
 	if (GetWorld()->LineTraceSingleByChannel(Hit, L0 + FVector(0, 0, 3000), L0 - FVector(0, 0, 80000), ECC_Visibility))
 		SetActorLocation(FVector(L0.X, L0.Y, Hit.ImpactPoint.Z + (bRollTest ? 160.f : ZCom + 25.f)), false, nullptr, ETeleportType::TeleportPhysics);
 	if (bRollTest) { FRotator R = GetActorRotation(); R.Roll = RollDeg; SetActorRotation(R); }
+	RecoveryLocation = GetActorLocation(); RecoveryYaw = GetActorRotation().Yaw;
 	Vel = FVector::ZeroVector; AngVel = FVector::ZeroVector;
 	for (FWheelPhys& W : Wh) { W.Omega = 0.f; W.Sink = 0.f; }
 	// -tumble=SEMILLA: lanzamiento aleatorio (altura, velocidad y giro) para estresar el vuelco y los choques con la carrocería
@@ -272,13 +273,13 @@ void ADustlineCar::BeginPlay()
 	UE_LOG(LogDustlineDrive, Display, TEXT("DRIVE_START model=%d mass=%.0f hp=%.0f tpeak=%.0f r1=%.1f rtop=%.1f autodrive=%d loc=%s"), Setup.Model, Sp.Mass, Sp.HP, Sp.TPeak, Sp.Gears[0], Sp.Gears[Sp.NGears - 1], bAutoDrive ? 1 : 0, *GetActorLocation().ToString());
 }
 
-void ADustlineCar::ResetUpright()
+void ADustlineCar::ResetUpright(bool bToCamp)
 {
 	FVector Location = GetActorLocation();
 	float Yaw = GetActorRotation().Yaw;
 	FHitResult Hit;
 	FCollisionQueryParams Query(SCENE_QUERY_STAT(DustlineReset), false, this);
-	const bool bHasGround = !Location.ContainsNaN() && GetWorld()->LineTraceSingleByChannel(
+	const bool bHasGround = !bToCamp && !Location.ContainsNaN() && GetWorld()->LineTraceSingleByChannel(
 		Hit, Location + FVector(0, 0, 3000), Location - FVector(0, 0, 6000), ECC_Visibility, Query);
 	if (!bHasGround)
 	{
@@ -291,7 +292,32 @@ void ADustlineCar::ResetUpright()
 	else
 	{
 		Location.Z = Hit.ImpactPoint.Z;
+		// no dejar el coche incrustado en un árbol o una roca: se busca el hueco libre más cercano (anillos de 6 a 30 m)
+		UWorld* Wf = GetWorld(); FCollisionQueryParams Qf(SCENE_QUERY_STAT(ResetFree), false, this);
+		auto GroundZ = [&](float X, float Y, float& Gz) { FHitResult H; if (!Wf->LineTraceSingleByChannel(H, FVector(X, Y, Location.Z + 3000.f), FVector(X, Y, Location.Z - 6000.f), ECC_Visibility, Qf)) return false; Gz = H.ImpactPoint.Z; return true; };
+		auto Free = [&](float X, float Y, float& Gz)
+		{
+			if (!GroundZ(X, Y, Gz)) return false;
+			float Lv; FVector2D Fl; if (WaterAt(X, Y, Lv, Fl) && Lv > Gz - 100.f) return false;
+			return !Wf->OverlapBlockingTestByChannel(FVector(X, Y, Gz + 340.f), FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(300.f), Qf);
+		};
+		float Gz0 = Location.Z;
+		if (!Free(Location.X, Location.Y, Gz0))
+		{
+			bool bFound = false;
+			for (float R = 600.f; R <= 3000.f && !bFound; R += 600.f)
+				for (int32 k = 0; k < 12 && !bFound; ++k)
+				{
+					const float A = k * (2.f * PI / 12.f), X = Location.X + FMath::Cos(A) * R, Y = Location.Y + FMath::Sin(A) * R; float G;
+					if (Free(X, Y, G)) { Location.X = X; Location.Y = Y; Location.Z = G; bFound = true; }
+				}
+			if (!bFound) { Location = RecoveryLocation; Yaw = RecoveryYaw; float G; if (GroundZ(Location.X, Location.Y, G)) Location.Z = G; }
+		}
+		else Location.Z = Gz0;
 	}
+	// restos sueltos de choques anteriores
+	for (TWeakObjectPtr<AActor>& D : Debris) if (AActor* A = D.Get()) A->Destroy();
+	Debris.Reset();
 	Location.Z += ZCom + 80.f;
 	SetActorLocationAndRotation(Location, FRotator(0.f, Yaw, 0.f), false, nullptr, ETeleportType::TeleportPhysics);
 	Vel = FVector::ZeroVector; AngVel = FVector::ZeroVector;
@@ -1235,7 +1261,12 @@ void ADustlineCar::Tick(float DeltaTime)
 		Steer = FMath::Abs(PadS) > 0.01f ? PadS : KeySteer;
 		Hand = PC->IsInputKeyDown(EKeys::SpaceBar) || PC->IsInputKeyDown(EKeys::Gamepad_FaceButton_Bottom);
 		Boost = PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::Gamepad_FaceButton_Left);
-		if (Pressed(EKeys::R, EKeys::Gamepad_Special_Left)) ResetUpright();
+		{
+			const bool bRDown = PC->IsInputKeyDown(EKeys::R) || PC->IsInputKeyDown(EKeys::Gamepad_Special_Left);
+			if (Pressed(EKeys::R, EKeys::Gamepad_Special_Left)) { RHold = 0.f; ResetUpright(); }
+			else if (bRDown) { const float Prev = RHold; RHold += dt; if (Prev < 1.5f && RHold >= 1.5f) ResetUpright(true); }
+			else RHold = 0.f;
+		}
 		if (Pressed(EKeys::C, EKeys::Gamepad_FaceButton_Top)) CamMode = (CamMode + 1) % 4;
 		if (Pressed(EKeys::B, EKeys::Gamepad_FaceButton_Right)) bDiffLock = !bDiffLock;
 		if (Pressed(EKeys::L, EKeys::Gamepad_DPad_Down) && Sp.bHasLow && SpeedKmh < 8.f) { bLowRange = !bLowRange; Gear = Gear < 0 ? -1 : 1; }

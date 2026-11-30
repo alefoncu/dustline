@@ -71,7 +71,8 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dustline") bool bAutoDrive = false;
 	UPROPERTY(BlueprintReadOnly, Category = "Dustline") float SpeedKmh = 0.f;
 	UPROPERTY(BlueprintReadOnly, Category = "Dustline") FString SurfaceName = TEXT("Hierba");
-	void ResetUpright();
+	void ResetUpright(bool bToCamp = false);
+	float RHold = 0.f;   // segundos con R pulsada (1,5 s = volver al campamento)
 	// ---- transmisión / estado para el HUD ----
 	int32 Gear = 1;              // -1 marcha atrás, 0 punto muerto, 1..N
 	float Rpm = 900.f;
