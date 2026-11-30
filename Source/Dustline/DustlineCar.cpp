@@ -76,6 +76,23 @@ ADustlineCar::ADustlineCar()
 	KBody = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("KBody")); KBody->SetupAttachment(Visual); KBody->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Body = Mk(TEXT("Body")); Engine = Mk(TEXT("Engine")); Suspension = Mk(TEXT("Suspension"));
 	for (int32 i = 0; i < 4; ++i) Wheels.Add(Mk(*FString::Printf(TEXT("Wheel%d"), i)));
+	// Luz de relleno: el coche se ve en cualquier lado (antes el flanco a la sombra quedaba negro). Va en el canal de iluminación 1,
+	// que solo llevan las piezas del coche, así que no aclara el terreno ni cambia la exposición.
+	auto Fill = [&](const TCHAR* N, float Yaw, float Lux = 0.08f)
+	{
+		UDirectionalLightComponent* L = CreateDefaultSubobject<UDirectionalLightComponent>(N); L->SetupAttachment(Visual);
+		L->SetRelativeRotation(FRotator(-28.f, Yaw, 0.f)); L->SetIntensity(Lux); L->SetLightColor(FLinearColor(0.92f, 0.95f, 1.f));
+		L->SetCastShadows(false); L->SetAtmosphereSunLight(false); L->ForwardShadingPriority = 0;
+		L->LightingChannels.bChannel0 = false; L->LightingChannels.bChannel1 = true; L->LightingChannels.bChannel2 = false;
+		return L;
+	};
+	FillL = Fill(TEXT("FillL"), 100.f); FillR = Fill(TEXT("FillR"), -100.f); Fill(TEXT("FillF"), 180.f, 0.05f); Fill(TEXT("FillB"), 0.f, 0.05f);
+	{
+		FLightingChannels Ch; Ch.bChannel0 = true; Ch.bChannel1 = true; Ch.bChannel2 = false;
+		KBody->SetLightingChannels(Ch.bChannel0, Ch.bChannel1, Ch.bChannel2);
+		for (UProceduralMeshComponent* C : { Body, Engine, Suspension }) C->SetLightingChannels(true, true, false);
+		for (UProceduralMeshComponent* C : Wheels) C->SetLightingChannels(true, true, false);
+	}
 }
 
 void ADustlineCar::OnConstruction(const FTransform& T) { Super::OnConstruction(T); Rebuild(); }

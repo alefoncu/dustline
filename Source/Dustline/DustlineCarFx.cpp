@@ -212,7 +212,7 @@ void ADustlineCar::EmitFx(float Dt)
 		// patinaje: humo de goma sobre suelo duro, nube de polvo sobre tierra/arena/grava secas (también con el coche parado)
 		if (SlipVis[i] > 0.15f)
 		{
-			const float Sv = SlipVis[i], Hd = FMath::Clamp(W.WRock + W.WDirt * (1.f - W.Wet) * 0.5f + W.WGrav * 0.3f, 0.f, 1.f);
+			const float Sv = SlipVis[i], Hd = FMath::Clamp(W.WRock + W.WDirt * (1.f - W.Wet) * 0.5f + W.WGrav * 0.3f, 0.f, 1.f) * (1.f - FMath::Clamp(W.Wet * 1.6f, 0.f, 1.f));   // mojado no hay humo blanco de goma
 			const float Dr = FMath::Clamp(W.WDirt * (1.f - W.Wet) + W.WSand + W.WGrav, 0.f, 1.f);
 			const FVector Back = -Fwd * FMath::Sign(W.Omega * Sp.R - FVector::DotProduct(Vel, Fwd) + 1e-3f);
 			if (Hd > 0.3f)

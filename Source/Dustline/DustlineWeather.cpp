@@ -54,7 +54,7 @@ void ADustlineWeather::BeginPlay()
 	{ TActorIterator<ASkyLight> It(W); if (It) Sky = It->GetLightComponent(); }
 	{ TActorIterator<AExponentialHeightFog> It(W); if (It) Fog = It->GetComponent(); }
 	if (Sun.IsValid()) SunBase = Sun->Intensity;
-	if (Sky.IsValid()) SkyBase = Sky->Intensity;
+	if (Sky.IsValid()) SkyBase = Sky->Intensity * 1.7f;   // más luz de relleno: el lado en sombra de los coches quedaba negro
 	if (Fog.IsValid()) { FogBase = Fog->FogDensity; FogColBase = Fog->FogInscatteringLuminance; }
 	for (TActorIterator<ALandscapeProxy> It(W); It; ++It) Lands.Add(*It);
 

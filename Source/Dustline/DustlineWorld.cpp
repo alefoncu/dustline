@@ -222,7 +222,7 @@ FGround GroundAt(float X, float Y, float Z, float Nz, int32 Tire)
 	const float aMud = Sat(M.Mud + Wx.Wet * (0.15f + 0.45f * M.Dirt) * Flat * (1.f - 0.75f * M.Gravel)) * (1.f - wRock);   // con grava (pistas) el agua drena: menos barro
 	const float aSand = Smooth(0.f, 280.f, 300.f - Z);
 	const float aGravel = M.Gravel * (1.f - 0.5f * wRock);
-	const float aSnow = Smooth(0.015f, 0.07f, Wx.SnowM) * (0.35f + 0.65f * Smooth(0.55f, 0.8f, Nz));
+	const float aSnow = Smooth(0.006f, 0.05f, Wx.SnowM) * (0.35f + 0.65f * Smooth(0.55f, 0.8f, Nz));
 	const float aIce = Wx.Ice * (1.f - aSnow) * Smooth(0.7f, 0.9f, Nz);
 	float* W = G.W;
 	W[SGrass] = 1.f;

@@ -5,6 +5,7 @@
 #include "Camera/CameraComponent.h"
 #include "ProceduralMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/DirectionalLightComponent.h"
 #include "Materials/MaterialInterface.h"
 #include "DustlineMeshBuilder.h"
 #include "DustlineCar.generated.h"
@@ -34,6 +35,16 @@ struct FDustlineModel
 	FLinearColor Colors[3];
 };
 
+// factor de velocidad punta: el crawler va con reductoras muy cortas, el Panda con caja corta, y quien monta más potencia que la de serie
+// alarga la relación final (la punta crece con la raíz cúbica de la potencia: la resistencia aerodinámica crece con v^3)
+inline float DustlineTopFactor(const FDustlineModel& M, float CC, float Turbo)
+{
+	const float Style = M.Style == 2 ? 0.8f : (M.Style == 6 ? 0.5f : 1.f);
+	const float Stock = M.CC * (1.f + 0.5f * M.Turbo), Now = CC * (1.f + 0.5f * Turbo);
+	const float Power = FMath::Clamp(FMath::Pow(FMath::Max(Now, 1.f) / FMath::Max(Stock, 1.f), 1.f / 3.f), 1.f, 1.7f);
+	return Style * Power;
+}
+
 UCLASS()
 class DUSTLINE_API ADustlineCar : public APawn
 {
@@ -46,6 +57,8 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) UCameraComponent* Cam;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) UProceduralMeshComponent* Body;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) UStaticMeshComponent* KBody;
+	UPROPERTY(VisibleAnywhere) UDirectionalLightComponent* FillL;   // relleno solo para la carrocería (canal de luz 1)
+	UPROPERTY(VisibleAnywhere) UDirectionalLightComponent* FillR;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dustline") bool bUseKenney = false;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) UProceduralMeshComponent* Engine;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) UProceduralMeshComponent* Suspension;

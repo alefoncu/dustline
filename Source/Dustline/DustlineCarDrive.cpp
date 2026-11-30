@@ -96,7 +96,7 @@ void ADustlineCar::ComputeSpec()
 	const float peak = Sp.HP * (1.f + 0.5f * Setup.Turbo);
 	Sp.R = R; Sp.Width = W;
 	Sp.FMax = peak * 38.f * (0.46f / R);
-	Sp.VMaxGear = 34.f * (R / 0.46f) * (1.f + 0.12f * Setup.Turbo) * (M.Style == 2 ? 0.8f : (M.Style == 6 ? 0.5f : 1.f));   // el crawler va con reductoras muy cortas (~55 km/h): no es un coche de carretera
+	Sp.VMaxGear = 34.f * (R / 0.46f) * (1.f + 0.12f * Setup.Turbo) * DustlineTopFactor(M, Setup.EngineCC, Setup.Turbo);
 	Sp.SpringK = 30000.f * (Sp.Mass / 1500.f) * Setup.Stiffness;
 	const FHandling& Hh = HandlingFor(M.Style);
 	Sp.SpringC = Hh.Damp * 2.f * FMath::Sqrt(Sp.SpringK * Sp.Mass / 4.f);
@@ -898,6 +898,8 @@ void ADustlineCar::StepPhysics(float dt, float Throttle, float Steer, bool bHand
 	if (wlen > 1e-5) Q = (FQuat(AngVel / wlen, wlen * dt) * Q).GetNormalized();
 	if (WaterDepthM > 0.15f) SurfaceName = TEXT("Agua");
 	else SurfaceName = bestW >= 0 ? (Wh[bestW].Surf < 0 ? TEXT("Vado") : SurfName(Wh[bestW].Surf)) : TEXT("En el aire");
+	// una capa fina de nieve ya blanquea el suelo a la vista: que el aviso coincida con lo que se ve
+	if (bestW >= 0 && Wh[bestW].Surf >= 0 && WaterDepthM <= 0.15f && (Wh[bestW].Surf == SGrass || Wh[bestW].Surf == STallGrass || Wh[bestW].Surf == SDirt || Wh[bestW].Surf == SMud) && WeatherAt(GetActorLocation().X, GetActorLocation().Y).SnowM >= 0.012f) SurfaceName = TEXT("Nieve");
 	FHitResult Blocked;
 	SetActorLocationAndRotation(P * 100.0, Q, true, &Blocked, ETeleportType::None);
 	// el suelo lo llevan las ruedas y los puntos de la carrocería: si el barrido toca el terreno, se completa el movimiento sin choque
