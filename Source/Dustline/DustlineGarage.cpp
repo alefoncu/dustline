@@ -298,6 +298,8 @@ void ADustlineCar::OpenGarage(TFunction<void()> OnClose)
 	if (bGarage) return;
 	bGarage = true; OnGarageClosed = OnClose;
 	Vel = FVector::ZeroVector; AngVel = FVector::ZeroVector; bGarageCamInit = false; GarageFocus = 0;
+	// en el taller el coche se muestra siempre nivelado (si se abrió volcado o en una ladera se veía de lado)
+	if (FVector::DotProduct(GetActorUpVector(), FVector::UpVector) < 0.99f) SetActorLocationAndRotation(GetActorLocation() + FVector(0, 0, 40.f), FRotator(0.f, GetActorRotation().Yaw, 0.f), false, nullptr, ETeleportType::TeleportPhysics);
 	if (APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr) { PC->SetShowMouseCursor(true); FInputModeGameAndUI M; M.SetHideCursorDuringCapture(false); M.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock); PC->SetInputMode(M); }
 	if (GEngine && GEngine->GameViewport) { GarageWidget = BuildGarageWidget(); GEngine->GameViewport->AddViewportWidgetContent(GarageWidget.ToSharedRef(), 10); }
 }

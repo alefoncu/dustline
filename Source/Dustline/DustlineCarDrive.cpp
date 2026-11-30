@@ -399,7 +399,7 @@ void ADustlineCar::StepPhysics(float dt, float Throttle, float Steer, bool bHand
 		const float RoadRpm = FMath::Abs(vLong) / Sp.R * FMath::Abs(Ratio) * 60.f / (2.f * PI);
 		GearHold += dt;
 		if (RoadRpm > Up && Gear < Sp.NGears && GearHold > 0.8f) { ++Gear; ShiftT = 0.35f; GearHold = 0.f; }
-		else if (RoadRpm < Dn && Gear > 1 && GearHold > 1.0f) { --Gear; ShiftT = 0.3f; GearHold = 0.f; }
+		else if (RoadRpm < Dn && Gear > 1 && GearHold > (RoadRpm < Dn * 0.6f ? 0.2f : 1.0f)) { const bool bRapid = RoadRpm < Dn * 0.6f; --Gear; ShiftT = bRapid ? 0.12f : 0.3f; GearHold = 0.f; }   // frenando fuerte baja varias marchas seguidas (antes se quedaba en 5ª a 8 km/h)
 	}
 	const float SpoolTarget = thr * Smooth(0.22f, 0.55f, Rpm / Sp.Redline) + (bBoost ? 0.3f : 0.f);
 	TurboSpool = FMath::Clamp(TurboSpool + (SpoolTarget > TurboSpool ? 1.1f : -1.8f) * dt, 0.f, 1.f);
