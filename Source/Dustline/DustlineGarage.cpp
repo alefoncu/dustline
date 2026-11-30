@@ -574,6 +574,11 @@ void ADustlineCar::UpdateGarageCamera(float Dt)
 		FHitResult Hg; FCollisionQueryParams Qp(SCENE_QUERY_STAT(GarageCam), false, this);
 		if (GetWorld()->LineTraceSingleByChannel(Hg, Pos + FVector(0, 0, 400.f), Pos - FVector(0, 0, 400.f), ECC_Visibility, Qp)) Pos.Z = FMath::Max(Pos.Z, Hg.ImpactPoint.Z + 60.f);
 	}
+	// ni detrás de un tronco o roca: si algo tapa la vista al coche, la cámara se acerca
+	{
+		FHitResult Hs; FCollisionQueryParams Qs(SCENE_QUERY_STAT(GarageCamOcc), false, this);
+		if (GetWorld()->SweepSingleByChannel(Hs, Tgt, Pos, FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(90.f), Qs) && !Hs.bStartPenetrating) Pos = Tgt + (Pos - Tgt).GetSafeNormal() * FMath::Max(120.f, Hs.Distance - 20.f);
+	}
 	if (!bGarageCamInit) { GarageCamPos = Pos; GarageCamTgt = Tgt; bGarageCamInit = true; }
 	const float a = 1.f - FMath::Exp(-4.f * Dt);
 	GarageCamPos = FMath::Lerp(GarageCamPos, Pos, a); GarageCamTgt = FMath::Lerp(GarageCamTgt, Tgt, a);

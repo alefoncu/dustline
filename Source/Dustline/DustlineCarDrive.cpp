@@ -1014,7 +1014,7 @@ void ADustlineCar::UpdateCamera(float dt)
 	const FVector Loc = GetActorLocation() - FVector(0, 0, ZCom) + FVector(0, 0, M.H * 0.5f);
 	FVector CamPos = Loc - FVector(FMath::Cos(CamYaw), FMath::Sin(CamYaw), 0) * dist + FVector(0, 0, h);
 	FHitResult H; FCollisionQueryParams CamQ(SCENE_QUERY_STAT(FollowCam), false, this);
-	if (GetWorld()->SweepSingleByChannel(H, Loc + FVector(0, 0, 150), CamPos, FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(35.f), CamQ)) CamPos = H.Location + (Loc - CamPos).GetSafeNormal() * 20.f;
+	if (GetWorld()->SweepSingleByChannel(H, Loc + FVector(0, 0, 150), CamPos, FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(90.f), CamQ)) CamPos = H.Location + (Loc - CamPos).GetSafeNormal() * 20.f;
 	// no meter la cámara bajo el agua
 	{ float Lv; FVector2D Fl; if (WaterAt(CamPos.X, CamPos.Y, Lv, Fl) && Lv > CamPos.Z - 40.f) CamPos.Z = Lv + 40.f; }
 	if (CamShake > 0.01f) { CamPos += FVector(FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f)) * CamShake * 18.f; CamShake *= FMath::Exp(-dt * 6.f); }
