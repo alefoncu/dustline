@@ -21,8 +21,16 @@ struct FDustlineSoundParams
 	float BlowOff = 0.f;      // soltar gas con el turbo cargado
 	float Impact = 0.f;       // golpe (se consume en el audio)
 	int ImpactKind = 0;       // contra qué: 0 roca/suelo, 1 árbol (madera), 2 árbol que se parte, 3 otro (chapa, objeto)
+	uint32_t Ui = 0;          // sonidos de interfaz pendientes: máscara de bits de EDustlineUi (se consume en el audio)
+	float UiVol = 0.8f;       // volumen de interfaz y música (no baja con la pausa)
+	float Music = 0.f;        // música ambiente de menú/taller 0..1
 	float Glass = 0.f, Crumple = 0.f, Clank = 0.f;   // luna que estalla, chapa que se arruga, rueda/brazo que se dobla (se consumen)
 };
+
+/** Sonidos de interfaz (menús, taller). Se disparan con DustlineUiSfx(EDustlineUi::X) desde cualquier hilo. */
+enum class EDustlineUi : int { Hover = 0, Click, Back, On, Off, Tick, Buy, Error, Repair, Discover, Open, Count };
+void DustlineUiSfx(EDustlineUi E);
+uint32_t DustlineUiTake();
 
 namespace DustlineSnd
 {
@@ -76,7 +84,7 @@ private:
 	struct FPulse { float T = 1e9f, Amp = 0.f, Tau = 0.001f; int Bank = 0; };
 	FPulse Pulses[24]; int PulseW = 0;
 	DustlineSnd::FPipe Header[2], Tail[2];
-	DustlineSnd::FBiquad Muffler[2], Chamber[2], MufLp2[2], ExhHp, IntakeBp, KnockBp, TurboBp, BlowBp;
+	DustlineSnd::FBiquad Muffler[2], Chamber[2], MufLp2[2], ExhHp, Presence, BedHp, BedHp2, IntakeBp, KnockBp, TurboBp, BlowBp;
 	float KnockEnv = 0.f, Blow = 0.f, BlowF = 3000.f, Pop = 0.f, TurboPh = 0.f, WhinePh = 0.f, IntakeEnv = 0.f;
 
 	// ---- ruedas y suelo ----
@@ -105,4 +113,15 @@ private:
 	void Extras(float Glass, float Crumple, float Clank);
 	void Spawn(float Amp, float Freq, float DecaySec, float Chirp, bool bNoise);
 	void SetupEngine(int Cyl);
+
+	// ---- interfaz y música ----
+	struct FUiNote { float Wait = -1.f, F = 0.f, Amp = 0.f, Dec = 0.f; bool bBell = true, bNoise = false; };
+	struct FUiVoice { float Ph[4] = {}, F = 0.f, Amp = 0.f, Dec = 1.f, Hi = 1.f; bool bBell = true, bNoise = false; float Lp = 0.f; };
+	FUiNote UiQ[32]; int UiQW = 0; FUiVoice UiV[20]; int UiVW = 0;
+	void UiNote(float Delay, float F, float Amp, float DecSec, bool bBell = true, bool bNoise = false);
+	void UiEvent(int E);
+	float UiRun();
+	float MusicRun(float Level);
+	float MusF[4] = { 110.f, 164.8f, 220.f, 261.6f }, MusPh[4][3] = {}; float MusT = 0.f; int MusChord = 0; float MusLfo = 0.f, MusLvl = 0.f;
+	DustlineSnd::FBiquad MusLp, MusLp2, UiHp;
 };

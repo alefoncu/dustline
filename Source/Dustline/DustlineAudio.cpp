@@ -35,6 +35,7 @@ int32 UDustlineSynth::OnGenerateAudio(float* OutAudio, int32 NumSamples)
 {
 	FDustlineSoundParams P;
 	{ FScopeLock L(&Lock); P = Params; Params.Splash = 0.f; Params.BlowOff = 0.f; Params.Impact = 0.f; Params.Glass = 0.f; Params.Crumple = 0.f; Params.Clank = 0.f; }
+	P.Ui = DustlineUiTake();
 	Gen.Render(P, OutAudio, NumSamples);
 	return NumSamples;
 }

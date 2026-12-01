@@ -135,5 +135,13 @@ int main()
 		if (At(7.2f)) { P.Impact = 0.6f; P.ImpactKind = 2; }
 		if (T > 9.2f && T < 11.f) { P.Impact = 0.3f; P.ImpactKind = 3; }   // roce: no debe repetir el choque en cada fotograma
 	});
+	// interfaz: pasar el cursor, clic, atrás, interruptor, deslizador, compra, error, reparar, descubrir; música de fondo
+	Scene("interfaz", 12.f, [](float T, FDustlineSoundParams& P)
+	{
+		P.Rpm = 850.f; P.bEngineOn = false; P.Music = 1.f; P.Volume = 0.2f; P.UiVol = 0.8f;
+		static const float At[] = { 0.5f, 1.0f, 1.6f, 2.2f, 2.8f, 3.4f, 3.7f, 4.0f, 4.6f, 5.4f, 6.5f, 7.6f, 8.6f };
+		static const EDustlineUi Ev[] = { EDustlineUi::Hover, EDustlineUi::Click, EDustlineUi::Back, EDustlineUi::On, EDustlineUi::Off, EDustlineUi::Tick, EDustlineUi::Tick, EDustlineUi::Tick, EDustlineUi::Buy, EDustlineUi::Error, EDustlineUi::Repair, EDustlineUi::Discover, EDustlineUi::Open };
+		for (int i = 0; i < 13; ++i) if (T >= At[i] && T < At[i] + 1.f / 60.f) P.Ui |= 1u << (int)Ev[i];
+	});
 	return 0;
 }

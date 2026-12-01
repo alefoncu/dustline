@@ -12,6 +12,7 @@
 #include "Rendering/DrawElements.h"
 #include "HAL/FileManager.h"
 #include "Misc/App.h"
+#include "DustlineSoundGen.h"
 
 namespace DUI
 {
@@ -89,6 +90,7 @@ void SSlider2::SetFromPointer(const FGeometry& G, const FPointerEvent& E)
 	const float T = FMath::Clamp((X - Pad) / FMath::Max(W - 2.f * Pad, 1.f), 0.f, 1.f);
 	float V = Min + T * (Max - Min);
 	if (Step > 0.f) V = FMath::Clamp(FMath::RoundToFloat((V - Min) / Step) * Step + Min, Min, Max);
+	if (!FMath::IsNearlyEqual(V, LastTick, FMath::Max((Max - Min) * 0.02f, 1e-4f))) { LastTick = V; DustlineUiSfx(EDustlineUi::Tick); }
 	OnChanged.ExecuteIfBound(V);
 }
 FReply SSlider2::OnMouseButtonDown(const FGeometry& G, const FPointerEvent& E)
@@ -134,6 +136,7 @@ int32 SToggle::OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRect&,
 FReply SToggle::OnMouseButtonDown(const FGeometry&, const FPointerEvent& E)
 {
 	if (E.GetEffectingButton() != EKeys::LeftMouseButton) return FReply::Unhandled();
+	DustlineUiSfx(IsOn.Get(false) ? EDustlineUi::Off : EDustlineUi::On);
 	OnToggled.ExecuteIfBound(!IsOn.Get(false));
 	return FReply::Handled();
 }
@@ -208,7 +211,8 @@ TSharedRef<SWidget> Button(const FString& Caption, TFunction<void()> OnClick, EB
 	else if (Kind == EBtn::Plain) Pad = FMargin(18, 9);
 	else if (Kind == EBtn::Round) Pad = FMargin(0, 0);
 	TSharedRef<SWidget> B = SNew(SButton).ButtonStyle(&StyleFor(Kind)).ContentPadding(Pad).HAlign(HAlign_Center).VAlign(VAlign_Center)
-		.OnClicked(FOnClicked::CreateLambda([OnClick]() { OnClick(); return FReply::Handled(); }))
+		.OnHovered(FSimpleDelegate::CreateLambda([]() { DustlineUiSfx(EDustlineUi::Hover); }))
+		.OnClicked(FOnClicked::CreateLambda([OnClick]() { DustlineUiSfx(EDustlineUi::Click); OnClick(); return FReply::Handled(); }))
 		[ Text(Caption, Size, Fg, 0) ];
 	if (Kind == EBtn::Round) return SNew(SBox).WidthOverride(48.f).HeightOverride(48.f)[B];
 	if (Width > 0.f) return SNew(SBox).WidthOverride(Width)[B];
@@ -234,7 +238,8 @@ TSharedRef<SWidget> Segmented(const TArray<FString>& Items, TFunction<int32()> G
 	for (int32 i = 0; i < Items.Num(); ++i)
 		H->AddSlot().AutoWidth()
 		[ SNew(SButton).ButtonStyle(&InvisibleStyle()).ContentPadding(FMargin(0))
-			.OnClicked(FOnClicked::CreateLambda([Set, i]() { Set(i); return FReply::Handled(); }))
+			.OnHovered(FSimpleDelegate::CreateLambda([]() { DustlineUiSfx(EDustlineUi::Hover); }))
+			.OnClicked(FOnClicked::CreateLambda([Set, i]() { DustlineUiSfx(EDustlineUi::Tick); Set(i); return FReply::Handled(); }))
 			[ SNew(SBorder).BorderImage_Lambda([Get, i]() { return Get() == i ? Box(Col(108, 108, 114, 1.f), 10.f) : Box(Clear(), 10.f); }).Padding(FMargin(20, 8))
 				[ Text(Items[i], Size, Label(), 0) ] ] ];
 	return SNew(SBorder).BorderImage(Box(FillSoft(), 13.f)).Padding(FMargin(3))[ H ];
@@ -246,7 +251,8 @@ TSharedRef<SWidget> Pills(const TArray<FString>& Items, TFunction<int32()> Get, 
 	for (int32 i = 0; i < Items.Num(); ++i)
 		W->AddSlot()
 		[ SNew(SButton).ButtonStyle(&InvisibleStyle()).ContentPadding(FMargin(0))
-			.OnClicked(FOnClicked::CreateLambda([Set, i]() { Set(i); return FReply::Handled(); }))
+			.OnHovered(FSimpleDelegate::CreateLambda([]() { DustlineUiSfx(EDustlineUi::Hover); }))
+			.OnClicked(FOnClicked::CreateLambda([Set, i]() { DustlineUiSfx(EDustlineUi::Tick); Set(i); return FReply::Handled(); }))
 			[ SNew(SBorder).BorderImage_Lambda([Get, i]() { return Get() == i ? Box(Accent(), 17.f) : Box(Col(255, 255, 255, 0.12f), 17.f); }).Padding(FMargin(16, 8))
 				[ Text(Items[i], Size, Label(), 0) ] ] ];
 	return W;

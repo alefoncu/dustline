@@ -51,7 +51,7 @@ namespace DUI
 		virtual void OnMouseEnter(const FGeometry& G, const FPointerEvent& E) override { bHover = true; SLeafWidget::OnMouseEnter(G, E); }
 		virtual void OnMouseLeave(const FPointerEvent& E) override { bHover = false; SLeafWidget::OnMouseLeave(E); }
 	private:
-		float Min = 0.f, Max = 1.f, Step = 0.f; bool bHover = false, bDrag = false;
+		float Min = 0.f, Max = 1.f, Step = 0.f, LastTick = -1e9f; bool bHover = false, bDrag = false;
 		TAttribute<float> Value; FOnFloatValueChanged OnChanged; FSimpleDelegate OnBegin, OnEnd;
 		void SetFromPointer(const FGeometry& G, const FPointerEvent& E);
 	};

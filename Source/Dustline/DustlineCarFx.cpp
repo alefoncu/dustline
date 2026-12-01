@@ -358,6 +358,7 @@ void ADustlineCar::UpdateSound(float Dt)
 	P.Impact = ImpactSnd; P.ImpactKind = ImpactKindSnd; ImpactSnd = 0.f;
 	P.Glass = SndGlass; P.Crumple = SndCrumple; P.Clank = SndClank; SndGlass = SndCrumple = SndClank = 0.f;
 	P.Volume = S.Volume / 100.f * ((bPaused || bMapOpen) ? 0.25f : 1.f) * ((bGarage || bShowcase) ? 0.6f : 1.f);
+	P.UiVol = S.Volume / 100.f; P.Music = bShowcase ? 1.f : (bGarage ? 0.5f : 0.f);
 	if (Synth) Synth->SetParams(P);
 	if (DumpGen.IsValid())
 	{

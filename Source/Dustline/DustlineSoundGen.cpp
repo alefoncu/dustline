@@ -1,6 +1,7 @@
 #include "DustlineSoundGen.h"
 #include <cmath>
 #include <algorithm>
+#include <atomic>
 
 /*
  * Sonido procedural con modelos físicos sencillos (sin muestras grabadas):
@@ -67,7 +68,7 @@ using namespace DustlineSnd;
 void FDustlineSoundGen::Init(int InSampleRate)
 {
 	SR = (float)InSampleRate;
-	MasterHp.HighPass(28.f, 0.7f, SR); ExhHp.HighPass(32.f, 0.7f, SR);
+	MasterHp.HighPass(28.f, 0.7f, SR); ExhHp.HighPass(42.f, 0.8f, SR); Presence.BandPass(1500.f, 0.35f, SR); BedHp.HighPass(380.f, 0.7f, SR); BedHp2.HighPass(380.f, 0.7f, SR);
 	KnockBp.BandPass(3200.f, 1.4f, SR); TurboBp.BandPass(2600.f, 0.9f, SR); BlowBp.BandPass(3200.f, 1.6f, SR);
 	RumbleLp.LowPass(75.f, 0.8f, SR); GrassHp.HighPass(2600.f, 0.7f, SR); MudLp.LowPass(260.f, 0.9f, SR); SnowBp.BandPass(900.f, 1.2f, SR);
 	SqHiss.BandPass(1900.f, 1.1f, SR); SqAmLp.LowPass(32.f, 0.7f, SR);
@@ -85,6 +86,7 @@ void FDustlineSoundGen::Init(int InSampleRate)
 		Chamber[b].Peak(115.f, 1.1f, 7.f, SR);
 	}
 	SetupEngine(6);
+	MusLp.LowPass(850.f, 0.6f, SR); MusLp2.LowPass(1100.f, 0.5f, SR); UiHp.HighPass(2500.f, 0.7f, SR);
 }
 
 void FDustlineSoundGen::SetupEngine(int Cyl)
@@ -139,6 +141,7 @@ void FDustlineSoundGen::Render(const FDustlineSoundParams& P, float* Out, int N)
 	// las capas grabadas solo si el golpe es claramente nuevo (no en cada fotograma de un roce contra el mismo árbol)
 	if (!Clips.empty() && P.Impact > 0.06f && P.Impact > CrashHold * 1.35f) { Crash(P.Impact, P.ImpactKind); CrashHold = P.Impact; }
 	if (!Clips.empty() && (P.Glass > 0.05f || P.Crumple > 0.05f || P.Clank > 0.05f)) Extras(P.Glass, P.Crumple, P.Clank);
+	for (int e = 0; e < (int)EDustlineUi::Count; ++e) if (P.Ui & (1u << e)) UiEvent(e);
 	if (P.BlowOff > 0.5f && Blow < 0.1f) { Blow = std::min(1.f, P.BlowOff); BlowF = 3600.f; }
 	const float Redline = std::max(P.Redline, 2000.f);
 
@@ -151,7 +154,7 @@ void FDustlineSoundGen::Render(const FDustlineSoundParams& P, float* Out, int N)
 		// filtros que dependen del estado: cada 64 muestras
 		if ((Ctl++ & 63) == 0)
 		{
-			const float Fc = 330.f + 1700.f * Load + 0.24f * Rpm;   // el silenciador "se abre" con la carga y las vueltas
+			const float Fc = 780.f + 2600.f * Load + 0.42f * Rpm;   // el silenciador "se abre" con la carga y las vueltas
 			for (int b = 0; b < 2; ++b) { Muffler[b].LowPass(Fc, 0.75f, SR); MufLp2[b].LowPass(Fc * 1.4f, 0.6f, SR); }
 			IntakeBp.BandPass(240.f + 0.085f * Rpm, 1.3f, SR);
 			BlowBp.BandPass(BlowF, 1.6f, SR);
@@ -220,8 +223,8 @@ void FDustlineSoundGen::Render(const FDustlineSoundParams& P, float* Out, int N)
 		TurboPh += 2.f * kPi * (1700.f + 5600.f * Spool + 30.f * Noise()) / SR; if (TurboPh > 2.f * kPi) TurboPh -= 2.f * kPi;
 		float Turbo = std::sin(TurboPh) * 0.028f * Spool * (0.25f + 0.75f * Load) + TurboBp.Run(Noise()) * 0.05f * Spool * Load;
 		Turbo += BlowBp.Run(Noise()) * Blow * 0.6f; Blow *= std::exp(-1.f / (SR * 0.32f)); BlowF = std::max(1400.f, BlowF * 0.99996f);
-		const float EngGain = 0.20f * (0.55f + 0.45f * Load) * (0.6f + 0.4f * std::min(RpmN * 1.6f, 1.2f));
-		float EngineOut = (Eng * EngGain + Knock + Intake + Whine) * On + Turbo;
+		const float EngGain = 0.24f * (0.55f + 0.45f * Load) * (0.6f + 0.4f * std::min(RpmN * 1.6f, 1.2f));
+		float EngineOut = (Soft(Eng * EngGain * 2.2f) * 0.45f + Knock + Intake + Whine) * On + Turbo;
 
 		// ---------------- ruedas y suelo ----------------
 		const float Spin = Clamp01(Sm[5]), Gr = Clamp01(Sm[6]), Mud = Clamp01(Sm[7]), Snow = Clamp01(Sm[8]), Grass = Clamp01(Sm[9]), Hard = Clamp01(Sm[10]);
@@ -273,7 +276,7 @@ void FDustlineSoundGen::Render(const FDustlineSoundParams& P, float* Out, int N)
 		// para que no suene a estática; la intensidad sube con la raíz de la lluvia (una llovizna ya se oye)
 		const float RainEnv = std::pow(Rain, 0.75f);
 		const float Swell = std::max(0.5f, 1.f + 40.f * RainMod.Run(Noise()));
-		const float Bed = (RainBody.Run(Noise()) * 1.9f + RainMid.Run(Noise()) * 0.55f + RainAir.Run(Noise()) * 0.22f) * RainEnv * Swell * 0.085f;
+		const float Bed = BedHp2.Run(BedHp.Run(RainBody.Run(Noise()) * 1.2f + RainMid.Run(Noise()) * 0.85f + RainAir.Run(Noise()) * 0.3f)) * RainEnv * Swell * 0.075f;
 		// gotas sueltas: unas rebotan en el suelo (chasquido corto de ruido) y otras son burbujas de agua (tono que sube)
 		if (Rand01() < (Rain * 1250.f + 60.f * (Rain > 0.01f)) * InvSR)
 		{
@@ -295,7 +298,7 @@ void FDustlineSoundGen::Render(const FDustlineSoundParams& P, float* Out, int N)
 		if (Rand01() < Rain * 70.f * InvSR) Spawn(0.010f + 0.040f * Rand01() * Rand01(), 260.f * std::pow(3.6f, Rand01()), 0.014f + 0.03f * Rand01(), 1.f, false);
 		if (Rand01() < Rain * 22.f * InvSR) Spawn(0.008f + 0.025f * Rand01(), 1200.f * std::pow(2.6f, Rand01()), 0.008f + 0.012f * Rand01(), 1.f, false);
 		// lejanía: la lluvia sobre el bosque y el suelo a lo lejos es un siseo ancho y suave, con su propio oleaje
-		const float Far = FarBp.Run(Noise()) * RainEnv * (0.7f + 0.3f * Swell) * 0.05f;
+		const float Far = FarBp.Run(Noise()) * RainEnv * (0.7f + 0.3f * Swell) * 0.035f;
 		// neumáticos sobre asfalto/tierra mojados: el agua que lanzan produce un siseo que crece con la velocidad
 		const float Spray = (RoadBp.Run(Noise()) * 0.8f + RoadHp.Run(Noise()) * 0.3f) * std::sqrt(Rain) * std::pow(std::min(V / 22.f, 1.f), 1.3f) * 0.22f;
 		// trueno lejano con lluvia fuerte: retumbo grave que sube en 0,4 s y rueda varios segundos con chasquidos al principio
@@ -340,9 +343,10 @@ void FDustlineSoundGen::Render(const FDustlineSoundParams& P, float* Out, int N)
 			C.Pos += C.Rate;
 		}
 
+		const float UiS = UiRun() + MusicRun(P.Music);
 		float X = EngineOut + Roll + Rumble + Slosh + SnowCreak + GrassS + Squeal + WadeS + SplashS + RainS + WindS + ThudS + Rattle + Vo;
 		X = MasterHp.Run(X) * Sm[14];
-		Out[n] = Soft(X * 1.15f) * 0.9f;
+		Out[n] = Soft((X * 1.15f + UiS * P.UiVol) * 1.0f) * 0.9f;
 	}
 }
 
@@ -434,4 +438,90 @@ void FDustlineSoundGen::Extras(float Glass, float Crumple, float Clank)
 		Layer(5, 0.4f * Clank, R(0.6f, 0.85f), 0.07f, 8000.f);
 		Layer(1, 0.3f * Clank, R(0.7f, 0.9f), 0.16f, 5000.f);
 	}
+}
+
+// ---------------- interfaz y música ----------------
+static std::atomic<uint32_t> GUiBits{0};
+void DustlineUiSfx(EDustlineUi E) { GUiBits.fetch_or(1u << (int)E); }
+uint32_t DustlineUiTake() { return GUiBits.exchange(0); }
+
+void FDustlineSoundGen::UiNote(float Delay, float F, float Amp, float DecSec, bool bBell, bool bNoise)
+{
+	FUiNote& N = UiQ[UiQW]; UiQW = (UiQW + 1) % 32;
+	N.Wait = Delay * SR; N.F = F; N.Amp = Amp; N.Dec = std::exp(-1.f / (DecSec * SR)); N.bBell = bBell; N.bNoise = bNoise;
+}
+
+void FDustlineSoundGen::UiEvent(int E)
+{
+	switch ((EDustlineUi)E)
+	{
+	case EDustlineUi::Hover: UiNote(0.f, 3100.f, 0.05f, 0.012f, false); break;
+	case EDustlineUi::Click: UiNote(0.f, 0.f, 0.20f, 0.0035f, false, true); UiNote(0.f, 1250.f, 0.15f, 0.045f); UiNote(0.f, 600.f, 0.11f, 0.07f, false); break;
+	case EDustlineUi::Back: UiNote(0.f, 880.f, 0.14f, 0.07f); UiNote(0.05f, 587.f, 0.14f, 0.10f); break;
+	case EDustlineUi::On: UiNote(0.f, 660.f, 0.13f, 0.07f); UiNote(0.06f, 990.f, 0.15f, 0.10f); break;
+	case EDustlineUi::Off: UiNote(0.f, 990.f, 0.13f, 0.07f); UiNote(0.06f, 660.f, 0.13f, 0.09f); break;
+	case EDustlineUi::Tick: UiNote(0.f, 0.f, 0.11f, 0.003f, false, true); UiNote(0.f, 1800.f, 0.07f, 0.02f, false); break;
+	case EDustlineUi::Buy: UiNote(0.f, 0.f, 0.14f, 0.004f, false, true); UiNote(0.f, 1319.f, 0.15f, 0.22f); UiNote(0.07f, 1760.f, 0.15f, 0.22f); UiNote(0.14f, 2217.f, 0.14f, 0.40f); break;
+	case EDustlineUi::Error: UiNote(0.f, 196.f, 0.20f, 0.10f, false); UiNote(0.09f, 175.f, 0.20f, 0.16f, false); break;
+	case EDustlineUi::Repair:
+		for (int i = 0; i < 6; ++i) { UiNote(i * 0.05f, 0.f, 0.15f, 0.006f, false, true); UiNote(i * 0.05f, 480.f + 40.f * i, 0.08f, 0.03f, false); }
+		UiNote(0.34f, 1046.f, 0.12f, 0.30f); break;
+	case EDustlineUi::Discover: UiNote(0.f, 1046.f, 0.14f, 0.5f); UiNote(0.12f, 1319.f, 0.14f, 0.5f); UiNote(0.24f, 1568.f, 0.14f, 0.55f); UiNote(0.36f, 2093.f, 0.13f, 0.9f); break;
+	case EDustlineUi::Open: UiNote(0.f, 440.f, 0.10f, 0.14f); UiNote(0.045f, 660.f, 0.10f, 0.18f); break;
+	default: break;
+	}
+}
+
+float FDustlineSoundGen::UiRun()
+{
+	for (FUiNote& N : UiQ)
+	{
+		if (N.Wait < 0.f) continue;
+		if (N.Wait > 0.f) { N.Wait -= 1.f; continue; }
+		FUiVoice& V = UiV[UiVW]; UiVW = (UiVW + 1) % 20;
+		V.F = N.F; V.Amp = N.Amp; V.Dec = N.Dec; V.bBell = N.bBell; V.bNoise = N.bNoise; V.Lp = 0.f; V.Hi = 1.f; for (float& P : V.Ph) P = 0.f;
+		N.Wait = -1.f;
+	}
+	float S = 0.f;
+	static const float Ratio[4] = { 1.f, 2.01f, 2.76f, 5.4f }, Gain[4] = { 1.f, 0.30f, 0.22f, 0.08f };
+	for (FUiVoice& V : UiV)
+	{
+		if (V.Amp < 1e-4f) continue;
+		float Y = 0.f;
+		if (V.bNoise) Y = UiHp.Run(Noise()) * 1.1f;
+		else if (V.bBell)
+		{
+			for (int k = 0; k < 4; ++k)
+			{
+				V.Ph[k] += 2.f * kPi * V.F * Ratio[k] / SR; if (V.Ph[k] > 2.f * kPi) V.Ph[k] -= 2.f * kPi;
+				Y += std::sin(V.Ph[k]) * Gain[k] * (k ? V.Hi : 1.f);   // los parciales agudos se apagan antes
+			}
+			Y *= 0.6f;
+		}
+		else { V.Ph[0] += 2.f * kPi * V.F / SR; if (V.Ph[0] > 2.f * kPi) V.Ph[0] -= 2.f * kPi; Y = std::sin(V.Ph[0]) + 0.25f * std::sin(2.f * V.Ph[0]); }
+		S += Y * V.Amp; V.Amp *= V.Dec; V.Hi *= V.Dec * V.Dec * V.Dec;
+	}
+	return S;
+}
+
+// Colchón ambiental: cuatro voces graves que flotan entre acordes (Am - F - C - G) cada ~12 s, con pasos de tono suaves y paso bajo.
+float FDustlineSoundGen::MusicRun(float Level)
+{
+	MusLvl += (Level - MusLvl) * (1.f / (SR * 2.5f));
+	if (MusLvl < 0.002f) return 0.f;
+	static const float Chords[4][4] = { { 110.f, 164.81f, 220.f, 261.63f }, { 87.31f, 174.61f, 220.f, 261.63f }, { 130.81f, 164.81f, 196.f, 261.63f }, { 98.f, 146.83f, 196.f, 246.94f } };
+	MusT += 1.f / SR; if (MusT > 12.f) { MusT = 0.f; MusChord = (MusChord + 1) & 3; }
+	MusLfo += 2.f * kPi * 0.11f / SR; if (MusLfo > 2.f * kPi) MusLfo -= 2.f * kPi;
+	float S = 0.f; const float Gl = 1.f / (SR * 2.2f);
+	for (int i = 0; i < 4; ++i)
+	{
+		MusF[i] += (Chords[MusChord][i] - MusF[i]) * Gl;
+		const float Slow = 0.6f + 0.4f * std::sin(MusLfo + 1.7f * i);
+		for (int d = 0; d < 3; ++d)
+		{
+			MusPh[i][d] += 2.f * kPi * MusF[i] * (1.f + 0.0021f * (d - 1)) / SR; if (MusPh[i][d] > 2.f * kPi) MusPh[i][d] -= 2.f * kPi;
+			S += (std::sin(MusPh[i][d]) + 0.35f * std::sin(2.f * MusPh[i][d])) * Slow * 0.12f;
+		}
+	}
+	return MusLp2.Run(MusLp.Run(S)) * MusLvl * 0.5f;
 }

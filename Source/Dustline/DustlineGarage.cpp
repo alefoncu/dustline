@@ -1,4 +1,5 @@
 #include "DustlineCar.h"
+#include "DustlineSoundGen.h"
 #include "DustlineCarParts.h"
 #include "UnrealClient.h"
 #include "Misc/App.h"
@@ -294,7 +295,7 @@ TSharedRef<SWidget> ADustlineCar::BuildGarageWidget()
 
 void ADustlineCar::OpenGarage(TFunction<void()> OnClose)
 {
-	Repair();   // en el taller se arregla la chapa y la dirección
+	DustlineUiSfx(EDustlineUi::Repair); Repair();   // en el taller se arregla la chapa y la dirección
 	if (bGarage) return;
 	bGarage = true; OnGarageClosed = OnClose;
 	Vel = FVector::ZeroVector; AngVel = FVector::ZeroVector; bGarageCamInit = false; GarageFocus = 0;
