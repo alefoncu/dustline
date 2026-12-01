@@ -256,6 +256,7 @@ void ADustlineCar::UpdateRuts(float Dt)
 		const float Ws = W.WMud + W.WSnow + W.WSand + W.WGrass + W.WTall + W.WDirt + W.WGrav + 1e-3f;
 		FLinearColor C = (FLinearColor(0.42f, 0.36f, 0.30f) * W.WMud + FLinearColor(0.60f, 0.66f, 0.78f) * W.WSnow + FLinearColor(0.78f, 0.72f, 0.62f) * W.WSand
 			+ FLinearColor(0.66f, 0.72f, 0.58f) * (W.WGrass + W.WTall) + FLinearColor(0.58f, 0.53f, 0.48f) * W.WDirt + FLinearColor(0.80f, 0.80f, 0.80f) * W.WGrav) * (1.f / Ws);
+		C = C * (1.f - 0.55f * FMath::Clamp(W.Wet, 0.f, 1.f)) * (1.f - 0.3f * W.WGrav);   // el relieve no se moja solo: con lluvia el suelo se oscurece y la rodada salía como una tira blanca
 		FVector Dir = bStart ? Fwd : (P - R.Last().P).GetSafeNormal();
 		R.Add({ P, W.CN, Dir, Sp.Width * 100.f, A, C, Now, bStart });
 		// altura de los bordes de tierra removida (cm): más alta cuanto más blanda la superficie y más hundida la rueda
