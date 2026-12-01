@@ -44,7 +44,8 @@ static UMaterialInstanceDynamic* DebrisMaterial(ADustlineCar* Car, TMap<int32, U
 void ADustlineCar::SpawnDebris(const FVector& WorldP, const FVector& Dir, int32 Kind, int32 Count, float Speed)
 {
 	UWorld* W = GetWorld(); if (!W || Count <= 0) return;
-	static UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+	// NO static: un UObject en un puntero estático sin referencia fuerte lo descarga el GC y la siguiente colisión revienta
+	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
 	if (!Cube) return;
 	UMaterialInstanceDynamic* Mat = DebrisMaterial(this, DebrisMats, Kind, Setup.Paint);
 	// limpieza: fuera las más viejas
@@ -166,7 +167,7 @@ bool ADustlineCar::TryBreakTree(const FHitResult& Hit)
 	// tocón: cilindro de madera partida en el sitio del tronco (con colisión, el coche tiene que rodearlo)
 	if (Hm > 5.f)
 	{
-		static UStaticMesh* Cyl = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+		UStaticMesh* Cyl = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 		if (Cyl)
 		if (AStaticMeshActor* St = W->SpawnActor<AStaticMeshActor>(FVector::ZeroVector, FRotator::ZeroRotator))
 		{
