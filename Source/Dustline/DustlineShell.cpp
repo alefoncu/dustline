@@ -812,6 +812,16 @@ void ADustlineCar::BuildShellV2(FDustlineMeshBuilder& B)
 			SB(SLight, Lb + FVector(3.2f, 0.f, 0.f), FVector(1.2f, hw - 9.f, 2.6f), 0.5f, 6);
 		}
 	}
+	// ------------------------------------------------------------------ cabrestante delantero (lo usa la tecla F): caja del tambor, guía de cable y grilletes
+	if (St != 4)
+	{
+		Reset();
+		const float xWn = XB(L - 3.f), zWn = BotAt(L - 6.f) + 24.f, hWn = FMath::Min(D.Half * 0.28f, 30.f);
+		SB(SDark, FVector(xWn + 5.5f, 0.f, zWn), FVector(6.f, hWn, 6.5f), 0.35f, 8);                                   // caja del tambor
+		B.Tube(SMetal, { FVector(xWn + 5.5f, -hWn + 2.f, zWn + 7.f), FVector(xWn + 5.5f, hWn - 2.f, zWn + 7.f) }, 2.4f, 8);  // tambor con cable
+		SB(SMetal, FVector(xWn + 12.5f, 0.f, zWn - 1.f), FVector(1.8f, 12.f, 3.2f), 0.4f, 6);                         // guía de cable (fairlead)
+		for (int32 sWn = -1; sWn <= 1; sWn += 2) { SB(SAccent, FVector(xWn + 4.f, sWn * (hWn + 14.f), zWn - 7.f), FVector(2.2f, 1.8f, 4.5f), 0.3f, 6); B.Torus(SAccent, FVector(xWn + 6.5f, sWn * (hWn + 14.f), zWn - 9.f), FVector(1, 0, 0), 3.2f, 0.9f, 12, 6); }
+	}
 	Reset();
 	// ------------------------------------------------------------------ habitáculo (se ve desde la cámara del conductor)
 	{
