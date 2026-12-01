@@ -751,6 +751,47 @@ void ADustlineCar::BuildShellV2(FDustlineMeshBuilder& B)
 	}
 	}
 
+	// ------------------------------------------------------------------ v3: detalles comunes (faldillas, escape, ganchos, antena, tapa del depósito)
+	if (St != 4)
+	{
+		Reset();
+		if (St != 6)
+			for (int32 i = 0; i < 4; ++i)   // faldillas de goma detrás de cada rueda: lo que más "cuenta" que el coche ha pisado barro
+			{
+				const FVector WP = WheelPos(i); const float side = (i % 2) == 0 ? -1.f : 1.f, wx = WP.X - D.XOff;
+				SB(SRubber, FVector(wx - Ra - 1.2f, side * FMath::Min(wyAbs, D.Half - 6.f), R * 0.60f), FVector(0.6f, Wd * 0.5f + 2.f, R * 0.40f), 0.3f, 6);
+				SB(SDark, FVector(wx - Ra - 1.9f, side * FMath::Min(wyAbs, D.Half - 6.f), R * 0.30f), FVector(0.25f, Wd * 0.3f, R * 0.10f), 0.2f, 6);   // contrapeso / logotipo
+			}
+		if (St != 6)
+		{
+			// escape: salida al lado derecho bajo el paragolpes trasero
+			const float yT = D.Half * 0.58f, zT = BotAt(0.f) + 8.f;
+			B.Cylinder(SMetal, FVector(xk - 1.f, yT, zT), FVector(1, 0, 0), 2.7f, 6.f, 14, true);
+			B.Cylinder(SDark, FVector(xk - 6.9f, yT, zT), FVector(1, 0, 0), 1.9f, 0.4f, 12, true);
+			// ganchos de remolque rojos detrás
+			for (int32 sg = -1; sg <= 1; sg += 2) { SB(SDark, FVector(xk - 1.5f, sg * D.Half * 0.5f, zT + 1.f), FVector(2.5f, 2.f, 2.2f), 0.3f, 6); B.Torus(SAccent, FVector(xk - 5.5f, sg * D.Half * 0.5f, zT + 1.f), FVector(1, 0, 0), 3.4f, 0.9f, 12, 6); }
+			// antena en la aleta delantera derecha
+			const float ya = D.Half - 16.f, xa2 = L - 100.f, za = HoodZ(xa2, ya);
+			B.Tube(SDark, { FVector(XB(xa2), ya, za), FVector(XB(xa2) - 4.f, ya, za + 50.f) }, 0.4f, 5);
+			SB(SDark, FVector(XB(xa2), ya, za + 0.8f), FVector(2.f, 2.f, 1.f), 0.4f, 6);
+			if (St != 5) { SB(SDark, FVector(XB(42.f), SY(42.f, 92.f) + 0.3f, Z(92.f)), FVector(5.5f, 0.35f, 5.f), 0.2f, 6); B.Torus(SMetal, FVector(XB(42.f), SY(42.f, 92.f) + 0.5f, Z(92.f)), FVector(0, 1, 0), 2.6f, 0.4f, 12, 5); }   // tapa del depósito
+		}
+		else
+		{
+			// crawler: parachoques tubular delantero, protectores de bajos laterales (sliders) y tubo de remolque
+			const float hwc = D.Half - 4.f;
+			B.Tube(SMetal, FDustlineMeshBuilder::Smooth({ FVector(xf + 2.f, -hwc, Z(60.f)), FVector(xf + 14.f, -hwc + 10.f, Z(63.f)), FVector(xf + 14.f, hwc - 10.f, Z(63.f)), FVector(xf + 2.f, hwc, Z(60.f)) }, 4), 2.1f, 8);
+			B.Tube(SMetal, { FVector(xf + 14.f, 0.f, Z(63.f)), FVector(xf + 14.f, 0.f, Z(76.f)) }, 1.6f, 6);
+			const float xs0 = WheelPos(2).X - D.XOff + R + 8.f, xs1 = WheelPos(0).X - D.XOff - R - 8.f;
+			if (xs1 > xs0 + 20.f)
+				for (int32 sg = -1; sg <= 1; sg += 2)
+				{
+					B.Tube(SMetal, { FVector(xs0, sg * (D.Half - 3.f), Z(44.f)), FVector(xs1, sg * (D.Half - 3.f), Z(44.f)) }, 2.6f, 8);
+					for (float xp : { 0.2f, 0.8f }) B.Tube(SDark, { FVector(FMath::Lerp(xs0, xs1, xp), sg * (D.Half - 3.f), Z(44.f)), FVector(FMath::Lerp(xs0, xs1, xp), sg * (D.Half - 8.f), Z(54.f)) }, 1.4f, 6);
+				}
+			for (int32 sg = -1; sg <= 1; sg += 2) B.Torus(SAccent, FVector(xk - 6.f, sg * 30.f, Z(60.f)), FVector(1, 0, 0), 3.6f, 1.f, 12, 6);
+		}
+	}
 	// ------------------------------------------------------------------ equipamiento del taller (snorkel y baca)
 	{
 		float zMax = -1e9f; for (const FVector2D& p : D.Top) zMax = FMath::Max(zMax, (float)p.Y);
