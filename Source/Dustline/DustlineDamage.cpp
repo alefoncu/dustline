@@ -198,7 +198,7 @@ bool ADustlineCar::TryBreakTree(const FHitResult& Hit)
 			bNeedle ? FLinearColor(0.08f, 0.15f, 0.05f, 0.55f) : FLinearColor(0.42f, 0.34f, 0.24f, 0.28f) });
 	}
 	// el coche cede algo de velocidad (partir el tronco) y se lleva un golpe moderado
-	const float Lost = FMath::Min(vn, 2.5f + 0.25f * Hm);
+	const float Lost = FMath::Min(vn, (2.5f + 0.25f * Hm) * FMath::Clamp(FMath::Pow(1500.f / FMath::Max(Sp.Mass, 500.f), 0.8f), 0.5f, 1.7f));   // un coche pesado apenas nota el tronco; uno ligero se frena en seco
 	Vel += n * Lost;
 	AddDent(Hit.ImpactPoint, -n, FMath::Clamp(Lost * 2.5f, 0.f, 12.f), 35.f);
 	OnBodyHit(Hit.ImpactPoint, -n, Lost * 0.8f);

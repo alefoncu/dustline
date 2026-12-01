@@ -210,10 +210,14 @@ namespace
 }
 
 // ---------------- mezcla de superficies (idéntica a la del material M_Terrain) ----------------
+static FTestGround GTestGround;
+FTestGround& TestGround() { return GTestGround; }
+
 FGround GroundAt(float X, float Y, float Z, float Nz, int32 Tire)
 {
 	FGround G;
-	const FLocal Wx = WeatherAt(X, Y);
+	FLocal Wx = WeatherAt(X, Y);
+	if (GTestGround.bOn) { Wx.Wet = GTestGround.Wet; Wx.SnowM = GTestGround.SnowM; Wx.Ice = GTestGround.Ice; Wx.TempC = GTestGround.TempC; }
 	const FMask M = SampleMask(X, Y);
 	const float Slope = 1.f - Nz;
 	const float wRock = Smooth(0.22f, 0.42f, Slope);
@@ -227,8 +231,11 @@ FGround GroundAt(float X, float Y, float Z, float Nz, int32 Tire)
 	float* W = G.W;
 	W[SGrass] = 1.f;
 	auto Layer = [W](int32 K, float A) { for (int32 i = 0; i < SNum; ++i) W[i] *= (1.f - A); W[K] += A; };
+	if (GTestGround.bOn) { for (int32 i = 0; i < SNum; ++i) W[i] = 0.f; W[GTestGround.Surf] = 1.f; }
+	else {
 	Layer(SDirt, aDirt); Layer(SMud, aMud); Layer(SSand, aSand); Layer(SGravel, aGravel); Layer(SRock, wRock); Layer(SSnow, aSnow); Layer(SIce, aIce);
 	const float g = W[SGrass]; W[STallGrass] = g * M.TallGrass; W[SGrass] = g - W[STallGrass];
+	}
 
 	const int32 T = FMath::Clamp(Tire, 0, 4);
 	Mix(G, T, Wx.Wet);
@@ -280,7 +287,7 @@ FLocal WeatherAt(float X, float Y)
 {
 	FLocal L;
 	FSim& S = GSimInst;
-	if (!S.bActive) return L;
+	if (!S.bActive) { if (GTestGround.bOn) L.Wind = FVector2D::ZeroVector; return L; }
 	constexpr int32 G = FSim::G;
 	const float Fx = (X + HalfCm) / SizeCm * G - 0.5f, Fy = (Y + HalfCm) / SizeCm * G - 0.5f;
 	const int32 X0 = FMath::Clamp(FMath::FloorToInt(Fx), 0, G - 1), Y0 = FMath::Clamp(FMath::FloorToInt(Fy), 0, G - 1);
@@ -291,7 +298,7 @@ FLocal WeatherAt(float X, float Y)
 	const float P = B(S.Precip);
 	const float SnowFrac = Smooth(1.5f, -0.5f, L.TempC);
 	L.Snowfall = P * SnowFrac; L.Rain = P - L.Snowfall;
-	L.Wind = S.Wind;
+	L.Wind = GTestGround.bOn ? FVector2D::ZeroVector : S.Wind;
 	return L;
 }
 

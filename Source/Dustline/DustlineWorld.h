@@ -55,6 +55,10 @@ namespace DustlineWorld
 	class UTexture2D* MapTexture();       // map.png (relieve, agua y pistas), cargado una vez
 	float MapHalfCm();                    // mitad del lado del mapa en cm (el mapa cubre [-Half, Half])
 
+	/** Solo pruebas (-arena): suelo forzado a una superficie pura, con humedad/nieve fijas y sin viento. */
+	struct FTestGround { bool bOn = false; int32 Surf = 0; float Wet = 0.f, SnowM = 0.f, Ice = 0.f, TempC = 12.f; };
+	FTestGround& TestGround();
+
 	/** Solo pruebas: una charca circular de nivel y corriente fijos. */
 	void SetTestPool(float Xcm, float Ycm, float RadiusCm, float DepthCm, FVector2D Flow, TFunctionRef<float(float, float)> Ground);
 

@@ -488,6 +488,73 @@ TSharedRef<SWidget> FDustlineMenu::BuildHud()
 					return FText::FromString(TEXT("Patinando"));
 				}) ] , 26.f, FMargin(20, 14)) ];
 
+	// panel de estado de conducción (abajo a la izquierda): qué hace el coche ahora, sobre qué va y con qué inclinación
+	auto StateCol = [C]() -> FLinearColor
+	{
+		if (!C) return FLinearColor::White;
+		switch (C->DriveState)
+		{
+		case ADustlineCar::EDrive::Agarre: return FLinearColor(0.30f, 0.85f, 0.45f);
+		case ADustlineCar::EDrive::Limite: return FLinearColor(1.f, 0.78f, 0.22f);
+		case ADustlineCar::EDrive::Derrape: case ADustlineCar::EDrive::Patina: case ADustlineCar::EDrive::Bloquea: return FLinearColor(1.f, 0.42f, 0.18f);
+		case ADustlineCar::EDrive::Atascado: case ADustlineCar::EDrive::Volcado: return FLinearColor(1.f, 0.27f, 0.23f);
+		case ADustlineCar::EDrive::Flota: return FLinearColor(0.40f, 0.72f, 1.f);
+		default: return FLinearColor(0.85f, 0.85f, 0.9f);
+		}
+	};
+	auto GripDot = [C](int32 i) -> TSharedRef<SWidget>
+	{
+		return SNew(SBox).WidthOverride(20.f).HeightOverride(32.f)
+			[ SNew(SBorder).BorderImage(Box(DUI::Clear(), 7.f))
+				.BorderBackgroundColor_Lambda([C, i]()
+				{
+					const float U = C ? C->GripUse[i] : 0.f; const bool bAir = !C || !C->Wh[i].Contact;
+					if (bAir) return FLinearColor(1, 1, 1, 0.12f);
+					const FLinearColor G(0.30f, 0.85f, 0.45f, 0.95f), A(1.f, 0.78f, 0.22f, 1.f), R(1.f, 0.30f, 0.18f, 1.f);
+					return U < 0.8f ? FMath::Lerp(FLinearColor(0.30f, 0.85f, 0.45f, 0.55f), G, FMath::Clamp(U / 0.8f, 0.f, 1.f)) : (U < 1.f ? FMath::Lerp(G, A, (U - 0.8f) / 0.2f) : FMath::Lerp(A, R, FMath::Clamp((U - 1.f) / 0.45f, 0.f, 1.f)));
+				}) ];
+	};
+	TSharedRef<SWidget> StateW = SNew(SBox).Visibility_Lambda([C]() { return C && C->DriveState != ADustlineCar::EDrive::Quieto || (C && C->SpeedKmh > 0.5f) ? EVisibility::SelfHitTestInvisible : EVisibility::SelfHitTestInvisible; })
+		[ Glass(SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight()[ SNew(STextBlock).Font(Font(30.f, 1)).ColorAndOpacity_Lambda(StateCol).Text_Lambda([C]() { return FText::FromString(C ? C->StateText : FString()); }) ]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 2, 0, 12)[ SNew(STextBlock).Font(Font(20.f)).ColorAndOpacity(Label2()).Text_Lambda([C]() { return FText::FromString(C ? C->SurfaceText : FString()); }) ]
+			+ SVerticalBox::Slot().AutoHeight()
+			[ SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+				[ SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)[ SNew(SHorizontalBox) + SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 14, 0)[ GripDot(0) ] + SHorizontalBox::Slot().AutoWidth()[ GripDot(1) ] ]
+					+ SVerticalBox::Slot().AutoHeight()[ SNew(SHorizontalBox) + SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 14, 0)[ GripDot(2) ] + SHorizontalBox::Slot().AutoWidth()[ GripDot(3) ] ] ]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(22, 0, 0, 0)
+				[ SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight()[ SNew(STextBlock).Font(Font(24.f, 1)).ColorAndOpacity(Label()).Text_Lambda([C]()
+						{
+							if (!C) return FText();
+							const float S = C->SlopeDeg;
+							if (S > 3.f) return FText::FromString(FString::Printf(TEXT("▲ Subida %d°"), FMath::RoundToInt(S)));
+							if (S < -3.f) return FText::FromString(FString::Printf(TEXT("▼ Bajada %d°"), FMath::RoundToInt(-S)));
+							return FText::FromString(TEXT("▬ Llano"));
+						}) ]
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, 2, 0, 0)[ SNew(STextBlock).Font(Font(18.f)).ColorAndOpacity(Label2()).Text_Lambda([C]()
+						{
+							if (!C) return FText();
+							FString T;
+							if (FMath::Abs(C->BodyRollDeg) > 6.f) T += FString::Printf(TEXT("Escora %d°   "), FMath::RoundToInt(FMath::Abs(C->BodyRollDeg)));
+							if (C->SpeedKmh > 8.f && FMath::Abs(C->SideslipDeg) > 4.f) T += FString::Printf(TEXT("Deriva %d°"), FMath::RoundToInt(FMath::Abs(C->SideslipDeg)));
+							return FText::FromString(T);
+						}) ] ] ]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 10, 0, 0)[ SNew(STextBlock).Font(Font(17.f, 1)).ColorAndOpacity(FLinearColor(1.f, 0.78f, 0.22f)).Text_Lambda([C]()
+				{
+					if (!C) return FText();
+					FString T;
+					if (C->bAbsActive) T += TEXT("ABS  ");
+					if (C->TcCut < 0.9f) T += TEXT("TC  ");
+					if (C->bEscActive) T += TEXT("ESC  ");
+					if (C->bHdcActive) T += TEXT("Control de descenso  ");
+					if (C->bDiffLock) T += TEXT("Bloqueo  ");
+					if (C->bLowRange) T += TEXT("Reductora");
+					return FText::FromString(T);
+				}) ], 30.f, FMargin(24, 16, 28, 16)) ];
+
 	TSharedRef<SWidget> CompassW = Glass(SNew(SCompass).Heading_Lambda([C]() { return Heading(C); }), 74.f, FMargin(8));
 
 	TSharedRef<SWidget> Chip = Glass(
@@ -535,6 +602,7 @@ TSharedRef<SWidget> FDustlineMenu::BuildHud()
 			[ SNew(SOverlay).Visibility_Lambda([C, S]() { return S->bHUD && C && !C->bMapOpen ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; })
 			+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(0, 0, 48, 48)[ SpeedCard ]
 			+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(48, 44, 0, 0)[ Chip ]
+			+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(48, 0, 0, 48)[ StateW ]
 			+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(0, 36, 48, 0)[ CompassW ]
 			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Top).Padding(0, 44, 0, 0)[ Alert ]
 			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Top).Padding(0, 120, 0, 0)[ ToastW ]

@@ -119,13 +119,31 @@ public:
 		bool bLockers;                          // bloqueos conectados de serie
 		float TyreAlpha, Brake, YawI;           // neumático perezoso (>1) o incisivo (<1), frenos, inercia de guiñada
 		bool bEsc;                              // trae control de estabilidad
+		float ArbF;                             // parte de la rigidez de balanceo que lleva el eje delantero (>0,5 = subvirador, <0,5 = cola suelta)
+		float Fragile;                          // fragilidad de la estructura ante golpes (<1 aguanta más: chasis de escalera, protecciones)
+		float RevRate;                          // rapidez con que el motor sube/baja de vueltas (volante de inercia ligero = más viva)
 	};
 	static const FHandling& HandlingFor(int32 Style);
 	const FHandling& Hd() const { return HandlingFor(GetModel(Setup.Model).Style); }
+	/** Reparto de peso delantero real: el de serie del modelo +/- el efecto de la tracción elegida (motor y transeje delante pesan delante). */
+	float EffFrontW() const { return EffFrontW(Setup.Model, Setup.Drive); }
+	static float EffFrontW(int32 Model, int32 Drive);
 	// ---- choques, daños y ayudas ----
 	float Damage[4] = {};        // delante, detrás, izquierda, derecha (0..1)
 	float SteerPull = 0.f, CamShake = 0.f, ImpactSnd = 0.f; int32 ImpactKindSnd = 0;
 	bool bHdcActive = false, bEscActive = false;
+	// ---- estado de conducción legible (DustlineCarState.cpp): lo usan el HUD, la cámara y la vibración del mando ----
+	enum class EDrive : uint8 { Quieto, Agarre, Limite, Derrape, Patina, Bloquea, Atascado, Flota, Aire, Volcado };
+	EDrive DriveState = EDrive::Quieto;
+	float GripUse[4] = {};        // por rueda: 0 = sin esfuerzo, 1 = en el pico de agarre, >1 = pasada del pico (suavizado)
+	float GripAll = 0.f;          // el peor eje (0..1.5)
+	float SideslipDeg = 0.f;      // ángulo entre donde apunta el coche y hacia donde va (° , + = va hacia la derecha)
+	float PitchDeg = 0.f, BodyRollDeg = 0.f, SlopeDeg = 0.f;   // cabeceo (+ = morro arriba), alabeo y pendiente del terreno bajo el coche
+	float FovNow = 0.f;
+	float RoughNow = 0.f;         // aspereza del suelo que se nota (0..1)
+	bool bAbsActive = false; float AbsT = 0.f;
+	FString StateText, SurfaceText;
+	void UpdateState(float Dt);
 	float DamageTotal() const { return FMath::Clamp((Damage[0] + Damage[1] + Damage[2] + Damage[3]) * 0.5f, 0.f, 1.f); }
 	void Repair() { for (float& D : Damage) D = 0.f; SteerPull = 0.f; bHydrolock = false; bStalled = false; WetBrakes = 0.f; for (FWheelPhys& W : Wh) W.Clog = 0.f; RestoreBody(); }
 	// ---- chapa abollada (DustlineDeform.cpp) ----
@@ -232,6 +250,8 @@ private:
 	void WheelTest();
 	void EngineTest();
 	void BodyTest();
+	void ArenaBegin(const TCHAR* Cmd);
+	bool ArenaDrive(float Dt, float& Thr, float& Steer, bool& Hand);
 public:
 	// animaciones de montaje de piezas: la pieza vieja sale, se cambia la malla y la nueva entra
 	enum class ESwap : uint8 { Idle, Out, In };
