@@ -470,7 +470,7 @@ TSharedRef<SWidget> FDustlineMenu::BuildHud()
 	auto WheelDot = [C](int32 i) -> TSharedRef<SWidget>
 	{
 		return SNew(SBox).WidthOverride(22.f).HeightOverride(34.f)
-			[ SNew(SBorder).BorderImage(Box(DUI::Clear(), 8.f))
+			[ SNew(SBorder).BorderImage(Box(FLinearColor::White, 8.f))
 				.BorderBackgroundColor_Lambda([C, i]() { const float S = C ? C->SlipVis[i] : 0.f; return FMath::Lerp(FLinearColor(1, 1, 1, 0.28f), FLinearColor(1.f, 0.35f, 0.15f, 1.f), FMath::Clamp(S * 1.6f, 0.f, 1.f)); }) ];
 	};
 	TSharedRef<SWidget> TractionW = SNew(SBox).Visibility_Lambda([C]() { return C && (C->bSpinning || C->StuckKind) ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; })
@@ -505,7 +505,7 @@ TSharedRef<SWidget> FDustlineMenu::BuildHud()
 	auto GripDot = [C](int32 i) -> TSharedRef<SWidget>
 	{
 		return SNew(SBox).WidthOverride(20.f).HeightOverride(32.f)
-			[ SNew(SBorder).BorderImage(Box(DUI::Clear(), 7.f))
+			[ SNew(SBorder).BorderImage(Box(FLinearColor::White, 7.f))
 				.BorderBackgroundColor_Lambda([C, i]()
 				{
 					const float U = C ? C->GripUse[i] : 0.f; const bool bAir = !C || !C->Wh[i].Contact;
