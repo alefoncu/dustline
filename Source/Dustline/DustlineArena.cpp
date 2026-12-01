@@ -24,7 +24,7 @@ namespace
 		TArray<FString> Tests; int32 Idx = -1; float T0 = 0.f; bool bInit = false;
 		FVector Origin; FRotator Rot; float SlopeDeg = 0.f; int32 Phase = 0;
 		float Dist = 0.f, Peak = 0.f, Sum = 0.f, A = 0.f, B = 0.f, LogT = 0.f; int32 N = 0; FVector P0;
-		bool bAbsOff = false;
+		bool bAbsOff = false, bTcOff = false;
 	} S;
 }
 
@@ -38,6 +38,7 @@ void ADustlineCar::ArenaBegin(const TCHAR* Cmd)
 	FString L = TEXT("accel,brake,pad,drift"); FParse::Value(Cmd, TEXT("atest="), L, false); L.ParseIntoArray(S.Tests, TEXT(","));
 	FParse::Value(Cmd, TEXT("aslope="), S.SlopeDeg);
 	{ int32 Pr = 0; if (FParse::Value(Cmd, TEXT("apress="), Pr)) TirePress = FMath::Clamp(Pr, 0, 2); }
+	{ int32 Tc = 1; if (FParse::Value(Cmd, TEXT("atc="), Tc)) S.bTcOff = Tc == 0; }
 	{ int32 Lk = 0; if (FParse::Value(Cmd, TEXT("alock="), Lk)) bDiffLock = Lk != 0; }
 	// plano: 600 x 300 m, 4 m de grueso, a 2 km por encima del mapa, con la pendiente pedida (+X sube)
 	S.Rot = FRotator(S.SlopeDeg, 0.f, 0.f);
@@ -60,6 +61,7 @@ bool ADustlineCar::ArenaDrive(float Dt, float& Thr, float& Steer, bool& Hand)
 	const float T = Clock - 2.5f;   // da tiempo a que el coche se asiente
 	if (T < 0.f) return true;
 	FDustlineSettings::Get().bAbs = !S.bAbsOff;
+	if (S.bTcOff) FDustlineSettings::Get().bTc = false;
 	const float Kmh = SpeedKmh, Vl = (float)FVector::DotProduct(Vel, GetActorForwardVector());
 	auto Reset = [&](float Yaw = 0.f)
 	{
@@ -102,6 +104,25 @@ bool ADustlineCar::ArenaDrive(float Dt, float& Thr, float& Steer, bool& Hand)
 				const float D = (GetActorLocation() - S.P0).Size() / 100.f, V = S.A / 3.6f;
 				UE_LOG(LogDustlineArena, Display, TEXT("AT %s: de %.0f km/h en %.1f m, %.1f s -> decel media %.2f g  (slip máx %.2f)"), *Name, S.A, D, Tt - S.B, V * V / (2.f * D) / 9.81f, S.Peak);
 				S.bAbsOff = false; Next();
+			}
+		}
+	}
+	else if (Name == TEXT("coast"))
+	{
+		// inercia en punto muerto desde 100 km/h: descuenta el aire y deja la resistencia a la rodadura como fracción del peso
+		float V0 = 100.f; FParse::Value(FCommandLine::Get(), TEXT("av0="), V0);
+		if (S.Phase == 0) { Thr = Cruise(V0 + 8.f); if (Kmh > V0 + 2.f && Tt > 3.f) { S.Phase = 1; S.B = Tt; S.A = Vl; S.Sum = 0.f; S.N = 0; } }
+		else
+		{
+			Thr = 0.f; Gear = 0; Rpm = Sp.Idle;
+			const float Ts = Tt - S.B;
+			if (Ts > 3.f) { S.Sum += Vl; ++S.N; }
+			if (Ts > 4.f)
+			{
+				const float V1 = Vl, Vm = 0.5f * (S.A + V1), Dv = S.A - V1, Dt_ = Ts;
+				const float A = Dv / Dt_ * (float)Sp.Mass, Aero = 0.6f * Sp.CdA * Vm * Vm, Roll = (A - Aero) / ((float)Sp.Mass * 9.81f);
+				UE_LOG(LogDustlineArena, Display, TEXT("AT coast: %.0f -> %.0f km/h en %.1f s, decel %.3f m/s2, aire %.0f N, rodadura %.4f del peso (%.0f N)"), S.A * 3.6f, V1 * 3.6f, Dt_, Dv / Dt_, Aero, Roll, A - Aero);
+				Next();
 			}
 		}
 	}

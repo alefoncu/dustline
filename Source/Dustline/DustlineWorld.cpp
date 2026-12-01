@@ -24,7 +24,7 @@ namespace
 		/* Grava       */ {          0.62f, 0.56f, 0.22f, 0.20f, 0.95f, 0.045f, 0.045f, 0.03f, 0.03f, 0.05f, 0.025f, 0.000f },
 		/* Arena       */ {          0.55f, 0.66f, 0.30f, 0.24f, 1.00f, 0.130f, 0.050f, 0.10f, 0.03f, 0.12f, 0.008f, 0.004f },
 		/* Barro       */ {          0.38f, 0.29f, 0.28f, 0.24f, 0.92f, 0.060f, 0.080f, 0.07f, 0.11f, 0.25f, 0.015f, 0.006f },
-		/* Roca        */ {          0.88f, 0.58f, 0.10f, 0.11f, 0.72f, 0.018f, 0.018f, 0.00f, 0.00f, 0.00f, 0.045f, 0.000f },
+		/* Roca        */ {          0.88f, 0.58f, 0.10f, 0.11f, 0.72f, 0.013f, 0.013f, 0.00f, 0.00f, 0.00f, 0.045f, 0.000f },
 		/* Nieve       */ {          0.32f, 0.30f, 0.24f, 0.22f, 0.95f, 0.030f, 0.035f, 0.00f, 0.00f, 0.10f, 0.006f, 0.000f },
 		/* Hielo       */ {          0.10f, 0.07f, 0.07f, 0.08f, 0.65f, 0.012f, 0.012f, 0.00f, 0.00f, 0.00f, 0.003f, 0.000f },
 	};
@@ -36,6 +36,8 @@ namespace
 		/* clavos    */ { 0.95f, 0.95f, 1.00f, 1.02f, 0.85f, 0.90f, 0.90f, 1.35f, 2.60f },
 		/* balón     */ { 0.90f, 0.95f, 0.95f, 0.95f, 1.45f, 1.20f, 0.85f, 1.25f, 0.90f },
 	};
+	// resistencia a la rodadura en suelo duro por tipo de neumático (carretera bajo, tacos y clavos más altos)
+	const float GTireCrrHard[5] = { 0.72f, 1.f, 1.25f, 1.1f, 1.2f };
 	const float GTireSink[5] = { 1.15f, 1.f, 0.9f, 1.f, 0.45f };
 	const float GTireDig[5] = { 1.2f, 1.f, 0.65f, 1.f, 0.6f };
 
@@ -200,7 +202,8 @@ namespace
 			const FProps& P = GProps[k];
 			G.Mu += w * FMath::Lerp(P.Mu, P.MuWet, Wet) * GTireMu[T][k];
 			G.PeakSlip += w * P.Peak; G.PeakAlpha += w * P.Alpha; G.Falloff += w * P.Fall;
-			G.Crr += w * FMath::Lerp(P.Crr, P.CrrWet, Wet) * ((T == 4 && k == SSand) ? 0.5f : 1.f);
+			const bool bHardK = k == SRock || k == SIce;
+			G.Crr += w * FMath::Lerp(P.Crr, P.CrrWet, Wet) * ((T == 4 && k == SSand) ? 0.5f : 1.f) * (bHardK ? GTireCrrHard[T] : 1.f);
 			G.Sink += w * FMath::Lerp(P.Sink, P.SinkWet, Wet) * GTireSink[T];
 			G.Dig += w * P.Dig * GTireDig[T];
 			G.Bump += w * P.Bump; G.Drag += w * P.Drag;
