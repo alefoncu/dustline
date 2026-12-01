@@ -38,7 +38,8 @@ void ADustlineCar::InitFx()
 		M->SetWorldLocationAndRotation(FVector::ZeroVector, FRotator::ZeroRotator);
 		M->SetCollisionEnabled(ECollisionEnabled::NoCollision); M->SetCastShadow(false); M->bUseAsyncCooking = false;
 		return M; };
-	FxMesh = MkMesh(TEXT("FxMesh")); RutMesh = MkMesh(TEXT("RutMesh"));
+	FxMesh = MkMesh(TEXT("FxMesh")); RutMesh = MkMesh(TEXT("RutMesh")); WinchMesh = MkMesh(TEXT("WinchMesh")); WinchMesh->SetCastShadow(true);
+	if (UMaterialInterface* Bm = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"))) { WinchMat = UMaterialInstanceDynamic::Create(Bm, this); WinchMat->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.07f, 0.07f, 0.075f)); }
 	RutMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Weather/M_Rut.M_Rut"));
 	RutRelief = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Weather/M_RutRelief.M_RutRelief"));
 	if (UMaterialInterface* B = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Weather/M_Fx.M_Fx"))) FxMat = UMaterialInstanceDynamic::Create(B, this);
@@ -53,7 +54,7 @@ void ADustlineCar::UpdateFx(float Dt)
 {
 	if (!FxMesh) return;
 	const bool bFrozen = bPaused || bMapOpen;
-	if (!bGarage && !bShowcase && !bFrozen) { UpdateTraction(Dt); EmitFx(Dt); UpdateRuts(Dt); UpdateDamageFx(Dt); }
+	if (!bGarage && !bShowcase && !bFrozen) { UpdateTraction(Dt); EmitFx(Dt); UpdateRuts(Dt); UpdateDamageFx(Dt); WinchDraw(); }
 	else { StuckT = 0.f; StuckKind = 0; bSpinning = false; for (float& s : SlipVis) s = 0.f; }
 	// ---- simular y dibujar partículas ----
 	for (int32 i = Parts.Num() - 1; i >= 0; --i)

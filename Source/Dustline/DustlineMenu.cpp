@@ -551,7 +551,10 @@ TSharedRef<SWidget> FDustlineMenu::BuildHud()
 					if (C->bEscActive) T += TEXT("ESC  ");
 					if (C->bHdcActive) T += TEXT("Control de descenso  ");
 					if (C->bDiffLock) T += TEXT("Bloqueo  ");
-					if (C->bLowRange) T += TEXT("Reductora");
+					if (C->bLowRange) T += TEXT("Reductora  ");
+					if (C->bWinch) T += FString::Printf(TEXT("Cabrestante %.0f kN  "), C->WinchTension / 1000.f);
+					if (C->TirePress == 1) T += TEXT("Presión reducida  "); else if (C->TirePress == 2) T += TEXT("Presión baja  ");
+					if (C->MaxChurn() > 0.45f) T += TEXT("Suelo batido");
 					return FText::FromString(T);
 				}) ], 30.f, FMargin(24, 16, 28, 16)) ];
 

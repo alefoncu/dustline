@@ -352,7 +352,7 @@ void ADustlineCar::StepPhysics(float dt, float Throttle, float Steer, bool bHand
 	const float vLong = FVector::DotProduct(Vel, Fwd);
 	const FHandling& H = Hd();
 	const float maxSteer = H.SteerMax / (1.f + FMath::Abs(vLong) * H.SteerSens);
-	SteerAngle += (Steer * maxSteer - SteerAngle) * FMath::Min(1.f, dt * H.SteerRate);
+	SteerAngle += (Steer * maxSteer - SteerAngle) * FMath::Min(1.f, dt * H.SteerRate * (TirePress == 2 ? 0.7f : TirePress == 1 ? 0.85f : 1.f));
 	++SubStep;
 
 	// ---------------- mandos -> acelerador, freno y marcha ----------------
@@ -460,7 +460,8 @@ void ADustlineCar::StepPhysics(float dt, float Throttle, float Steer, bool bHand
 	static const bool bTNoWheel = FParse::Param(FCommandLine::Get(), TEXT("tnowheel")), bTNoBody = FParse::Param(FCommandLine::Get(), TEXT("tnobody")), bTNoImp = FParse::Param(FCommandLine::Get(), TEXT("tnoimp"));
 	for (int32 i = 0; i < 4; ++i)
 	{
-		if (bTNoWheel) { Wh[i].Contact = false; continue; }
+		static const int32 LiftIdx = []{ int32 V = -1; FParse::Value(FCommandLine::Get(), TEXT("alift="), V); return V; }();   // pruebas: una rueda en el aire
+		if (bTNoWheel || LiftIdx == i) { Wh[i].Contact = false; Wh[i].Load = 0.f; continue; }
 		const FVector WP = WheelPos(i) / 100.0;
 		const FVector r = Q.RotateVector(FVector(WP.X - ComX, WP.Y, zA - ZCom / 100.f));
 		const FVector a = P + r;
@@ -484,6 +485,9 @@ void ADustlineCar::StepPhysics(float dt, float Throttle, float Steer, bool bHand
 		FC& c = Cw[i];
 		c.Upr = Smooth(0.35f, 0.65f, CosA);   // de 50° a 70° el agarre se va perdiendo (flanco del neumático)
 		c.G = GroundAt(Hit.ImpactPoint.X, Hit.ImpactPoint.Y, Hit.ImpactPoint.Z, n.Z, Setup.TireType);
+		Wh[i].Churn = DustlineWorld::ChurnAt(Hit.ImpactPoint.X, Hit.ImpactPoint.Y);
+		DustlineWorld::ApplyChurn(c.G, Wh[i].Churn);                 // las rodadas ya batidas son más blandas
+		DustlineWorld::ApplyPressure(c.G, TirePress, Setup.TireType);   // presión de los neumáticos
 		const float WdHit = WLv[i] - (float)Hit.ImpactPoint.Z / 100.f;   // agua sobre la huella
 		if (WdHit > 0.f) Submerge(c.G, WdHit, WFl[i].Size(), Setup.TireType);   // fondo del río: cantos con verdín o limo
 		const float Bump = c.G.Bump * (VNoise(Hit.ImpactPoint.X / 70.f, Hit.ImpactPoint.Y / 70.f) * 2.f - 1.f) + c.G.Bump * 0.4f * (VNoise(Hit.ImpactPoint.X / 23.f + 7.f, Hit.ImpactPoint.Y / 23.f) * 2.f - 1.f);
@@ -553,7 +557,9 @@ void ADustlineCar::StepPhysics(float dt, float Throttle, float Steer, bool bHand
 			Wh[i].VsF += (c.Vs - Wh[i].VsF) * FMath::Clamp((FMath::Abs(c.Vl) + 3.f) * dt / 0.4f, 0.f, 1.f);
 			c.Vs = Wh[i].VsF;
 			const float Soft = c.G.W[SMud] + c.G.W[SSand] + c.G.W[SSnow];
-			float Mu = c.G.Mu * FMath::Lerp(1.f, widthFactor, Soft) * (1.f - 0.15f * FMath::Clamp(N / Nnom - 1.f, -0.5f, 2.f)) * (1.f - 0.12f * WetTyres);
+			// carga: en duro el agarre por unidad de carga baja con ella; en suelo blando el coche pesado muerde más (más hundimiento, pero más agarre)
+				const float LoadX = FMath::Clamp(N / Nnom - 1.f, -0.5f, 2.f);
+				float Mu = c.G.Mu * FMath::Lerp(1.f, widthFactor, Soft) * FMath::Lerp(1.f - 0.15f * LoadX, 1.f + 0.06f * LoadX, FMath::Clamp(DustlineWorld::SoftWeight(c.G), 0.f, 1.f)) * (1.f - 0.12f * WetTyres);
 			float Crr = c.G.Crr;
 			// vadeo rápido: la ola bajo la rueda la levanta (hidroplaneo en agua profunda); despacio el agua apenas quita agarre
 			if (c.bWater)
@@ -591,6 +597,10 @@ void ADustlineCar::StepPhysics(float dt, float Throttle, float Steer, bool bHand
 			Wh[i].Sink += c.G.Dig * SlipD * 0.12f;
 			if (Wh[i].Sink > Target && FMath::Abs(Wh[i].Slip) < 0.15f) Wh[i].Sink -= Roll * 0.05f;
 			Wh[i].Sink = FMath::Clamp(Wh[i].Sink, 0.f, FMath::Min(0.55f * Sp.R, 0.4f));
+			{   // batir el suelo: cada metro rodado con carga y, sobre todo, cada metro patinado lo dejan más blando para la siguiente pasada
+				const float SoftW = DustlineWorld::SoftWeight(c.G);
+				if (SoftW > 0.08f) DustlineWorld::ChurnAdd(c.Hit.X * 100.0, c.Hit.Y * 100.0, SoftW * (Roll * 0.10f * FMath::Clamp(Press, 0.5f, 2.f) + SlipD * 0.55f) * (1.f - 0.4f * Wh[i].Churn));
+			}
 			Crr += 0.4f * Wh[i].Sink / Sp.R;   // empujar el suelo blando (efecto bulldozer)
 			Trr[i] = 0.004f * N * Sp.R * FMath::Tanh(Wh[i].Omega * Sp.R / 0.4f);   // rodamientos
 			c.Crr = Crr;   // la resistencia del suelo (rodadura + hundimiento) frena el avance en la huella
@@ -627,7 +637,14 @@ void ADustlineCar::StepPhysics(float dt, float Throttle, float Steer, bool bHand
 	const float KLock = 6000.f;
 	if (Drive == 0 || Drive == 2) Couple(0, 1, bDiffLock ? KLock : FMath::Min(H.AxleK, 60.f));   // delante nunca autoblocante fuerte
 	if (Drive == 0 || Drive == 1) Couple(2, 3, bDiffLock ? KLock : H.AxleK);
-	if (Drive == 0) { const float Kc = (bDiffLock || H.CenterK < 0.f) ? KLock * 0.5f : H.CenterK; Couple(0, 2, Kc); Couple(1, 3, Kc); }   // 4x4 conectable = central rígido
+	if (Drive == 0)
+	{
+		// reparto central: liga la velocidad MEDIA del eje delantero con la del trasero (no cada rueda con su pareja). Así, con un
+		// diferencial abierto, una rueda en el aire solo se lleva el par de su eje y el otro eje sigue traccionando (articulación real)
+		const float Kc = (bDiffLock || H.CenterK < 0.f) ? KLock * 0.5f : H.CenterK, Ks = 2.f * Kc;
+		static const float Wc[4] = { 0.5f, 0.5f, -0.5f, -0.5f };
+		for (int32 a = 0; a < 4; ++a) for (int32 b = 0; b < 4; ++b) Am[a][b] += Ks * Wc[a] * Wc[b];
+	}   // 4x4 conectable = central rígido
 	if (!Solve4(Am, Bv, Xw)) for (int32 i = 0; i < 4; ++i) Xw[i] = Wh[i].Omega;
 	// control de estabilidad: compara la guiñada real con la que pide el volante y frena una rueda para corregir
 	float EscB[4] = {}; bEscActive = false;
@@ -722,6 +739,8 @@ void ADustlineCar::StepPhysics(float dt, float Throttle, float Steer, bool bHand
 			F += Fb; T += FVector::CrossProduct(rp, Fb);
 		}
 	}
+
+	WinchForces(dt, P, Q, Vel, AngVel, (float)mass, F, T);   // cabrestante
 
 	// agua: flotación por columnas (cada una con su nivel y su corriente), arrastre, ola de proa, inundación y toma de aire
 	WaterDepthM = 0.f; BowWave = 0.f;
@@ -1108,6 +1127,7 @@ void ADustlineCar::Tick(float DeltaTime)
 	FString Shot0;
 	const float dt = FMath::Min(DeltaTime, 0.05f);
 	Clock += dt;
+	DustlineWorld::ChurnTick(dt, Wh[0].Wet);
 	float Throttle = 0.f, Steer = 0.f; bool Hand = false, Boost = false;
 	APlayerController* PC = Cast<APlayerController>(GetController());
 	const FDustlineSettings& Set = FDustlineSettings::Get();
@@ -1331,6 +1351,14 @@ void ADustlineCar::Tick(float DeltaTime)
 		}
 		if (Pressed(EKeys::C, EKeys::Gamepad_FaceButton_Top)) CamMode = (CamMode + 1) % 4;
 		if (Pressed(EKeys::B, EKeys::Gamepad_FaceButton_Right)) bDiffLock = !bDiffLock;
+		if (Pressed(EKeys::F, EKeys::Gamepad_LeftThumbstick)) WinchToggle();
+		WinchReel = ((PC->IsInputKeyDown(EKeys::V) || PC->IsInputKeyDown(EKeys::Gamepad_RightThumbstick)) ? 1.f : 0.f) - (PC->IsInputKeyDown(EKeys::X) ? 1.f : 0.f);
+		if (Pressed(EKeys::T, EKeys::Gamepad_DPad_Left))
+		{
+			TirePress = (TirePress + 1) % 3;
+			static const TCHAR* Names[3] = { TEXT("Neumáticos: presión normal"), TEXT("Neumáticos: presión reducida (más agarre en blando, más flexión en duro)"), TEXT("Neumáticos: presión baja (máximo agarre en blando; no pases de 40 km/h en asfalto)") };
+			Toast = Names[TirePress]; ToastT = Clock;
+		}
 		if (Pressed(EKeys::L, EKeys::Gamepad_DPad_Down) && Sp.bHasLow && SpeedKmh < 8.f) { bLowRange = !bLowRange; Gear = Gear < 0 ? -1 : 1; }
 		if (bManual)
 		{

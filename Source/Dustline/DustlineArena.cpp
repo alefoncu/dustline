@@ -37,6 +37,8 @@ void ADustlineCar::ArenaBegin(const TCHAR* Cmd)
 	FParse::Value(Cmd, TEXT("awet="), TG.Wet); FParse::Value(Cmd, TEXT("asnow="), TG.SnowM); FParse::Value(Cmd, TEXT("aice="), TG.Ice); FParse::Value(Cmd, TEXT("atemp="), TG.TempC);
 	FString L = TEXT("accel,brake,pad,drift"); FParse::Value(Cmd, TEXT("atest="), L, false); L.ParseIntoArray(S.Tests, TEXT(","));
 	FParse::Value(Cmd, TEXT("aslope="), S.SlopeDeg);
+	{ int32 Pr = 0; if (FParse::Value(Cmd, TEXT("apress="), Pr)) TirePress = FMath::Clamp(Pr, 0, 2); }
+	{ int32 Lk = 0; if (FParse::Value(Cmd, TEXT("alock="), Lk)) bDiffLock = Lk != 0; }
 	// plano: 600 x 300 m, 4 m de grueso, a 2 km por encima del mapa, con la pendiente pedida (+X sube)
 	S.Rot = FRotator(S.SlopeDeg, 0.f, 0.f);
 	const FVector C(0.f, 0.f, 200000.f);
@@ -84,7 +86,7 @@ bool ADustlineCar::ArenaDrive(float Dt, float& Thr, float& Steer, bool& Hand)
 		S.Peak = FMath::Max(S.Peak, MaxSl);
 		if (S.A == 0.f && Kmh >= 30.f) { S.A = Tt; }
 		if (S.B == 0.f && Kmh >= 60.f) { S.B = Tt; }
-		if (Tt > 10.f) { UE_LOG(LogDustlineArena, Display, TEXT("AT accel: 0-30=%.2fs 0-60=%.2fs v10s=%.0f km/h patinaje máx=%.2f marcha=%d recorrido=%.0f m"), S.A, S.B, Kmh, S.Peak, Gear, (GetActorLocation() - S.P0).Size() / 100.f); Next(); }
+		if (Tt > 10.f) { UE_LOG(LogDustlineArena, Display, TEXT("AT accel: 0-30=%.2fs 0-60=%.2fs v10s=%.0f km/h patinaje máx=%.2f marcha=%d recorrido=%.0f m batido=%.2f hundim=%.2f celdas=%d presion=%d"), S.A, S.B, Kmh, S.Peak, Gear, (GetActorLocation() - S.P0).Size() / 100.f, MaxChurn(), MaxSinkM(), ChurnCells(), TirePress); Next(); }
 	}
 	else if (Name == TEXT("brake") || Name == TEXT("brakenoabs"))
 	{
@@ -147,6 +149,27 @@ bool ADustlineCar::ArenaDrive(float Dt, float& Thr, float& Steer, bool& Hand)
 		S.LogT += Dt;
 		if (S.LogT > 1.f) { S.LogT = 0.f; UE_LOG(LogDustlineArena, Display, TEXT("AT descend t=%.0f fase=%d v=%.1f km/h marcha=%d rpm=%.0f patinaje=%.2f"), Tt, S.Phase, Kmh, Gear, Rpm, MaxSl); }
 		if (S.Phase == 1 && (Kmh < 2.f || Tt - S.B > 12.f)) { UE_LOG(LogDustlineArena, Display, TEXT("AT descend frenada a fondo desde %.0f km/h: %.1f m, %.1f s, v final %.1f"), S.A, (GetActorLocation() - S.P0).Size() / 100.f, Tt - S.B, Kmh); Next(); }
+	}
+	else if (Name == TEXT("winch"))
+	{
+		// coche con el freno de mano puesto (como atascado) tirando de un anclaje a 18 m: ¿lo arrastra el cabrestante?
+		Hand = true; Thr = 0.f;
+		if (S.Phase == 0 && Tt > 0.5f)
+		{
+			if (AStaticMeshActor* Post = GetWorld()->SpawnActor<AStaticMeshActor>(S.Origin + S.Rot.RotateVector(FVector(1800.f, 0.f, 150.f)), S.Rot))
+			{
+				Post->GetStaticMeshComponent()->SetMobility(EComponentMobility::Movable);
+				Post->GetStaticMeshComponent()->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
+				Post->GetStaticMeshComponent()->SetWorldScale3D(FVector(1.f, 1.f, 3.f));
+				Post->GetStaticMeshComponent()->SetCollisionProfileName(TEXT("BlockAll"));
+			}
+			S.Phase = 1; S.P0 = GetActorLocation(); S.B = Tt;
+			if (!bWinch) WinchToggle();
+			WinchReel = 1.f;
+		}
+		S.LogT += Dt;
+		if (S.Phase == 1 && S.LogT > 2.f) { S.LogT = 0.f; UE_LOG(LogDustlineArena, Display, TEXT("AT winch t=%.0f enganchado=%d tension=%.1f kN largo=%.1f m avance=%.1f m v=%.1f km/h"), Tt - S.B, bWinch ? 1 : 0, WinchTension / 1000.f, WinchLen, (GetActorLocation() - S.P0).Size() / 100.f, Kmh); }
+		if (S.Phase == 1 && Tt - S.B > 14.f) { UE_LOG(LogDustlineArena, Display, TEXT("AT winch FIN: avance %.1f m en 14 s"), (GetActorLocation() - S.P0).Size() / 100.f); WinchReel = 0.f; bWinch = false; Next(); }
 	}
 	else Next();
 	return true;

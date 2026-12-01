@@ -416,4 +416,70 @@ void FSim::Fill(uint8* BGRA) const
 		BGRA[i * 4 + 3] = (uint8)FMath::RoundToInt(Sat(Precip[i]) * 255.f);
 	}
 }
+
+// ---------------- suelo removido ----------------
+namespace
+{
+	TMap<uint64, float> GChurn; float GChurnAcc = 0.f;
+	FORCEINLINE uint64 CKey(int32 Ix, int32 Iy) { return ((uint64)(uint32)Ix << 32) | (uint32)Iy; }
+	FORCEINLINE float CGet(int32 Ix, int32 Iy) { const float* V = GChurn.Find(CKey(Ix, Iy)); return V ? *V : 0.f; }
+}
+float ChurnAt(float X, float Y)
+{
+	if (GChurn.Num() == 0) return 0.f;
+	const float Fx = X / 50.f - 0.5f, Fy = Y / 50.f - 0.5f;
+	const int32 Ix = FMath::FloorToInt(Fx), Iy = FMath::FloorToInt(Fy);
+	const float Tx = Fx - Ix, Ty = Fy - Iy;
+	return FMath::Lerp(FMath::Lerp(CGet(Ix, Iy), CGet(Ix + 1, Iy), Tx), FMath::Lerp(CGet(Ix, Iy + 1), CGet(Ix + 1, Iy + 1), Tx), Ty);
+}
+void ChurnAdd(float X, float Y, float Amount)
+{
+	if (Amount <= 0.f) return;
+	const float Fx = X / 50.f - 0.5f, Fy = Y / 50.f - 0.5f;
+	const int32 Ix = FMath::FloorToInt(Fx), Iy = FMath::FloorToInt(Fy);
+	const float Tx = Fx - Ix, Ty = Fy - Iy;
+	const float Wt[4] = { (1.f - Tx) * (1.f - Ty), Tx * (1.f - Ty), (1.f - Tx) * Ty, Tx * Ty };
+	for (int32 k = 0; k < 4; ++k)
+	{
+		if (Wt[k] < 0.02f) continue;
+		float& V = GChurn.FindOrAdd(CKey(Ix + (k & 1), Iy + (k >> 1)), 0.f);
+		V = FMath::Min(1.f, V + Amount * Wt[k] * 1.6f);   // un neumático ocupa más de una celda: el reparto se compensa
+	}
+}
+void ChurnTick(float Dt, float Wet)
+{
+	GChurnAcc += Dt; if (GChurnAcc < 1.f) return;
+	const float Step = GChurnAcc; GChurnAcc = 0.f;
+	const float Rate = Step * 0.004f * (1.f - Wet);   // ~4 min en seco hasta asentarse; con suelo empapado casi no se recupera
+	for (auto It = GChurn.CreateIterator(); It; ++It) { It.Value() -= Rate; if (It.Value() <= 0.01f) It.RemoveCurrent(); }
+	if (GChurn.Num() > 60000) GChurn.Empty();   // tope de memoria (~1 MB)
+}
+void ChurnClear() { GChurn.Empty(); }
+int32 ChurnCells() { return GChurn.Num(); }
+float SoftWeight(const FGround& G)
+{
+	const float* W = G.W;
+	return Sat(W[SMud] + W[SSand] + W[SSnow] + 0.55f * W[SDirt] + 0.35f * W[SGrass] + 0.45f * W[STallGrass] + 0.15f * W[SGravel]);
+}
+void ApplyChurn(FGround& G, float Ch)
+{
+	const float S = SoftWeight(G) * Sat(Ch);
+	if (S <= 0.f) return;
+	G.Sink *= 1.f + 1.4f * S; G.Sink += 0.02f * S;
+	G.Dig *= 1.f + 1.5f * S;
+	G.Mu *= 1.f - 0.30f * S;
+	G.Crr += 0.035f * S;
+}
+void ApplyPressure(FGround& G, int32 Lv, int32 Tire)
+{
+	if (Lv <= 0) return;
+	const float L = Lv >= 2 ? 1.f : 0.55f;
+	const float Soft = SoftWeight(G), Hard = 1.f - Soft;
+	const float Bal = Tire == 4 ? 0.5f : 1.f;   // el balón ya va blando de serie: gana menos
+	G.Mu *= 1.f + L * Bal * (0.30f * Soft - 0.06f * Hard);   // huella larga en suelo blando; en duro el flanco se flexiona
+	G.Sink *= 1.f - L * Bal * 0.40f * Soft;
+	G.Dig *= 1.f - L * Bal * 0.25f * Soft;
+	G.Crr += L * (0.006f * Hard + 0.004f * Soft);            // más flexión del flanco = más resistencia a la rodadura
+	G.PeakAlpha *= 1.f + 0.20f * L * Hard;                    // deriva más perezosa en duro
+}
 }

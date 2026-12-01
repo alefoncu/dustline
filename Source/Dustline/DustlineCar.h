@@ -89,6 +89,16 @@ public:
 	// ---- transmisión / estado para el HUD ----
 	int32 Gear = 1;              // -1 marcha atrás, 0 punto muerto, 1..N
 	float Rpm = 900.f;
+	// ---- cabrestante (DustlineWinch.cpp) ----
+	bool bWinch = false, bWinchDrawn = false; FVector WinchAnchor = FVector::ZeroVector; float WinchLen = 0.f, WinchTension = 0.f, WinchStrength = 1e9f, WinchReel = 0.f;
+	UPROPERTY() UProceduralMeshComponent* WinchMesh = nullptr;
+	UPROPERTY(Transient) UMaterialInstanceDynamic* WinchMat = nullptr;
+	FVector WinchPointWorld() const;
+	void WinchToggle();
+	void WinchForces(float dt, const FVector& P, const FQuat& Q, const FVector& Vel_, const FVector& Ang, float Mass, FVector& F, FVector& T);
+	void WinchDraw();
+	int32 TirePress = 0;   // 0 normal, 1 reducida, 2 baja (tecla T)
+	float ChurnNow = 0.f;  // suelo batido bajo las ruedas (0..1), solo lectura
 	bool bLowRange = false, bDiffLock = false, bStalled = false, bManual = false, bAbs = true, bTc = true;
 	float TcCut = 1.f;           // recorte de par del control de tracción (1 = nada)
 	float WaterDepthM = 0.f;     // agua sobre el fondo de la carrocería
@@ -151,6 +161,7 @@ public:
 	void AddDent(const FVector& WorldP, const FVector& WorldDir, float DepthCm, float RadiusCm);
 	void RestoreBody();
 	float DentTotal() const { return DentSum; }
+	float MaxChurn() const { float S = 0.f; for (int32 i = 0; i < 4; ++i) S = FMath::Max(S, Wh[i].Churn); return S; }
 	float MaxSinkM() const { float S = 0.f; for (int32 i = 0; i < 4; ++i) S = FMath::Max(S, Wh[i].Sink); return S; }
 	// ---- garage / menús ----
 	UFUNCTION(BlueprintCallable, Category = "Dustline") void ToggleGarage();
@@ -183,7 +194,7 @@ private:
 	FVector RecoveryLocation = FVector::ZeroVector;
 	FVector SafeP = FVector::ZeroVector; double SafeYaw = 0.0; bool bHaveSafe = false; float SafeT = 0.f; int32 SaneN = 0;
 	float RecoveryYaw = 0.f, FpvLook = 0.f; bool bGlassInside = false;
-	struct FWheelPhys { FVector CP = FVector::ZeroVector, CN = FVector::UpVector; float WMud = 0, WSnow = 0, WSand = 0, WGrav = 0, WGrass = 0, WTall = 0, WDirt = 0, WRock = 0, Wet = 0, SlipA = 0; bool bWater = false; float Length = 0.5f; float Spin = 0.f; bool Contact = false; float Omega = 0.f, Sink = 0.f, Slip = 0.f, Peak = 0.15f, Load = 0.f, Comp = 0.f; int32 Surf = 0; float Clog = 0.f, WaterD = 0.f, VsF = 0.f; };
+	struct FWheelPhys { FVector CP = FVector::ZeroVector, CN = FVector::UpVector; float WMud = 0, WSnow = 0, WSand = 0, WGrav = 0, WGrass = 0, WTall = 0, WDirt = 0, WRock = 0, Wet = 0, SlipA = 0; bool bWater = false; float Length = 0.5f; float Spin = 0.f; bool Contact = false; float Omega = 0.f, Sink = 0.f, Slip = 0.f, Peak = 0.15f, Load = 0.f, Comp = 0.f; int32 Surf = 0; float Clog = 0.f, WaterD = 0.f, VsF = 0.f, Churn = 0.f; };
 	FWheelPhys Wh[4];
 	struct FBodyRest { TArray<FVector> P, N, Off; TArray<int32> I; TArray<uint8> Dead; int32 Sec = 0; };   // Dead: triángulos rotos (cristal)
 	// ---- daños visibles (DustlineDamage.cpp) ----

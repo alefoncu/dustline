@@ -37,6 +37,18 @@ namespace DustlineWorld
 
 	/** Mezcla de superficies en un punto (pesos) + estado del clima. Tire = tipo de neumático (0 carretera,1 AT,2 barro,3 clavos,4 balón). */
 	FGround GroundAt(float Xcm, float Ycm, float Zcm, float Nz, int32 Tire);
+	// ---- suelo removido (rodadas): rejilla dispersa de 0,5 m con cuánto han trabajado el suelo las ruedas (0 intacto .. 1 batido) ----
+	float ChurnAt(float Xcm, float Ycm);
+	void ChurnAdd(float Xcm, float Ycm, float Amount);
+	void ChurnTick(float Dt, float Wet);          // el suelo se asienta despacio con tiempo seco; mojado se queda batido
+	void ChurnClear();
+	int32 ChurnCells();
+	float SoftWeight(const FGround& G);           // 0..1: cuánto de este suelo se deforma (barro, arena, nieve, tierra, hierba)
+	/** El suelo batido es más blando: se hunde más, excava más, agarra menos y frena más. */
+	void ApplyChurn(FGround& G, float Churn);
+	/** Presión de neumáticos: 0 normal, 1 reducida, 2 baja. Más huella: agarre en suelo blando y menos hundimiento; en duro pierde precisión. */
+	void ApplyPressure(FGround& G, int32 Level, int32 Tire);
+
 	/** Suelo bajo el agua: cantos con verdín si hay corriente, limo blando si está quieta; siempre empapado. */
 	void Submerge(FGround& G, float DepthM, float FlowMs, int32 Tire);
 
