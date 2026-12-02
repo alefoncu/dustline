@@ -58,7 +58,7 @@ namespace
 			D.Half = 94.f; D.RcF = 7.f; D.RcR = 5.f;
 			D.RoofIn = 0.95f; D.BeltStep = 1.5f; D.Rb = 3.f; D.Rs = 3.5f; D.Rr = 4.5f; D.CrownH = 1.5f; D.CrownR = 2.f; D.Bulge = 0.6f; D.Tuck = 2.5f;
 			D.CreaseZ = 104.f; D.CreaseD = 1.0f; D.CreaseW = 3.f; D.SmoothDeg = 22.f;
-			D.Arch = EArch::Round; D.ArchGap = 7.f; D.FlareMat = SPaint; D.FlareOut = 8.f; D.FlareT = 8.f;
+			D.Arch = EArch::Round; D.ArchGap = 7.f; D.FlareMat = SPaint; D.FlareOut = 12.f; D.FlareT = 9.f;
 			D.Win = V2({ 9,90, 109,174, 195,272 }); D.TopGlass = V2({ 256,288 }); D.Frame = 13.5f; D.FrameBot = 2.5f;
 			D.Gaps = V2({ 101,1, 184.5f,1, 286,0 });
 			break;
@@ -70,7 +70,7 @@ namespace
 			D.Half = 82.f; D.RcF = 26.f; D.RcR = 16.f;
 			D.RoofIn = 0.84f; D.BeltStep = 2.f; D.Rb = 6.f; D.Rs = 8.f; D.Rr = 10.f; D.CrownH = 3.f; D.CrownR = 4.f; D.Bulge = 1.5f; D.Tuck = 3.f;
 			D.CladZ = 44.f; D.SmoothDeg = 50.f;
-			D.Arch = EArch::Round; D.ArchGap = 5.f; D.FlareMat = SDark; D.FlareOut = 6.f; D.FlareT = 7.f;
+			D.Arch = EArch::Round; D.ArchGap = 5.f; D.FlareMat = SDark; D.FlareOut = 8.f; D.FlareT = 8.f;
 			D.Win = V2({ 48,116, 126,196, 205,305 }); D.DarkPil = V2({ 116,126, 196,205 }); D.TopGlass = V2({ 3,24, 232,314 }); D.Frame = 4.f; D.FrameMat = SDark;
 			D.Gaps = V2({ 121,1, 200.5f,1, 312,0 });
 			break;
@@ -82,7 +82,7 @@ namespace
 			D.Half = 93.f; D.RcF = 10.f; D.RcR = 4.f;
 			D.RoofIn = 0.88f; D.BeltStep = 2.5f; D.Rb = 3.f; D.Rs = 5.f; D.Rr = 7.f; D.CrownH = 2.f; D.CrownR = 3.f; D.Bulge = 1.f; D.Tuck = 3.f;
 			D.CreaseZ = 100.f; D.CreaseD = 1.f; D.CreaseW = 3.f; D.SmoothDeg = 30.f;
-			D.Arch = EArch::Round; D.ArchGap = 6.f; D.FlareMat = SDark; D.FlareOut = 6.f; D.FlareT = 7.f;
+			D.Arch = EArch::Round; D.ArchGap = 6.f; D.FlareMat = SDark; D.FlareOut = 10.f; D.FlareT = 8.f;
 			D.Win = V2({ 216,290, 302,392 }); D.TopGlass = V2({ 336,397 }); D.Frame = 4.f;
 			D.Gaps = V2({ 211,1, 296,1, 399,0 });
 			break;
