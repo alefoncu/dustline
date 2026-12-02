@@ -117,6 +117,9 @@ void ADustlineCar::BuildSuspension()
 			B.SuperBox(SMetal, FVector(0.5f * (xF + xR), s * (yr + 3.7f), z0), FVector(0.5f * (xF - xR) + 38.f, 0.3f, 3.5f), 0.25f, 4);
 		}
 		for (float x : { xF + 20.f, 0.5f * (xF + xR), xR - 10.f }) B.SuperBox(SDark, FVector(x, 0, z0), FVector(3.5f, yr, 3.6f), 0.25f, 6);
+		if (St == 6)   // crawler: sin depósito ni silenciador colgando (van bajo el asiento); en su lugar, una placa de protección bajo el chasis
+			B.SuperBox(SMetal, FVector(0.5f * (xF + xR), 0, gc + 0.8f), FVector(0.5f * (xF - xR) * 0.62f, yr + 5.f, 1.1f), 0.3f, 6);
+		else {
 		B.SuperBox(SDark, FVector(xR + 40.f, 0, gc + 12.f), FVector(32.f, yr * 0.78f, 11.f), 0.3f, 8);                   // depósito
 		B.Cylinder(SMetal, FVector(xR + 18.f, 0, gc + 24.f), FVector(1, 0, 0), 3.f, 40.f, 10, true);
 		// escape: colector -> catalizador -> silencioso -> colas
@@ -125,6 +128,7 @@ void ADustlineCar::BuildSuspension()
 		B.Cylinder(SAlu, FVector(xR + 120.f, ye, gc + 9.f), FVector(1, 0, 0), 7.5f, 55.f, 18, true);                                   // catalizador/silencioso
 		B.Lathe(SAlu, FVector(xR + 20.f, ye, gc + 10.f), FVector(1, 0, 0), { P2(0, 5.f), P2(10.f, 11.f), P2(60.f, 11.f), P2(70.f, 4.f) }, 20);
 		B.Tube(SChrome, { FVector(xR + 2.f, ye, gc + 10.f), FVector(xR - 12.f, ye, gc + 10.f) }, 3.f, 12);
+		}
 	}
 	// ---- ejes y ruedas
 	for (int32 i = 0; i < 4; ++i)

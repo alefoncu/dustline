@@ -660,6 +660,24 @@ void ADustlineCar::BuildShellV2(FDustlineMeshBuilder& B)
 		for (int32 s = -1; s <= 1; s += 2) { SB(STail, FVector(xk - 0.6f, s * (D.Half - 10.f), Z(92.f)), FVector(1.f, 4.f, 5.f), 0.4f, 6); }
 		Spare(xk - 22.f, 0.f, 122.f, 46.f);
 		B.Tube(SDark, { FVector(xk, -20.f, zt), FVector(xk - 10.f, -20.f, Z(122.f)) }, 2.f, 6); B.Tube(SDark, { FVector(xk, 20.f, zt), FVector(xk - 10.f, 20.f, Z(122.f)) }, 2.f, 6);
+		// v3: barras de puerta tubulares, diagonales, barra de luces, rejillas del capó y ganchos
+		{
+			auto PostX = [&](float h) { return FMath::Lerp(xw0, xw1, FMath::Clamp((h - 2.f) / (zw1 - zt - 2.f), 0.f, 1.f)); };   // x del montante del parabrisas a la altura zt+h
+			for (int32 s = -1; s <= 1; s += 2)
+			{
+				for (float h : { 16.f, 32.f }) B.Tube(SDark, { FVector(PostX(h), s * hw, zt + h), FVector(xr2, s * hw, zt + h) }, 1.7f, 8);
+				B.Tube(SDark, { FVector(PostX(2.f), s * hw, zt + 2.f), FVector(xr2, s * hw, zw1 - 4.f) }, 1.5f, 8);   // diagonal de la jaula
+				B.Tube(SDark, { FVector(XB(150.f), s * hw, zt), FVector(XB(150.f), s * hw, zt + 32.f) }, 1.6f, 8);
+			}
+			SB(SDark, FVector(xw1 + 1.f, 0, zw1 + 4.5f), FVector(3.f, 44.f, 2.6f), 0.4f, 8);
+			SB(SLight, FVector(xw1 + 3.6f, 0, zw1 + 4.5f), FVector(0.8f, 41.f, 1.7f), 0.4f, 6);
+			for (int32 s = -1; s <= 1; s += 2) for (int32 k = 0; k < 4; ++k)
+			{
+				const float xv = 292.f + k * 9.f;
+				Box(SDark, FVector(XB(xv), s * 34.f, HoodZ(xv, 34.f) + 0.2f), FVector(2.6f, 14.f, 0.35f));
+			}
+			for (int32 s = -1; s <= 1; s += 2) B.Torus(SAccent, FVector(xk - 4.f, s * 28.f, Z(70.f)), FVector(1, 0, 0), 3.4f, 0.9f, 12, 5);   // argollas de remolque traseras
+		}
 		break;
 	}
 	default: // ============================ Defender 110
@@ -746,6 +764,13 @@ void ADustlineCar::BuildShellV2(FDustlineMeshBuilder& B)
 		SB(SChrome, FVector(xk - 1.f, -58.f, Z(122.f)), FVector(1.2f, 2.f, 4.f), 0.35f, 6);
 		Box(SDark, FVector(xk + 3.f, 0, Z(56.f)), FVector(6.f, 88.f, 5.f));
 		Plate(false, 70.f);
+		// v3: chapas estriadas en los estribos y focos auxiliares en la baca
+		for (int32 s = -1; s <= 1; s += 2)
+		{
+			const float xa = XB(88.f) + Ra + 8.f, xb2 = XB(367.f) - Ra - 8.f;
+			Box(SAlu, FVector(0.5f * (xa + xb2), s * (D.Half - 4.f), Z(49.7f)), FVector(0.5f * (xb2 - xa), 6.5f, 0.35f));
+			for (float xl : { 214.f, 232.f, 250.f }) { B.Cylinder(SDark, FVector(XB(xl + 6.f), s * 28.f + (s > 0 ? 0.f : 0.f), Z(201.f)), FVector(1, 0, 0), 4.2f, 3.f, 14, true); B.Cylinder(SLight, FVector(XB(xl + 6.f) + 1.6f, s * 28.f, Z(201.f)), FVector(1, 0, 0), 3.4f, 0.4f, 14, true); }
+		}
 		Spare(xk - 14.f, -6.f, 110.f, 41.f);
 		break;
 	}
