@@ -345,6 +345,10 @@ void ADustlineCar::UpdateSound(float Dt)
 		// suelo suelto: la rueda que gira de más lanza grava, barro o nieve (aunque el coche esté parado)
 		const float Loose = FMath::Clamp(W.WGrav + W.WMud + W.WSnow + W.WSand * 0.6f, 0.f, 1.f);
 		Spin = FMath::Max(Spin, FMath::Clamp((FMath::Abs(W.Slip) / FMath::Max(W.Peak, 0.05f) - 1.2f) / 2.5f, 0.f, 1.f) * Loose);
+		// derrape lateral (curva o frenada cruzada) en suelo suelto: la rueda arrastra de lado y rasca grava, nieve, barro o hierba aunque no gire de más;
+		// necesita algo de velocidad (parado no hay arrastre). La hierba cuenta a medias y la tierra seca ya suena como chirrido duro (Screech)
+		const float LooseSide = FMath::Clamp(W.WGrav + W.WMud + W.WSnow + W.WSand * 0.6f + 0.5f * (W.WGrass + W.WTall), 0.f, 1.f);
+		Spin = FMath::Max(Spin, FMath::Clamp((FMath::Abs(W.SlipA) - 0.6f) / 1.8f, 0.f, 1.f) * LooseSide * FMath::Clamp(Vel.Size() / 3.f, 0.f, 1.f));
 	}
 	P.Spin = Spin;
 	if (Nw > 0.f) { P.Gravel /= Nw; P.Mud /= Nw; P.Snow /= Nw; P.Grass /= Nw; P.Hard /= Nw; }
