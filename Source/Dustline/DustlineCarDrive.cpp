@@ -511,7 +511,8 @@ void ADustlineCar::StepPhysics(float dt, float Throttle, float Steer, bool bHand
 		const float vn = FVector::DotProduct(vp, n);
 		const float FW = EffFrontW(), KMul = 2.f * (i < 2 ? FW : 1.f - FW);   // muelles tarados para la carga de cada eje
 		// amortiguador asimétrico: blando al comprimir (absorbe el bache) y ~2,3 veces más duro al extender (no rebota)
-		const float Cd = Sp.SpringC * FMath::Sqrt(KMul) * (vn < 0.f ? 0.7f : 1.6f);
+		static const float DcC = []{ float V = 1.0f; FParse::Value(FCommandLine::Get(), TEXT("adc="), V); return V; }(), DcR = []{ float V = 1.8f; FParse::Value(FCommandLine::Get(), TEXT("adr="), V); return V; }();   // pruebas: amortiguación en compresión / extensión
+		const float Cd = Sp.SpringC * FMath::Sqrt(KMul) * (vn < 0.f ? DcC : DcR);
 		float fs = Sp.SpringK * KMul * c.Comp - Cd * vn;
 		// tope de goma progresivo en los últimos 10 cm (antes un golpe seco)
 		if (L < 0.1f) { const float q = (0.1f - Lc) / 0.1f; fs += Sp.SpringK * KMul * 0.6f * (0.1f - Lc) * (1.f + 8.f * q * q); }
