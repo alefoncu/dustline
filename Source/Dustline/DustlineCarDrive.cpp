@@ -492,8 +492,14 @@ void ADustlineCar::StepPhysics(float dt, float Throttle, float Steer, bool bHand
 		if (WdHit > 0.f) Submerge(c.G, WdHit, WFl[i].Size(), Setup.TireType);   // fondo del río: cantos con verdín o limo
 		const float Bump = c.G.Bump * (VNoise(Hit.ImpactPoint.X / 70.f, Hit.ImpactPoint.Y / 70.f) * 2.f - 1.f) + c.G.Bump * 0.4f * (VNoise(Hit.ImpactPoint.X / 23.f + 7.f, Hit.ImpactPoint.Y / 23.f) * 2.f - 1.f);
 		// esfera: Hit.Distance es lo que bajó su centro; el centro de la rueda queda (R - Rs) más abajo medido sobre la normal
-		const float L = bSphere ? (float)((Hit.Distance - 60.0) / 100.0) - (Sp.R - Rs) / FMath::Max(CosA, 0.35f) + Wh[i].Sink - Bump
+		const float L0 = bSphere ? (float)((Hit.Distance - 60.0) / 100.0) - (Sp.R - Rs) / FMath::Max(CosA, 0.35f) + Wh[i].Sink - Bump
 			: (float)((Hit.Distance - 60.0) / 100.0) * CosA - Sp.R + Wh[i].Sink - Bump;
+		// neumático blando: muelle radial en serie con la suspensión. La goma se aplasta con la carga del paso anterior (más con menos presión
+		// o con balón), de modo que un canto o un bache pequeño se filtra en la huella y la rueda no salta; con la carga nominal la altura no cambia
+		static const float TyreKt[5] = { 1.15f, 1.f, 0.95f, 1.f, 0.65f }, PressKt[3] = { 1.f, 0.8f, 0.6f };
+		const float Kt = 230000.f * TyreKt[FMath::Clamp(Setup.TireType, 0, 4)] * PressKt[FMath::Clamp(TirePress, 0, 2)] * FMath::Clamp(Sp.R / 0.40f, 0.8f, 1.5f) * FMath::Clamp(Sp.Width / 0.28f, 0.8f, 1.4f);
+		const float dTyre = FMath::Clamp((Wh[i].Load - Nnom) / Kt, -0.03f, 0.05f);
+		const float L = L0 + dTyre;
 		Wh[i].Length = FMath::Clamp(L, 0.1f, Sp.RestLen);
 		if (L >= Sp.RestLen) { Wh[i].Contact = false; continue; }
 		Wh[i].Contact = true;
