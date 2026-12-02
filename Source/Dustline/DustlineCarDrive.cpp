@@ -703,7 +703,11 @@ void ADustlineCar::StepPhysics(float dt, float Throttle, float Steer, bool bHand
 		Fx -= WheelBend[i] * 0.06f * N * FMath::Tanh(c.Vl / 0.15f);   // rueda torcida: frena y tira hacia un lado
 		// la fuerza vertical y la longitudinal actúan en la huella; la lateral entra por los brazos del eje a la altura del
 		// centro de balanceo (eje rígido: ~35 % de la altura del centro de masas), que es lo que limita el balanceo real
-		const FVector Fv = c.N * N + c.Wf * Fx, Fl = c.Lat * Fy;
+		// el amortiguador sí frena la extensión: sobre la carrocería puede tirar hacia abajo (la rueda queda en el suelo por su propio peso)
+		// aunque el muelle ya no empuje; la carga del neumático sigue siendo >= 0. Se limita a 0,6 veces la carga estática de una rueda
+		static const float PullK = []{ float V = 0.6f; FParse::Value(FCommandLine::Get(), TEXT("apull="), V); return V; }();
+		const float Nb = FMath::Max(c.Fs, -PullK * (float)mass * Gr * 0.25f);
+		const FVector Fv = c.N * Nb + c.Wf * Fx, Fl = c.Lat * Fy;
 		F += Fv + Fl; T += FVector::CrossProduct(c.Rc, Fv) + FVector::CrossProduct(c.Rc + UpB * (ZCom / 100.f) * H.Rc, Fl);
 		if (N > bestLoad) { bestLoad = N; bestW = i; }
 	}
