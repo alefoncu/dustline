@@ -498,7 +498,8 @@ void ADustlineCar::StepPhysics(float dt, float Throttle, float Steer, bool bHand
 		// o con balón), de modo que un canto o un bache pequeño se filtra en la huella y la rueda no salta; con la carga nominal la altura no cambia
 		static const float TyreKt[5] = { 1.15f, 1.f, 0.95f, 1.f, 0.65f }, PressKt[3] = { 1.f, 0.8f, 0.6f };
 		const float Kt = 230000.f * TyreKt[FMath::Clamp(Setup.TireType, 0, 4)] * PressKt[FMath::Clamp(TirePress, 0, 2)] * FMath::Clamp(Sp.R / 0.40f, 0.8f, 1.5f) * FMath::Clamp(Sp.Width / 0.28f, 0.8f, 1.4f);
-		const float dTyre = FMath::Clamp((Wh[i].Load - Nnom) / Kt, -0.03f, 0.05f);
+		static const bool bNoTyre = FParse::Param(FCommandLine::Get(), TEXT("notyre"));   // pruebas A/B
+		const float dTyre = bNoTyre ? 0.f : FMath::Clamp((Wh[i].Load - Nnom) / Kt, -0.03f, 0.05f);
 		const float L = L0 + dTyre;
 		Wh[i].Length = FMath::Clamp(L, 0.1f, Sp.RestLen);
 		if (L >= Sp.RestLen) { Wh[i].Contact = false; continue; }

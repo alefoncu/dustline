@@ -51,6 +51,23 @@ void ADustlineCar::ArenaBegin(const TCHAR* Cmd)
 		Plane->GetStaticMeshComponent()->SetCollisionProfileName(TEXT("BlockAll"));
 		Plane->GetStaticMeshComponent()->SetVisibility(false);
 	}
+	if (S.Tests.Contains(TEXT("bump")))
+	{
+		// tablones de 6 cm (tipo "washboard", cada 4 m) entre x=-130 m y -106 m, y un resalto de 12 cm al final
+		auto Plank = [&](float X, float DepthM, float HeightCm)
+		{
+			if (AStaticMeshActor* Pk = GetWorld()->SpawnActor<AStaticMeshActor>(C + FVector(X, 0.f, 200.f + HeightCm * 0.5f), FRotator::ZeroRotator))
+			{
+				Pk->GetStaticMeshComponent()->SetMobility(EComponentMobility::Movable);
+				Pk->GetStaticMeshComponent()->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
+				Pk->GetStaticMeshComponent()->SetWorldScale3D(FVector(DepthM, 8.f, HeightCm / 100.f));
+				Pk->GetStaticMeshComponent()->SetCollisionProfileName(TEXT("BlockAll"));
+				Pk->GetStaticMeshComponent()->SetVisibility(false);
+			}
+		};
+		for (int32 k = 0; k < 7; ++k) Plank(-13000.f + k * 400.f, 0.3f, 6.f);
+		Plank(-10400.f, 0.4f, 12.f);
+	}
 	S.Origin = C + S.Rot.RotateVector(FVector(-15000.f, 0.f, 200.f + ZCom + 22.f));
 	SetActorLocationAndRotation(S.Origin, S.Rot, false, nullptr, ETeleportType::TeleportPhysics);
 	UE_LOG(LogDustlineArena, Display, TEXT("AT inicio: superficie=%s pend=%.1f° wet=%.2f nieve=%.2f m neumático=%d tracción=%d masa=%.0f"), SurfName(TG.Surf), S.SlopeDeg, TG.Wet, TG.SnowM, Setup.TireType, Setup.Drive, Sp.Mass);
@@ -125,6 +142,28 @@ bool ADustlineCar::ArenaDrive(float Dt, float& Thr, float& Steer, bool& Hand)
 				Next();
 			}
 		}
+	}
+	else if (Name == TEXT("bump"))
+	{
+		// pasa a V0 km/h (por defecto 30) sobre el washboard y el resalto; mide pico y RMS de la aceleración vertical, el cabeceo y la carga mínima de rueda
+		float V0 = 30.f; FParse::Value(FCommandLine::Get(), TEXT("av0="), V0);
+		Thr = Cruise(V0);
+		const float X = GetActorLocation().X - S.Origin.X, Az = S.N > 0 ? (float)(Vel.Z - S.A) / FMath::Max(Dt, 1e-4f) / 9.81f : 0.f;   // Vel en m/s
+		S.A = (float)Vel.Z;
+		const bool bZone = X > 1800.f && X < 4800.f;
+		if (bZone)
+		{
+			++S.N; S.Peak = FMath::Max(S.Peak, FMath::Abs(Az)); S.Sum += Az * Az;
+			float Lmin = 1e9f; for (const FWheelPhys& W : Wh) Lmin = FMath::Min(Lmin, W.Load);
+			S.B = S.N == 1 ? Lmin : FMath::Min(S.B, Lmin);
+			S.LogT = FMath::Max(S.LogT, FMath::Abs(Pit));
+		}
+		else if (S.N > 0 && X >= 4800.f)
+		{
+			UE_LOG(LogDustlineArena, Display, TEXT("AT bump a %.0f km/h: pico az=%.2f g, rms=%.2f g, cabeceo máx=%.1f°, carga mínima de rueda=%.0f N, muestras=%d"), V0, S.Peak, FMath::Sqrt(S.Sum / S.N), S.LogT, S.B, S.N);
+			Next();
+		}
+		if (Tt > 40.f) { UE_LOG(LogDustlineArena, Display, TEXT("AT bump: tiempo agotado (X=%.0f cm)"), X); Next(); }
 	}
 	else if (Name == TEXT("pad"))
 	{
