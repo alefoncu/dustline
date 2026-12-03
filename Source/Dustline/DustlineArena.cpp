@@ -102,10 +102,10 @@ bool ADustlineCar::ArenaDrive(float Dt, float& Thr, float& Steer, bool& Hand)
 	if (Name == TEXT("accel"))
 	{
 		Thr = 1.f;
-		S.Peak = FMath::Max(S.Peak, MaxSl);
+		S.Peak = FMath::Max(S.Peak, MaxSl); if (Kmh > 8.f) S.Sum = FMath::Max(S.Sum, FMath::Abs(Beta));
 		if (S.A == 0.f && Kmh >= 30.f) { S.A = Tt; }
 		if (S.B == 0.f && Kmh >= 60.f) { S.B = Tt; }
-		if (Tt > 10.f) { UE_LOG(LogDustlineArena, Display, TEXT("AT accel: 0-30=%.2fs 0-60=%.2fs v10s=%.0f km/h patinaje máx=%.2f marcha=%d recorrido=%.0f m batido=%.2f hundim=%.2f celdas=%d presion=%d"), S.A, S.B, Kmh, S.Peak, Gear, (GetActorLocation() - S.P0).Size() / 100.f, MaxChurn(), MaxSinkM(), ChurnCells(), TirePress); Next(); }
+		if (Tt > 10.f) { UE_LOG(LogDustlineArena, Display, TEXT("AT accel: 0-30=%.2fs 0-60=%.2fs v10s=%.0f km/h patinaje máx=%.2f marcha=%d recorrido=%.0f m batido=%.2f hundim=%.2f celdas=%d presion=%d deriva máx=%.0f°"), S.A, S.B, Kmh, S.Peak, Gear, (GetActorLocation() - S.P0).Size() / 100.f, MaxChurn(), MaxSinkM(), ChurnCells(), TirePress, S.Sum); Next(); }
 	}
 	else if (Name == TEXT("brake") || Name == TEXT("brakenoabs"))
 	{

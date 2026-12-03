@@ -488,6 +488,7 @@ void ADustlineCar::StepPhysics(float dt, float Throttle, float Steer, bool bHand
 		Wh[i].Churn = DustlineWorld::ChurnAt(Hit.ImpactPoint.X, Hit.ImpactPoint.Y);
 		DustlineWorld::ApplyChurn(c.G, Wh[i].Churn);                 // las rodadas ya batidas son más blandas
 		DustlineWorld::ApplyPressure(c.G, TirePress, Setup.TireType);   // presión de los neumáticos
+		{ static const float SplitMu = []{ float V = 1.f; FParse::Value(FCommandLine::Get(), TEXT("asplit="), V); return V; }(); if ((i & 1) == 0) c.G.Mu *= SplitMu; }   // pruebas: lado izquierdo con menos agarre (split-mu)
 		const float WdHit = WLv[i] - (float)Hit.ImpactPoint.Z / 100.f;   // agua sobre la huella
 		if (WdHit > 0.f) Submerge(c.G, WdHit, WFl[i].Size(), Setup.TireType);   // fondo del río: cantos con verdín o limo
 		const float Bump = c.G.Bump * (VNoise(Hit.ImpactPoint.X / 70.f, Hit.ImpactPoint.Y / 70.f) * 2.f - 1.f) + c.G.Bump * 0.4f * (VNoise(Hit.ImpactPoint.X / 23.f + 7.f, Hit.ImpactPoint.Y / 23.f) * 2.f - 1.f);
