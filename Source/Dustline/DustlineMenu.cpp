@@ -47,8 +47,9 @@ namespace
 	public:
 		SLATE_BEGIN_ARGS(SCompass) {}
 			SLATE_ATTRIBUTE(float, Heading)
+			SLATE_ATTRIBUTE(float, Goal)   // rumbo del objetivo (negativo: sin objetivo)
 		SLATE_END_ARGS()
-		void Construct(const FArguments& A) { Head = A._Heading; }
+		void Construct(const FArguments& A) { Head = A._Heading; Goal = A._Goal; }
 		virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D(132, 132); }
 		virtual int32 OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRect&, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle& Style, bool) const override
 		{
@@ -81,16 +82,25 @@ namespace
 				const FLinearColor Cc = k == 0 ? FLinearColor(1.f, 0.32f, 0.28f) : FLinearColor(1, 1, 1, 0.9f);
 				FSlateDrawElement::MakeText(Out, Layer + 2, G.ToPaintGeometry(TS, FSlateLayoutTransform(P)), Lb, F, ESlateDrawEffect::None, Cc * Tint);
 			}
+			// objetivo: punto dorado sobre el aro, en el rumbo al que hay que ir
+			const float GoalB = Goal.Get(-1.f);
+			if (GoalB >= 0.f)
+			{
+				const FVector2D Gp = At(GoalB, R);
+				const FSlateBrush* Wb = FCoreStyle::Get().GetBrush("WhiteBrush");
+				FSlateDrawElement::MakeBox(Out, Layer + 3, G.ToPaintGeometry(FVector2D(16, 16), FSlateLayoutTransform(Gp - FVector2D(8, 8))), Wb, ESlateDrawEffect::None, FLinearColor(0, 0, 0, 0.7f) * Tint);
+				FSlateDrawElement::MakeBox(Out, Layer + 4, G.ToPaintGeometry(FVector2D(11, 11), FSlateLayoutTransform(Gp - FVector2D(5.5f, 5.5f))), Wb, ESlateDrawEffect::None, FLinearColor(1.f, 0.78f, 0.25f) * Tint);
+			}
 			// marca fija arriba (hacia dónde se mira) y rumbo en grados en el centro
 			TArray<FVector2D> Tri = { Cn + FVector2D(0, -R + 1.f), Cn + FVector2D(-7, -R - 9.f), Cn + FVector2D(7, -R - 9.f), Cn + FVector2D(0, -R + 1.f) };
 			FSlateDrawElement::MakeLines(Out, Layer + 3, G.ToPaintGeometry(), Tri, ESlateDrawEffect::None, Accent() * Tint, true, 3.f);
 			const FSlateFontInfo F2 = Font(17.f, 1); const FString Deg = FString::Printf(TEXT("%d°"), FMath::RoundToInt(Target) % 360);
 			const FVector2D DS = FM->Measure(Deg, F2);
 			FSlateDrawElement::MakeText(Out, Layer + 3, G.ToPaintGeometry(DS, FSlateLayoutTransform(Cn - DS * 0.5f)), Deg, F2, ESlateDrawEffect::None, FLinearColor(1, 1, 1, 0.85f) * Tint);
-			return Layer + 4;
+			return Layer + 5;
 		}
 	private:
-		TAttribute<float> Head; mutable float Shown = 0.f;
+		TAttribute<float> Head, Goal; mutable float Shown = 0.f;
 	};
 	/** Motor en pocas palabras: "4.0 V8 Turbo", "2.0 L4", "6.5 V12 Biturbo". */
 	FString EngineLabel(const FDustlineSetup& S)
@@ -117,9 +127,23 @@ namespace
 			const FSlateBrush* White = FCoreStyle::Get().GetBrush("WhiteBrush");
 			const FSlateFontInfo F = Font(15.f, 1);
 			const TSharedRef<FSlateFontMeasure> FontMeasure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
-			for (const DustlineWorld::FPoi& P : DustlineWorld::Pois())
+			const FVector2D Cm0 = ToMap(C->GetActorLocation());
+			const TArray<DustlineWorld::FPoi>& Pl = DustlineWorld::Pois();
+			if (Pl.IsValidIndex(C->ObjIdx) && !Pl[C->ObjIdx].bFound)   // línea hasta el objetivo
 			{
+				TArray<FVector2D> Ln = { Cm0, ToMap(Pl[C->ObjIdx].P) };
+				FSlateDrawElement::MakeLines(Out, Layer, G.ToPaintGeometry(), Ln, ESlateDrawEffect::None, FLinearColor(1.f, 0.78f, 0.25f, 0.55f), true, 2.f);
+			}
+			for (int32 Pi = 0; Pi < Pl.Num(); ++Pi)
+			{
+				const DustlineWorld::FPoi& P = Pl[Pi];
 				const FVector2D M = ToMap(P.P);
+				if (Pi == C->ObjIdx)   // anillo del objetivo
+				{
+					const float Rr = 13.f + 2.f * FMath::Sin(FPlatformTime::Seconds() * 4.0);
+					TArray<FVector2D> Ring; for (int32 k = 0; k <= 32; ++k) { const float A = 2.f * PI * k / 32.f; Ring.Add(M + FVector2D(Rr * FMath::Cos(A), Rr * FMath::Sin(A))); }
+					FSlateDrawElement::MakeLines(Out, Layer, G.ToPaintGeometry(), Ring, ESlateDrawEffect::None, FLinearColor(1.f, 0.78f, 0.25f), true, 3.f);
+				}
 				const FLinearColor Cc = P.bFound ? FLinearColor(1.f, 0.78f, 0.25f) : FLinearColor(1.f, 1.f, 1.f, 0.9f);
 				FSlateDrawElement::MakeBox(Out, Layer, G.ToPaintGeometry(FVector2D(14, 14), FSlateLayoutTransform(M - FVector2D(7, 7))), White, ESlateDrawEffect::None, FLinearColor(0, 0, 0, 0.6f));
 				FSlateDrawElement::MakeBox(Out, Layer + 1, G.ToPaintGeometry(FVector2D(10, 10), FSlateLayoutTransform(M - FVector2D(5, 5))), White, ESlateDrawEffect::None, Cc);
@@ -560,7 +584,13 @@ TSharedRef<SWidget> FDustlineMenu::BuildHud()
 					return FText::FromString(T);
 				}) ], 30.f, FMargin(24, 16, 28, 16)) ];
 
-	TSharedRef<SWidget> CompassW = Glass(SNew(SCompass).Heading_Lambda([C]() { return Heading(C); }), 74.f, FMargin(8));
+	TSharedRef<SWidget> CompassW = Glass(SNew(SCompass).Heading_Lambda([C]() { return Heading(C); }).Goal_Lambda([C]() { FString K; float D, B; return C && C->ObjectiveInfo(K, D, B) ? B : -1.f; }), 74.f, FMargin(8));
+
+	TSharedRef<SWidget> ObjectiveW = SNew(SBox).Visibility_Lambda([C]() { FString K; float D, B; return C && C->ObjectiveInfo(K, D, B) ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; })
+		[ Glass(SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight()[ SNew(STextBlock).Font(Font(15.f, 1)).ColorAndOpacity(FLinearColor(1.f, 0.78f, 0.25f)).Text(FText::FromString(TEXT("OBJETIVO"))) ]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 2, 0, 0)[ SNew(STextBlock).Font(Font(22.f, 1)).ColorAndOpacity(Label()).Text_Lambda([C]()
+				{ FString K; float D, B; if (!C || !C->ObjectiveInfo(K, D, B)) return FText(); return FText::FromString(FString::Printf(TEXT("%s \u00B7 %s"), *K, *DustlineDistText(D))); }) ], 22.f, FMargin(20, 12)) ];
 
 	TSharedRef<SWidget> Chip = Glass(
 		SNew(SHorizontalBox)
@@ -593,7 +623,7 @@ TSharedRef<SWidget> FDustlineMenu::BuildHud()
 				+ SVerticalBox::Slot().AutoHeight().Padding(4, 0, 4, 14)
 				[ SNew(SHorizontalBox)
 					+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)[ Text(TEXT("Mapa"), 32.f, Label(), 1) ]
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[ Text(TEXT("Pistas en ocre  \u00B7  dorado: descubierto  \u00B7  M o Esc para cerrar"), 16.f, Label2()) ] ]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[ Text(TEXT("Pistas en ocre  \u00B7  dorado: descubierto  \u00B7  anillo: objetivo  \u00B7  M o Esc para cerrar"), 16.f, Label2()) ] ]
 				+ SVerticalBox::Slot().AutoHeight()
 				[ SNew(SBox).WidthOverride(820.f).HeightOverride(820.f)
 					[ SNew(SOverlay)
@@ -607,6 +637,7 @@ TSharedRef<SWidget> FDustlineMenu::BuildHud()
 			[ SNew(SOverlay).Visibility_Lambda([C, S]() { return S->bHUD && C && !C->bMapOpen ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; })
 			+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(0, 0, 48, 48)[ SpeedCard ]
 			+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(48, 44, 0, 0)[ Chip ]
+			+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(48, 104, 0, 0)[ ObjectiveW ]
 			+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(48, 0, 0, 48)[ StateW ]
 			+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(0, 36, 48, 0)[ CompassW ]
 			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Top).Padding(0, 44, 0, 0)[ Alert ]

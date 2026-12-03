@@ -275,6 +275,23 @@ void ADustlineCar::BeginPlay()
 	UE_LOG(LogDustlineDrive, Display, TEXT("DRIVE_START model=%d mass=%.0f hp=%.0f tpeak=%.0f r1=%.1f rtop=%.1f autodrive=%d loc=%s"), Setup.Model, Sp.Mass, Sp.HP, Sp.TPeak, Sp.Gears[0], Sp.Gears[Sp.NGears - 1], bAutoDrive ? 1 : 0, *GetActorLocation().ToString());
 }
 
+FString DustlineDistText(float Metres)
+{
+	if (Metres < 1000.f) return FString::Printf(TEXT("%d m"), FMath::RoundToInt(Metres / 10.f) * 10);
+	return FString::Printf(TEXT("%.1f km"), Metres / 1000.f).Replace(TEXT("."), TEXT(","));
+}
+
+bool ADustlineCar::ObjectiveInfo(FString& Kind, float& DistM, float& Bearing) const
+{
+	const TArray<DustlineWorld::FPoi>& P = DustlineWorld::Pois();
+	if (!P.IsValidIndex(ObjIdx) || P[ObjIdx].bFound) return false;
+	const FVector2D D = FVector2D(P[ObjIdx].P) - FVector2D(GetActorLocation());
+	Kind = DustlineWorld::PoiKindName(P[ObjIdx].Kind);
+	DistM = D.Size() / 100.f;
+	Bearing = FMath::Fmod(FMath::RadiansToDegrees(FMath::Atan2(D.Y, D.X)) + 90.f + 720.f, 360.f);
+	return true;
+}
+
 void ADustlineCar::ResetUpright(bool bToCamp)
 {
 	FVector Location = GetActorLocation();
@@ -1395,19 +1412,34 @@ void ADustlineCar::Tick(float DeltaTime)
 		}
 	}
 	else { KeyThr = KeySteer = 0.f; }
-	// puntos de interés: se descubren al llegar (a menos de 35 m)
+	// puntos de interés: se descubren al llegar (a menos de 35 m); el objetivo es el más cercano aún sin descubrir
 	if (!bGarage && !bShowcase && !bPaused && !bMapOpen)
 	{
 		TArray<DustlineWorld::FPoi>& P = DustlineWorld::Pois();
 		const FVector L = GetActorLocation();
-		for (DustlineWorld::FPoi& Pt : P)
+		bool bReached = false;
+		for (int32 i = 0; i < P.Num(); ++i)
+		{
+			DustlineWorld::FPoi& Pt = P[i];
 			if (!Pt.bFound && FVector2D::DistSquared(FVector2D(L), FVector2D(Pt.P)) < 3500.f * 3500.f)
 			{
 				Pt.bFound = true; DustlineWorld::SaveDiscovered(); DustlineUiSfx(EDustlineUi::Discover);
 				int32 Nf = 0; for (const DustlineWorld::FPoi& Q : P) Nf += Q.bFound ? 1 : 0;
-				Toast = FString::Printf(TEXT("Descubierto: %s  \u00B7  %d de %d"), *Pt.Name, Nf, P.Num()); ToastT = Clock;
+				Toast = Nf == P.Num() ? FString::Printf(TEXT("Expedición completa  \u00B7  has descubierto los %d puntos"), P.Num())
+					: FString::Printf(TEXT("%s: %s  \u00B7  %d de %d"), i == ObjIdx ? TEXT("Objetivo cumplido") : TEXT("Descubierto"), *Pt.Name, Nf, P.Num());
+				ToastT = Clock; bReached = true;
 				UE_LOG(LogDustlineDrive, Display, TEXT("POI descubierto %s (%d/%d)"), *Pt.Name, Nf, P.Num());
 			}
+		}
+		if (ObjIdx >= P.Num() || (ObjIdx >= 0 && P[ObjIdx].bFound)) ObjIdx = -1;
+		if (ObjIdx < 0)
+		{
+			float Best = TNumericLimits<float>::Max();
+			for (int32 i = 0; i < P.Num(); ++i)
+				if (!P[i].bFound) { const float D = FVector2D::DistSquared(FVector2D(L), FVector2D(P[i].P)); if (D < Best) { Best = D; ObjIdx = i; } }
+			FString K; float Dm, Br;
+			if (bReached && ObjectiveInfo(K, Dm, Br)) Toast += FString::Printf(TEXT("\nSiguiente: %s a %s"), *K, *DustlineDistText(Dm));
+		}
 	}
 	if (FParse::Param(FCommandLine::Get(), TEXT("dmap")) && Clock > 4.f && Clock < 4.1f) bMapOpen = true;   // capturas del mapa
 	{ FString Dl; if (FParse::Value(FCommandLine::Get(), TEXT("dlock="), Dl)) bDiffLock = Dl == TEXT("1"); if (FParse::Param(FCommandLine::Get(), TEXT("dlow"))) bLowRange = Sp.bHasLow; }

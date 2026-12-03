@@ -45,6 +45,8 @@ inline float DustlineTopFactor(const FDustlineModel& M, float CC, float Turbo)
 	return Style * Power;
 }
 
+FString DustlineDistText(float Metres);   // "850 m" / "1,2 km"
+
 UCLASS()
 class DUSTLINE_API ADustlineCar : public APawn
 {
@@ -115,6 +117,8 @@ public:
 	bool bOverturned = false;    // de lado o boca abajo y parado: hay que pulsar R
 	bool bMapOpen = false;       // mapa a pantalla completa (M)
 	FString Toast; float ToastT = -100.f;   // aviso breve (descubrimientos)
+	int32 ObjIdx = -1;                      // punto de interés que es el objetivo actual (-1: ninguno)
+	bool ObjectiveInfo(FString& Kind, float& DistM, float& Bearing) const;   // Bearing: rumbo de brújula (0 norte, 90 este)
 	float KeyThr = 0.f, KeySteer = 0.f;     // teclado progresivo
 	float InvertT = 0.f, OverT = 0.f;
 	float TyreClog() const { float C = 0.f; for (int32 i = 0; i < 4; ++i) C = FMath::Max(C, Wh[i].Clog); return C; }
