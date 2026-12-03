@@ -623,7 +623,7 @@ TSharedRef<SWidget> FDustlineMenu::BuildHud()
 				+ SVerticalBox::Slot().AutoHeight().Padding(4, 0, 4, 14)
 				[ SNew(SHorizontalBox)
 					+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)[ Text(TEXT("Mapa"), 32.f, Label(), 1) ]
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[ Text(TEXT("Pistas en ocre  \u00B7  dorado: descubierto  \u00B7  anillo: objetivo  \u00B7  M o Esc para cerrar"), 16.f, Label2()) ] ]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[ Text(TEXT("Dorado: descubierto  \u00B7  anillo: objetivo  \u00B7  M o Esc para cerrar"), 16.f, Label2()) ] ]
 				+ SVerticalBox::Slot().AutoHeight()
 				[ SNew(SBox).WidthOverride(820.f).HeightOverride(820.f)
 					[ SNew(SOverlay)
