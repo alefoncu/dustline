@@ -277,6 +277,18 @@ bool ADustlineCar::ArenaDrive(float Dt, float& Thr, float& Steer, bool& Hand)
 		if (S.Phase == 1 && S.LogT > 2.f) { S.LogT = 0.f; UE_LOG(LogDustlineArena, Display, TEXT("AT winch t=%.0f enganchado=%d tension=%.1f kN largo=%.1f m avance=%.1f m v=%.1f km/h"), Tt - S.B, bWinch ? 1 : 0, WinchTension / 1000.f, WinchLen, (GetActorLocation() - S.P0).Size() / 100.f, Kmh); }
 		if (S.Phase == 1 && Tt - S.B > 14.f) { UE_LOG(LogDustlineArena, Display, TEXT("AT winch FIN: avance %.1f m en 14 s"), (GetActorLocation() - S.P0).Size() / 100.f); WinchReel = 0.f; bWinch = false; Next(); }
 	}
+	else if (Name == TEXT("escape"))
+	{
+		// atasco: 8 s de gas a fondo (se cava), luego marcha atrás 12 s; mide cuánto retrocede (¿hay salida?)
+		float Tmax = 8.f; FParse::Value(FCommandLine::Get(), TEXT("aescdig="), Tmax);
+		if (S.Phase == 0) { Thr = 1.f; if (Tt > Tmax) { S.Phase = 1; S.B = Tt; S.P0 = GetActorLocation(); UE_LOG(LogDustlineArena, Display, TEXT("AT escape: tras cavar v=%.1f km/h batido=%.2f hundim=%.2f"), Kmh, MaxChurn(), MaxSinkM()); } }
+		else
+		{
+			Thr = -1.f; const float Back = (float)FVector::DotProduct((GetActorLocation() - S.P0), -GetActorForwardVector());
+			S.LogT += Dt; if (S.LogT > 3.f) { S.LogT = 0.f; UE_LOG(LogDustlineArena, Display, TEXT("AT escape marcha atrás t=%.0f retroceso=%.1f m v=%.1f km/h marcha=%d patinaje=%.2f"), Tt - S.B, Back / 100.f, Kmh, Gear, MaxSl); }
+			if (Tt - S.B > 12.f) { UE_LOG(LogDustlineArena, Display, TEXT("AT escape FIN: retroceso %.1f m en 12 s"), (GetActorLocation() - S.P0).Size() / 100.f); Next(); }
+		}
+	}
 	else Next();
 	return true;
 }

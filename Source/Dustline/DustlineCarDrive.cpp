@@ -628,7 +628,7 @@ void ADustlineCar::StepPhysics(float dt, float Throttle, float Steer, bool bHand
 				const float SoftW = DustlineWorld::SoftWeight(c.G);
 				if (SoftW > 0.08f) DustlineWorld::ChurnAdd(c.Hit.X * 100.0, c.Hit.Y * 100.0, SoftW * (Roll * 0.10f * FMath::Clamp(Press, 0.5f, 2.f) + SlipD * 0.55f) * (1.f - 0.4f * Wh[i].Churn));
 			}
-			Crr += 0.4f * Wh[i].Sink / Sp.R;   // empujar el suelo blando (efecto bulldozer)
+			Crr += 0.33f * Wh[i].Sink / Sp.R;   // empujar el suelo blando (efecto bulldozer)
 			Trr[i] = 0.004f * N * Sp.R * FMath::Tanh(Wh[i].Omega * Sp.R / 0.4f);   // rodamientos
 			c.Crr = Crr;   // la resistencia del suelo (rodadura + hundimiento) frena el avance en la huella
 			float Fy, K; TireForce(c.T, N, Wh[i].Omega, Sp.R, c.Vl, c.Vs, Fx0[i], Fy, K);
