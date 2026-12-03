@@ -373,11 +373,13 @@ TSharedRef<SWidget> FDustlineMenu::BuildPage(int32 P)
 		Add(Group({ Row(TEXT("Acelerar / frenar y marcha atrás"), Keys({ TEXT("W"), TEXT("S") })), Row(TEXT("Girar"), Keys({ TEXT("A"), TEXT("D") })), Row(TEXT("Freno de mano"), Keys({ TEXT("Espacio") })),
 			Row(TEXT("Turbo"), Keys({ TEXT("Shift") })), Row(TEXT("Enderezar (mantener: campamento)"), Keys({ TEXT("R") })) }));
 		Add(Section(TEXT("Juego")));
-		Add(Group({ Row(TEXT("Cambiar de cámara"), Keys({ TEXT("C") })), Row(TEXT("Bloquear diferenciales"), Keys({ TEXT("B") })), Row(TEXT("Reductora (parado o muy despacio)"), Keys({ TEXT("L") })), Row(TEXT("Cambio manual: subir / bajar"), Keys({ TEXT("E"), TEXT("Q") })), Row(TEXT("Taller"), Keys({ TEXT("G") })), Row(TEXT("Mapa"), Keys({ TEXT("M") })), Row(TEXT("Pausa y menú"), Keys({ TEXT("Esc") })) }));
+		Add(Group({ Row(TEXT("Cambiar de cámara"), Keys({ TEXT("C") })), Row(TEXT("Bloquear diferenciales"), Keys({ TEXT("B") })), Row(TEXT("Reductora (parado o muy despacio)"), Keys({ TEXT("L") })), Row(TEXT("Cambio manual: subir / bajar"), Keys({ TEXT("E"), TEXT("Q") })), Row(TEXT("Presión de neumáticos (normal / reducida / baja)"), Keys({ TEXT("T") })), Row(TEXT("Cabrestante: enganchar o soltar"), Keys({ TEXT("F") })),
+			Row(TEXT("Cabrestante: recoger / soltar cable"), Keys({ TEXT("V"), TEXT("X") })), Row(TEXT("Taller"), Keys({ TEXT("G") })), Row(TEXT("Mapa"), Keys({ TEXT("M") })), Row(TEXT("Pausa y menú"), Keys({ TEXT("Esc") })) }));
 			Add(Section(TEXT("Mando")));
 			Add(Group({ Row(TEXT("Acelerar / frenar y marcha atrás"), Keys({ TEXT("RT"), TEXT("LT") }), TEXT("Gatillos analógicos: se dosifica el gas")), Row(TEXT("Girar"), Keys({ TEXT("Stick izq.") })),
 				Row(TEXT("Freno de mano / turbo"), Keys({ TEXT("A"), TEXT("X") })), Row(TEXT("Cámara / bloqueos"), Keys({ TEXT("Y"), TEXT("B") })),
 				Row(TEXT("Mapa / reductora / taller"), Keys({ TEXT("Cruceta \u2191"), TEXT("\u2193"), TEXT("\u2192") })), Row(TEXT("Cambio manual"), Keys({ TEXT("LB"), TEXT("RB") })),
+				Row(TEXT("Presión de neumáticos"), Keys({ TEXT("Cruceta ←") })), Row(TEXT("Cabrestante: enganchar / recoger"), Keys({ TEXT("Stick izq. (pulsar)"), TEXT("Stick der. (pulsar)") })),
 				Row(TEXT("Enderezar / pausa"), Keys({ TEXT("View"), TEXT("Menu") })) }));
 	}
 	else // Acerca de
@@ -473,7 +475,7 @@ TSharedRef<SWidget> FDustlineMenu::BuildHud()
 			[ SNew(SBorder).BorderImage(Box(FLinearColor::White, 8.f))
 				.BorderBackgroundColor_Lambda([C, i]() { const float S = C ? C->SlipVis[i] : 0.f; return FMath::Lerp(FLinearColor(1, 1, 1, 0.28f), FLinearColor(1.f, 0.35f, 0.15f, 1.f), FMath::Clamp(S * 1.6f, 0.f, 1.f)); }) ];
 	};
-	TSharedRef<SWidget> TractionW = SNew(SBox).Visibility_Lambda([C]() { return C && (C->bSpinning || C->StuckKind) ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; })
+	TSharedRef<SWidget> TractionW = SNew(SBox).Visibility_Lambda([C]() { return C && C->StuckKind ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; })
 		[ Glass(SNew(SHorizontalBox)
 			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 			[ SNew(SVerticalBox)
@@ -483,7 +485,7 @@ TSharedRef<SWidget> FDustlineMenu::BuildHud()
 			[ SNew(STextBlock).Font(Font(22.f, 1)).ColorAndOpacity(Label()).Text_Lambda([C]()
 				{
 					if (!C) return FText();
-					if (C->StuckKind == 1) return FText::FromString(TEXT("Atascado: las ruedas giran en vacío\nSuelta gas, prueba marcha atrás o bloqueo (B)"));
+					if (C->StuckKind == 1) return FText::FromString(TEXT("Atascado: las ruedas giran en vacío\nSuelta gas, prueba marcha atrás, bloqueo (B) o pulsa R"));
 					if (C->StuckKind == 2) return FText::FromString(TEXT("Bloqueado: algo te frena\nRetrocede y busca otra línea"));
 					return FText::FromString(TEXT("Patinando"));
 				}) ] , 26.f, FMargin(20, 14)) ];

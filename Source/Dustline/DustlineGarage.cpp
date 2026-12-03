@@ -221,11 +221,14 @@ TSharedRef<SWidget> ADustlineCar::BuildGarageWidget()
 			TSharedRef<SHorizontalBox> Paints = SNew(SHorizontalBox);
 			const FLinearColor Cols[] = { FLinearColor(0.50f, 0.52f, 0.55f), FLinearColor(0.02f, 0.02f, 0.025f), FLinearColor(0.85f, 0.85f, 0.82f), FLinearColor(0.70f, 0.03f, 0.02f), FLinearColor(0.95f, 0.62f, 0.02f),
 				FLinearColor(0.03f, 0.17f, 0.07f), FLinearColor(0.02f, 0.10f, 0.45f), FLinearColor(0.95f, 0.20f, 0.01f) };
+			static const TCHAR* PaintNames[] = { TEXT("Plata"), TEXT("Negro"), TEXT("Blanco"), TEXT("Rojo"), TEXT("Amarillo"), TEXT("Verde"), TEXT("Azul"), TEXT("Naranja") };
+			int32 PaintI = 0;
 			for (const FLinearColor& C : Cols)
 			{
+				const TCHAR* PName = PaintNames[PaintI++];
 				FLinearColor Opaque = C; Opaque.A = 1.f;
 				Paints->AddSlot().AutoWidth().Padding(0, 0, 14, 0)
-				[ SNew(SButton).ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder")).ContentPadding(FMargin(0))
+				[ SNew(SButton).ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder")).ContentPadding(FMargin(0)).ToolTipText(FText::FromString(PName))
 					.OnClicked(FOnClicked::CreateLambda([Car, C]()
 					{
 						if (FLinearColor::Dist(Car->Setup.Paint, C) < 0.02f) return FReply::Handled();
@@ -234,7 +237,8 @@ TSharedRef<SWidget> ADustlineCar::BuildGarageWidget()
 					[ SNew(SBox).WidthOverride(42.f).HeightOverride(42.f)
 						[ SNew(SBorder).BorderImage_Lambda([Car, C, Opaque]() { const bool Sel = FLinearColor::Dist(Car->Setup.Paint, C) < 0.02f; return Sel ? Box(Opaque, 21.f, FLinearColor::White, 3.f) : Box(Opaque, 21.f, Col(255, 255, 255, 0.22f), 1.f); }) ] ] ];
 			}
-			V->AddSlot().AutoHeight().Padding(4, 8, 0, 0)[ Paints ];
+			V->AddSlot().AutoHeight().Padding(4, 8, 0, 0)[ Text(TEXT("Color de la carrocería"), 16.f, Label2(), 0, true) ];
+			V->AddSlot().AutoHeight().Padding(4, 10, 0, 0)[ Paints ];
 			return V;
 		}
 		const TArray<FPart> Parts = MakeParts(T, GetModel(Car->Setup.Model));
