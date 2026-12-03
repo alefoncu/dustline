@@ -222,10 +222,23 @@ TSharedRef<SWidget> ADustlineCar::BuildGarageWidget()
 			const FLinearColor Cols[] = { FLinearColor(0.50f, 0.52f, 0.55f), FLinearColor(0.02f, 0.02f, 0.025f), FLinearColor(0.85f, 0.85f, 0.82f), FLinearColor(0.70f, 0.03f, 0.02f), FLinearColor(0.95f, 0.62f, 0.02f),
 				FLinearColor(0.03f, 0.17f, 0.07f), FLinearColor(0.02f, 0.10f, 0.45f), FLinearColor(0.95f, 0.20f, 0.01f) };
 			static const TCHAR* PaintNames[] = { TEXT("Plata"), TEXT("Negro"), TEXT("Blanco"), TEXT("Rojo"), TEXT("Amarillo"), TEXT("Verde"), TEXT("Azul"), TEXT("Naranja") };
-			int32 PaintI = 0;
-			for (const FLinearColor& C : Cols)
+			// primero los colores de fábrica de este modelo (así siempre hay uno marcado), luego la paleta común sin repetir
+			TArray<TPair<FLinearColor, FString>> Swatches;
+			const FDustlineModel& Md = GetModel(Car->Setup.Model);
+			for (int32 k = 0; k < 3; ++k)
 			{
-				const TCHAR* PName = PaintNames[PaintI++];
+				const FLinearColor F = Md.Colors[k];
+				bool bDup = false; for (const auto& Sw : Swatches) bDup |= FLinearColor::Dist(Sw.Key, F) < 0.02f;
+				if (!bDup) Swatches.Add({ F, k == 0 ? FString(TEXT("De serie")) : FString::Printf(TEXT("De serie %d"), k + 1) });
+			}
+			for (int32 k = 0; k < 8; ++k)
+			{
+				bool bDup = false; for (const auto& Sw : Swatches) bDup |= FLinearColor::Dist(Sw.Key, Cols[k]) < 0.02f;
+				if (!bDup) Swatches.Add({ Cols[k], PaintNames[k] });
+			}
+			for (const auto& Sw : Swatches)
+			{
+				const FLinearColor C = Sw.Key; const FString PName = Sw.Value;
 				FLinearColor Opaque = C; Opaque.A = 1.f;
 				Paints->AddSlot().AutoWidth().Padding(0, 0, 14, 0)
 				[ SNew(SButton).ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder")).ContentPadding(FMargin(0)).ToolTipText(FText::FromString(PName))
