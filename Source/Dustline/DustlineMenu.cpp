@@ -398,7 +398,7 @@ TSharedRef<SWidget> FDustlineMenu::BuildPage(int32 P)
 			Row(TEXT("Turbo"), Keys({ TEXT("Shift") })), Row(TEXT("Enderezar (mantener: campamento)"), Keys({ TEXT("R") })) }));
 		Add(Section(TEXT("Juego")));
 		Add(Group({ Row(TEXT("Cambiar de cámara"), Keys({ TEXT("C") })), Row(TEXT("Bloquear diferenciales"), Keys({ TEXT("B") })), Row(TEXT("Reductora (parado o muy despacio)"), Keys({ TEXT("L") })), Row(TEXT("Cambio manual: subir / bajar"), Keys({ TEXT("E"), TEXT("Q") })), Row(TEXT("Presión de neumáticos (normal / reducida / baja)"), Keys({ TEXT("T") })), Row(TEXT("Cabrestante: enganchar o soltar"), Keys({ TEXT("F") })),
-			Row(TEXT("Cabrestante: recoger / soltar cable"), Keys({ TEXT("V"), TEXT("X") })), Row(TEXT("Taller"), Keys({ TEXT("G") })), Row(TEXT("Mapa"), Keys({ TEXT("M") })), Row(TEXT("Pausa y menú"), Keys({ TEXT("Esc") })) }));
+			Row(TEXT("Cabrestante: recoger / soltar cable"), Keys({ TEXT("V"), TEXT("X") })), Row(TEXT("Taller"), Keys({ TEXT("G") })), Row(TEXT("Mapa"), Keys({ TEXT("M") })), Row(TEXT("Elegir objetivo (con el mapa abierto)"), Keys({ TEXT("\u2190"), TEXT("\u2192") })), Row(TEXT("Pausa y menú"), Keys({ TEXT("Esc") })) }));
 			Add(Section(TEXT("Mando")));
 			Add(Group({ Row(TEXT("Acelerar / frenar y marcha atrás"), Keys({ TEXT("RT"), TEXT("LT") }), TEXT("Gatillos analógicos: se dosifica el gas")), Row(TEXT("Girar"), Keys({ TEXT("Stick izq.") })),
 				Row(TEXT("Freno de mano / turbo"), Keys({ TEXT("A"), TEXT("X") })), Row(TEXT("Cámara / bloqueos"), Keys({ TEXT("Y"), TEXT("B") })),
@@ -623,7 +623,7 @@ TSharedRef<SWidget> FDustlineMenu::BuildHud()
 				+ SVerticalBox::Slot().AutoHeight().Padding(4, 0, 4, 14)
 				[ SNew(SHorizontalBox)
 					+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)[ Text(TEXT("Mapa"), 32.f, Label(), 1) ]
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[ Text(TEXT("Dorado: descubierto  \u00B7  anillo: objetivo  \u00B7  M o Esc para cerrar"), 16.f, Label2()) ] ]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[ Text(TEXT("\u2190 \u2192 elegir objetivo  \u00B7  M o Esc para cerrar"), 16.f, Label2()) ] ]
 				+ SVerticalBox::Slot().AutoHeight()
 				[ SNew(SBox).WidthOverride(820.f).HeightOverride(820.f)
 					[ SNew(SOverlay)

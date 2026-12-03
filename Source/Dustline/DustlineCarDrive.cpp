@@ -1166,6 +1166,25 @@ void ADustlineCar::Tick(float DeltaTime)
 	const bool bCanDrive = PC && !bPaused && !bShowcase && !bGarage && !(Menu.IsValid() && Menu->IsOpen());
 	auto Pressed = [PC](FKey Keyboard, FKey Pad) { return PC && (PC->WasInputKeyJustPressed(Keyboard) || PC->WasInputKeyJustPressed(Pad)); };
 	if (bCanDrive && Pressed(EKeys::M, EKeys::Gamepad_DPad_Up) && DustlineWorld::MapTexture()) bMapOpen = !bMapOpen;
+	// con el mapa abierto: ← → (A D, cruceta, LB RB) eligen el objetivo entre los puntos aún sin descubrir (del más cercano al más lejano)
+	if (bCanDrive && bMapOpen)
+	{
+		const int32 Dir = (Pressed(EKeys::Right, EKeys::Gamepad_DPad_Right) || Pressed(EKeys::D, EKeys::Gamepad_RightShoulder)) ? 1
+			: ((Pressed(EKeys::Left, EKeys::Gamepad_DPad_Left) || Pressed(EKeys::A, EKeys::Gamepad_LeftShoulder)) ? -1 : 0);
+		if (Dir != 0)
+		{
+			const TArray<DustlineWorld::FPoi>& Pl = DustlineWorld::Pois();
+			const FVector2D Me(GetActorLocation());
+			TArray<int32> Open; for (int32 i = 0; i < Pl.Num(); ++i) if (!Pl[i].bFound) Open.Add(i);
+			Open.Sort([&](int32 A, int32 B) { return FVector2D::DistSquared(Me, FVector2D(Pl[A].P)) < FVector2D::DistSquared(Me, FVector2D(Pl[B].P)); });
+			if (Open.Num() > 0)
+			{
+				const int32 Cur = Open.Find(ObjIdx);
+				ObjIdx = Open[Cur < 0 ? 0 : (Cur + Dir + Open.Num()) % Open.Num()];
+				DustlineUiSfx(EDustlineUi::Tick);
+			}
+		}
+	}
 	static const bool bPhysTest = FParse::Param(FCommandLine::Get(), TEXT("phystest"));
 	if (bPhysTest)
 	{
