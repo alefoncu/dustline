@@ -897,6 +897,8 @@ void ADustlineCar::BuildShellV2(FDustlineMeshBuilder& B)
 		const float xHead = xWt - 40.f, yDrv = -0.38f * D.Half;
 		const float zRoof = TopAt(xHead), zFloor = BotAt(xHead) + 14.f, zBelt = ShAt(xWb + 2.f);
 		const float zHead = FMath::Min(zRoof - 24.f, zFloor + 112.f), zSeat = zHead - 82.f, wIn = WAt(xHead) - 6.f;
+		if (St != 6)   // el crawler lleva su propio salpicadero, volante y asientos en la bañera: el habitáculo genérico los dejaría bajo el suelo
+		{
 		// salpicadero bajo la base del parabrisas, con el cuadro delante del conductor y la consola central
 		SB(SInterior, FVector(XB(xWb - 24.f), 0.f, zBelt - 16.f), FVector(22.f, wIn, 13.f), 0.25f, 8);
 		SB(SDark, FVector(XB(xWb - 44.f), yDrv, zBelt - 5.f), FVector(7.f, 17.f, 6.f), 0.35f, 8);
@@ -923,6 +925,7 @@ void ADustlineCar::BuildShellV2(FDustlineMeshBuilder& B)
 		SB(SInterior, FVector(XB(xHead - 85.f), 0.f, zSeat + 2.f), FVector(24.f, wIn - 10.f, 8.f), 0.3f, 8);
 		// retrovisor interior
 		SB(SDark, FVector(XB(xWt - 6.f), 0.f, zRoof - 12.f), FVector(1.5f, 11.f, 3.5f), 0.4f, 6);
+		}
 		FpvHead = FVector(XB(xHead) + D.XOff, yDrv, zHead);   // en ejes de la carrocería (sin el XOff del constructor)
 	}
 }
