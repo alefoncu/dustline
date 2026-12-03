@@ -5,6 +5,7 @@
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "GameFramework/PlayerStart.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/SkyLight.h"
 #include "Engine/ExponentialHeightFog.h"
@@ -59,13 +60,24 @@ void ADustlineWeather::BeginPlay()
 	for (TActorIterator<ALandscapeProxy> It(W); It; ++It) Lands.Add(*It);
 
 	FSim& S = Sim();
-	const uint32 Seed = (uint32)FDateTime::Now().GetTicks();
-	S.Init([W](float X, float Y)
+	const uint32 Seed0 = (uint32)FDateTime::Now().GetTicks();
+	FVector StartLoc = FVector::ZeroVector; bool bHasStart = false;
+	{ TActorIterator<APlayerStart> It(W); if (It) { StartLoc = It->GetActorLocation(); bHasStart = true; } }
+	FString Force0; const bool bForcedWx = FParse::Value(FCommandLine::Get(), TEXT("dweather="), Force0);
+	// la partida no debe empezar con el coche en barro, nieve o aguacero: se prueban hasta 8 semillas de clima
+	for (int32 Try = 0; Try < 8; ++Try)
 	{
-		FHitResult H;
-		if (W->LineTraceSingleByChannel(H, FVector(X, Y, 200000.f), FVector(X, Y, -200000.f), ECC_Visibility)) return (float)H.ImpactPoint.Z;
-		return -1e9f;
-	}, Seed);
+		S.Init([W](float X, float Y)
+		{
+			FHitResult H;
+			if (W->LineTraceSingleByChannel(H, FVector(X, Y, 200000.f), FVector(X, Y, -200000.f), ECC_Visibility)) return (float)H.ImpactPoint.Z;
+			return -1e9f;
+		}, Seed0 + (uint32)Try * 2654435761u);
+		if (bForcedWx || !bHasStart) break;
+		const FLocal L0 = WeatherAt((float)StartLoc.X, (float)StartLoc.Y);
+		UE_LOG(LogTemp, Display, TEXT("Clima de salida (intento %d): humedad %.2f nieve %.2f hielo %.2f lluvia %.2f"), Try, L0.Wet, L0.SnowM, L0.Ice, L0.Rain + L0.Snowfall);
+		if (L0.Wet < 0.45f && L0.SnowM < 0.03f && L0.Ice < 0.1f && L0.Rain + L0.Snowfall < 0.2f) break;
+	}
 	FString Force;
 	if (FParse::Value(FCommandLine::Get(), TEXT("dweather="), Force))
 	{
