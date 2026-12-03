@@ -23,7 +23,7 @@ namespace
 	{
 		TArray<FString> Tests; int32 Idx = -1; float T0 = 0.f; bool bInit = false;
 		FVector Origin; FRotator Rot; float SlopeDeg = 0.f; int32 Phase = 0;
-		float Dist = 0.f, Peak = 0.f, Sum = 0.f, A = 0.f, B = 0.f, LogT = 0.f; int32 N = 0; FVector P0;
+		float Dist = 0.f, Peak = 0.f, Sum = 0.f, A = 0.f, B = 0.f, LogT = 0.f, C = 0.f, Vzp = 0.f, Pmax = 0.f; int32 N = 0, E = 0; FVector P0;
 		bool bAbsOff = false, bTcOff = false;
 	} S;
 }
@@ -68,6 +68,20 @@ void ADustlineCar::ArenaBegin(const TCHAR* Cmd)
 		for (int32 k = 0; k < 7; ++k) Plank(-13000.f + k * 400.f, 0.3f, 6.f);
 		Plank(-10400.f, 0.4f, 12.f);
 	}
+	if (S.Tests.Contains(TEXT("jump")))
+	{
+		// rampa de 6 m a 15° (0,8 m de altura) en x=-90 m: el coche la toma a V0 km/h, vuela y aterriza en el plano
+		float RampDeg = 15.f; FParse::Value(Cmd, TEXT("aramp="), RampDeg);
+		const float Th = FMath::DegreesToRadians(RampDeg), Len = 600.f;
+		if (AStaticMeshActor* Rp = GetWorld()->SpawnActor<AStaticMeshActor>(C + FVector(-9000.f + Len * 0.5f * FMath::Cos(Th) + 15.f * FMath::Sin(Th), 0.f, 200.f + Len * 0.5f * FMath::Sin(Th) - 15.f * FMath::Cos(Th)), FRotator(RampDeg, 0.f, 0.f)))
+		{
+			Rp->GetStaticMeshComponent()->SetMobility(EComponentMobility::Movable);
+			Rp->GetStaticMeshComponent()->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
+			Rp->GetStaticMeshComponent()->SetWorldScale3D(FVector(Len / 100.f, 8.f, 0.3f));
+			Rp->GetStaticMeshComponent()->SetCollisionProfileName(TEXT("BlockAll"));
+			Rp->GetStaticMeshComponent()->SetVisibility(false);
+		}
+	}
 	S.Origin = C + S.Rot.RotateVector(FVector(-15000.f, 0.f, 200.f + ZCom + 22.f));
 	SetActorLocationAndRotation(S.Origin, S.Rot, false, nullptr, ETeleportType::TeleportPhysics);
 	UE_LOG(LogDustlineArena, Display, TEXT("AT inicio: superficie=%s pend=%.1f° wet=%.2f nieve=%.2f m neumático=%d tracción=%d masa=%.0f"), SurfName(TG.Surf), S.SlopeDeg, TG.Wet, TG.SnowM, Setup.TireType, Setup.Drive, Sp.Mass);
@@ -86,7 +100,7 @@ bool ADustlineCar::ArenaDrive(float Dt, float& Thr, float& Steer, bool& Hand)
 		Vel = FVector::ZeroVector; AngVel = FVector::ZeroVector;
 		for (FWheelPhys& W : Wh) { W.Omega = 0.f; W.Sink = 0.f; W.VsF = 0.f; W.Clog = 0.f; }
 		Gear = 1; Rpm = Sp.Idle; bStalled = false; TcCut = 1.f; TurboSpool = 0.f; ShiftT = 0.f; GearHold = 0.f; SteerAngle = 0.f;
-		S.Dist = S.Peak = S.Sum = S.A = S.B = 0.f; S.N = 0; S.Phase = 0; S.T0 = Clock; S.P0 = GetActorLocation();
+		S.Dist = S.Peak = S.Sum = S.A = S.B = S.C = S.Vzp = S.Pmax = 0.f; S.N = S.E = 0; S.Phase = 0; S.T0 = Clock; S.P0 = GetActorLocation();
 	};
 	if (!S.bInit) { S.bInit = true; S.Idx = 0; Reset(); }
 	if (S.Idx >= S.Tests.Num()) { UE_LOG(LogDustlineArena, Display, TEXT("AT FIN")); FPlatformMisc::RequestExit(false); return true; }
@@ -164,6 +178,38 @@ bool ADustlineCar::ArenaDrive(float Dt, float& Thr, float& Steer, bool& Hand)
 			Next();
 		}
 		if (Tt > 40.f) { UE_LOG(LogDustlineArena, Display, TEXT("AT bump: tiempo agotado (X=%.0f cm)"), X); Next(); }
+	}
+	else if (Name == TEXT("jump"))
+	{
+		// salto desde rampa: vuelo, aterrizaje (pico de aceleración vertical, topes de suspensión) y rebotes posteriores
+		float V0 = 50.f; FParse::Value(FCommandLine::Get(), TEXT("av0="), V0);
+		const float X = GetActorLocation().X - S.Origin.X + 15000.f - 9000.f - 6000.f;   // X relativo al plano; la rampa empieza en -9000
+		int32 Nc = 0; float Lmin = 1e9f, Ld = 0.f; for (const FWheelPhys& W : Wh) { Nc += W.Contact ? 1 : 0; Lmin = FMath::Min(Lmin, W.Length); Ld += W.Load; }
+		const float Az = Ld / ((float)Sp.Mass * 9.81f);   // carga total de las ruedas en g (1 = en reposo)
+		if (S.Phase == 0)
+		{
+			Thr = Cruise(V0);
+			if (X > -8700.f && Nc == 0 && Tt > 2.f) { S.Phase = 1; S.B = Tt; S.A = Kmh; S.Pmax = 0.f; }
+		}
+		else if (S.Phase == 1)
+		{
+			Thr = 0.f; S.Pmax = FMath::Max(S.Pmax, FMath::Abs(Pit));
+			if (Nc >= 2) { S.Phase = 2; S.C = Tt; S.Peak = 0.f; S.N = 0; S.E = 0; S.Sum = 1e9f; S.LogT = 0.f; }
+		}
+		else
+		{
+			Thr = 0.f; const float Ts = Tt - S.C;
+			if (Ts > 0.05f) { S.Peak = FMath::Max(S.Peak, FMath::Abs(Az)); }
+			S.Sum = FMath::Min(S.Sum, Lmin); S.Pmax = FMath::Max(S.Pmax, FMath::Abs(Pit));
+			if (Nc <= 1 && !S.E) { ++S.N; S.E = 1; } else if (Nc >= 3) S.E = 0;
+			if (FMath::Abs((float)Vel.Z) > 0.4f) S.LogT = Ts;
+			if (Ts > 4.f)
+			{
+				UE_LOG(LogDustlineArena, Display, TEXT("AT jump desde %.0f km/h: vuelo=%.2f s, carga máx. de ruedas=%.1f g, longitud mín. de suspensión=%.0f cm (reposo %.0f), rebotes=%d, cabeceo máx=%.0f°, asentado a los %.1f s"), S.A, S.C - S.B, S.Peak, S.Sum * 100.f, Sp.RestLen * 100.f, S.N, S.Pmax, S.LogT);
+				Next();
+			}
+		}
+		if (Tt > 30.f && S.Phase < 2) { UE_LOG(LogDustlineArena, Display, TEXT("AT jump: sin despegue (X=%.0f cm, fase %d)"), X, S.Phase); Next(); }
 	}
 	else if (Name == TEXT("pad"))
 	{
