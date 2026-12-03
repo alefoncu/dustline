@@ -458,6 +458,15 @@ void ChurnTick(float Dt, float Wet)
 	if (GChurn.Num() > 60000) GChurn.Empty();   // tope de memoria (~1 MB)
 }
 void ChurnClear() { GChurn.Empty(); }
+void ChurnClearAround(float X, float Y, float R)
+{
+	const float R2 = R * R;
+	for (auto It = GChurn.CreateIterator(); It; ++It)
+	{
+		const float Cx = ((int32)(It.Key() >> 32) + 0.5f) * 50.f, Cy = ((int32)(uint32)It.Key() + 0.5f) * 50.f;
+		if (FMath::Square(Cx - X) + FMath::Square(Cy - Y) < R2) It.RemoveCurrent();
+	}
+}
 int32 ChurnCells() { return GChurn.Num(); }
 float SoftWeight(const FGround& G)
 {

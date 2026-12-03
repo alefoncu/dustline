@@ -532,7 +532,7 @@ TSharedRef<SWidget> FDustlineMenu::BuildHud()
 							const float S = C->SlopeDeg;
 							if (S > 3.f) return FText::FromString(FString::Printf(TEXT("▲ Subida %d°"), FMath::RoundToInt(S)));
 							if (S < -3.f) return FText::FromString(FString::Printf(TEXT("▼ Bajada %d°"), FMath::RoundToInt(-S)));
-							return FText::FromString(TEXT("▬ Llano"));
+							return FText::FromString(TEXT("– Llano"));
 						}) ]
 					+ SVerticalBox::Slot().AutoHeight().Padding(0, 2, 0, 0)[ SNew(STextBlock).Font(Font(18.f)).ColorAndOpacity(Label2()).Text_Lambda([C]()
 						{

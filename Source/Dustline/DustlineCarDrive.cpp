@@ -320,6 +320,7 @@ void ADustlineCar::ResetUpright(bool bToCamp)
 	// restos sueltos de choques anteriores
 	for (TWeakObjectPtr<AActor>& D : Debris) if (AActor* A = D.Get()) A->Destroy();
 	Debris.Reset();
+	DustlineWorld::ChurnClearAround((float)Location.X, (float)Location.Y, 800.f);   // sin rodada previa: R saca de verdad del barro
 	Location.Z += ZCom + 80.f;
 	SetActorLocationAndRotation(Location, FRotator(0.f, Yaw, 0.f), false, nullptr, ETeleportType::TeleportPhysics);
 	Vel = FVector::ZeroVector; AngVel = FVector::ZeroVector;

@@ -42,6 +42,7 @@ namespace DustlineWorld
 	void ChurnAdd(float Xcm, float Ycm, float Amount);
 	void ChurnTick(float Dt, float Wet);          // el suelo se asienta despacio con tiempo seco; mojado se queda batido
 	void ChurnClear();
+	void ChurnClearAround(float Xcm, float Ycm, float RadiusCm);   // deja intacto el suelo de una zona (recuperar el coche con R)
 	int32 ChurnCells();
 	float SoftWeight(const FGround& G);           // 0..1: cuánto de este suelo se deforma (barro, arena, nieve, tierra, hierba)
 	/** El suelo batido es más blando: se hunde más, excava más, agarra menos y frena más. */
