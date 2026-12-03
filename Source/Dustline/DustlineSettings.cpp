@@ -46,6 +46,11 @@ void ReapplyCritical(UWorld* World)
 	const bool bGI = ForceGI >= 0 ? ForceGI > 0 : GetQuality() >= 2;
 	GEngine->Exec(World, bGI ? TEXT("r.DynamicGlobalIlluminationMethod 2") : TEXT("r.DynamicGlobalIlluminationMethod 0"));
 	if (bGI) { GEngine->Exec(World, TEXT("r.SSGI.Quality 2")); GEngine->Exec(World, TEXT("r.SSGI.HalfRes 1")); }
+	if (GetQuality() >= 3)   // "Máxima" usa 10 cascadas de sombra y una rejilla de niebla muy fina: casi no se nota y cuesta ~6 fps
+	{
+		GEngine->Exec(World, TEXT("r.Shadow.CSM.MaxCascades 4"));
+		GEngine->Exec(World, TEXT("r.VolumetricFog.GridPixelSize 16")); GEngine->Exec(World, TEXT("r.VolumetricFog.GridSizeZ 64"));
+	}
 	GEngine->Exec(World, TEXT("r.ReflectionMethod 2"));
 	GEngine->Exec(World, TEXT("r.Tonemapper.Sharpen 0.45"));   // la escala de render < 100 % y el TSR suavizan la imagen: un poco de nitidez la devuelve
 }
