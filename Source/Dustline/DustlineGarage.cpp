@@ -301,7 +301,7 @@ TSharedRef<SWidget> ADustlineCar::BuildGarageWidget()
 
 	TSharedRef<SWidget> Stats = SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight()[ SNew(SHorizontalBox)
-			+ SHorizontalBox::Slot().FillWidth(1.f).Padding(0, 0, 6, 0)[ Tile(TEXT("Potencia (con turbo)"), [Car]() { return Car->GarageStats().PeakHP; }, [](float V) { return FString::Printf(TEXT("%.0f CV"), V); }) ]
+			+ SHorizontalBox::Slot().FillWidth(1.f).Padding(0, 0, 6, 0)[ Tile(Car->Setup.bElectric ? TEXT("Potencia") : TEXT("Potencia (con turbo)"), [Car]() { return Car->GarageStats().PeakHP; }, [](float V) { return FString::Printf(TEXT("%.0f CV"), V); }) ]
 			+ SHorizontalBox::Slot().FillWidth(1.f).Padding(6, 0, 0, 0)[ Tile(TEXT("Peso"), [Car]() { return Car->GarageStats().Mass; }, [](float V) { return FString::Printf(TEXT("%.0f kg"), V); }) ] ]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 10, 0, 0)[ SNew(SHorizontalBox)
 			+ SHorizontalBox::Slot().FillWidth(1.f).Padding(0, 0, 6, 0)[ Tile(TEXT("Velocidad máxima"), [Car, St]() { const float V2 = Car->GarageStats().VMaxKmh; return St->Units == 1 ? V2 * 0.621371f : V2; }, [St](float V) { return St->Units == 1 ? FString::Printf(TEXT("%.0f mph"), V) : FString::Printf(TEXT("%.0f km/h"), V); }) ]
