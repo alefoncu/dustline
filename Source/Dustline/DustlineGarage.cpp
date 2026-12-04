@@ -94,7 +94,7 @@ TArray<FPart> MakeParts(int32 Cat, const FDustlineModel& M)
 		const bool bEl0 = M.Electric;
 		Add(TEXT("Original"), TEXT("Motor de fábrica  ·  ") + (bEl0 ? ElecDesc(Stock) : EngDesc(Stock)), [Stock, bEl0](FDustlineSetup& S) { S.EngineCC = Stock; S.bElectric = bEl0; if (bEl0) S.Turbo = 0.f; }, [Stock, bEl0](const FDustlineSetup& S) { return Eq(S.EngineCC, Stock) && S.bElectric == bEl0; });
 		struct E { const TCHAR* N; float CC; };
-		for (const E& e : { E{ TEXT("Compacto"), 1600.f }, E{ TEXT("Turismo"), 2400.f }, E{ TEXT("Deportivo V6"), 3200.f }, E{ TEXT("V8 todoterreno"), 4000.f }, E{ TEXT("V8 alto rendimiento"), 5700.f }, E{ TEXT("V8 competición"), 7000.f }, E{ TEXT("V10 extremo"), 9000.f } })
+		for (const E& e : { E{ TEXT("Compacto"), 1600.f }, E{ TEXT("Turismo"), 2400.f }, E{ TEXT("Deportivo V6"), 3200.f }, E{ TEXT("V8 todoterreno"), 4000.f } })
 		{ const float CC = e.CC; Add(e.N, EngDesc(CC), [CC](FDustlineSetup& S) { S.EngineCC = CC; S.bElectric = false; }, [CC](const FDustlineSetup& S) { return Eq(S.EngineCC, CC) && !S.bElectric; }); }
 		struct Ev { const TCHAR* N; float Kw; };
 		for (const Ev& e : { Ev{ TEXT("Motor eléctrico"), 130.f } })
