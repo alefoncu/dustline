@@ -128,6 +128,21 @@ void ADustlineCar::BuildBuggyBody(FDustlineMeshBuilder& B)
 		for (int32 k = -1; k <= 1; k += 2) B.SuperBox(SInterior, FVector(-30.f, s * 23.f + k * 15.f, gc + 45.f), FVector(6.f, 3.5f, 25.f), 0.4f, 6);   // laterales del baquet
 	}
 	B.SuperBox(SDark, FVector(-8.f, 0.f, gc + 29.f), FVector(24.f, 7.f, 9.f), 0.35f, 8);
+
+	// --- piloto: mono, casco con visera, brazos al volante y piernas a los pedales (asiento izquierdo) ---
+	{
+		const float py = -23.f;
+		B.TubeVar(SAccent, { FVector(-20.f, py, gc + 34.f), FVector(-24.f, py, gc + 66.f) }, 9.f, 10.f, 10, true);                 // torso
+		B.TubeVar(SAccent, { FVector(-18.f, py - 6.f, gc + 34.f), FVector(8.f, py - 6.f, gc + 40.f), FVector(30.f, py - 6.f, gc + 24.f) }, 5.8f, 4.4f, 8, true);   // pierna izquierda
+		B.TubeVar(SAccent, { FVector(-18.f, py + 6.f, gc + 34.f), FVector(8.f, py + 6.f, gc + 40.f), FVector(30.f, py + 6.f, gc + 24.f) }, 5.8f, 4.4f, 8, true);   // pierna derecha
+		B.Tube(SAccent, { FVector(-24.f, py - 12.f, gc + 64.f), FVector(-4.f, py - 13.f, gc + 66.f), FVector(15.f, py - 8.f, gc + 80.f) }, 3.4f, 8);   // brazos
+		B.Tube(SAccent, { FVector(-24.f, py + 12.f, gc + 64.f), FVector(-4.f, py + 13.f, gc + 66.f), FVector(15.f, py + 8.f, gc + 86.f) }, 3.4f, 8);
+		B.Sphere(SRubber, FVector(15.f, py - 8.f, gc + 80.f), 3.8f, 8); B.Sphere(SRubber, FVector(15.f, py + 8.f, gc + 86.f), 3.8f, 8);   // guantes
+		B.Sphere(SRubber, FVector(32.f, py - 6.f, gc + 23.f), 4.6f, 8); B.Sphere(SRubber, FVector(32.f, py + 6.f, gc + 23.f), 4.6f, 8);   // botas
+		B.Tube(SAccent, { FVector(-23.f, py, gc + 66.f), FVector(-23.f, py, gc + 73.f) }, 3.5f, 8);                                         // cuello
+		B.Sphere(SPaint, FVector(-22.f, py, gc + 82.f), 10.5f, 14);                                                                       // casco
+		B.SuperBox(SGlass, FVector(-13.f, py, gc + 82.f), FVector(2.5f, 8.f, 3.2f), 0.5f, 8);                                             // visera
+	}
 	B.SuperBox(SDark, FVector(40.f, 0.f, gc + 60.f), FVector(9.f, 62.f, 9.f), 0.35f, 8);
 	B.Cylinder(SDark, FVector(32.f, -23.f, gc + 66.f), FVector(-0.7f, 0.f, 0.7f), 1.7f, 24.f, 8, true);
 	B.Torus(SDark, FVector(15.f, -23.f, gc + 83.f), FVector(0.7f, 0.f, 0.7f), 9.f, 1.7f, 20, 6);
