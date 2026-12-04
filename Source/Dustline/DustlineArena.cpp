@@ -236,7 +236,7 @@ bool ADustlineCar::ArenaDrive(float Dt, float& Thr, float& Steer, bool& Hand)
 			const float Ts = Tt - S.B; S.LogT += Dt;
 			if (Ts < 0.8f) { Steer = -0.8f; Hand = Ts > 0.1f; Thr = 0.5f; }
 			else { Steer = FMath::Clamp(-Beta * 0.04f, -1.f, 1.f) * -1.f; Thr = Ts < 2.5f ? 0.7f : 0.3f; }   // contravolante hacia el lado de la deriva
-			if (S.LogT > 0.25f) { S.LogT = 0.f; UE_LOG(LogDustlineArena, Display, TEXT("AT drift ts=%.2f v=%.0f deriva=%.0f° guiñada=%.0f°/s volante=%.2f mano=%d slipTr=%.2f/%.2f"), Ts, Kmh, Beta, FMath::RadiansToDegrees(Yawr), Steer, Hand ? 1 : 0, Wh[2].Slip, Wh[3].Slip); }
+			if (S.LogT > 0.25f) { S.LogT = 0.f; UE_LOG(LogDustlineArena, Display, TEXT("AT drift ts=%.2f v=%.0f deriva=%.0f° guiñada=%.0f°/s volante=%.2f mano=%d slipTr=%.2f/%.2f z=%.1f vz=%.1f cont=%d%d%d%d x=%.0f"), Ts, Kmh, Beta, FMath::RadiansToDegrees(Yawr), Steer, Hand ? 1 : 0, Wh[2].Slip, Wh[3].Slip, (GetActorLocation().Z - 200000.0) / 100.0, Vel.Z, Wh[0].Contact, Wh[1].Contact, Wh[2].Contact, Wh[3].Contact, (GetActorLocation().X - S.Origin.X) / 100.0); }
 			if (Ts > 6.f) Next();
 		}
 	}
