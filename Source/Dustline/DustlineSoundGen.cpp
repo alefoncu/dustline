@@ -225,6 +225,16 @@ void FDustlineSoundGen::Render(const FDustlineSoundParams& P, float* Out, int N)
 		Turbo += BlowBp.Run(Noise()) * Blow * 0.6f; Blow *= std::exp(-1.f / (SR * 0.32f)); BlowF = std::max(1400.f, BlowF * 0.99996f);
 		const float EngGain = 0.24f * (0.55f + 0.45f * Load) * (0.6f + 0.4f * std::min(RpmN * 1.6f, 1.2f));
 		float EngineOut = (Soft(Eng * EngGain * 2.2f) * 0.45f + Knock + Intake + Whine) * On + Turbo;
+		if (P.bElectric)
+		{
+			// motor eléctrico: tono limpio que sube con las vueltas (campo giratorio), armónico del inversor y silbido de la reductora; nada de explosiones
+			const float F1 = 55.f + Rpm * (4.f / 60.f) * 1.35f, Amp = (0.10f + 0.90f * Load) * Clamp01(Rpm / 500.f) * (0.35f + 0.65f * std::min(RpmN * 1.5f, 1.f));
+			ElecPh1 += 2.f * kPi * F1 / SR; if (ElecPh1 > 2.f * kPi) ElecPh1 -= 2.f * kPi;
+			ElecPh2 += 2.f * kPi * (F1 * 2.01f) / SR; if (ElecPh2 > 2.f * kPi) ElecPh2 -= 2.f * kPi;
+			ElecPh3 += 2.f * kPi * (310.f + Rpm * 0.16f + Load * 140.f) / SR; if (ElecPh3 > 2.f * kPi) ElecPh3 -= 2.f * kPi;
+			const float Tone = std::sin(ElecPh1) * 0.55f + std::sin(ElecPh2) * 0.22f * (0.3f + Load) + std::sin(ElecPh3) * 0.10f * Load + Noise() * 0.018f * Load;
+			EngineOut = Soft(Tone * Amp * 0.9f) * 0.28f * On;
+		}
 
 		// ---------------- ruedas y suelo ----------------
 		const float Spin = Clamp01(Sm[5]), Gr = Clamp01(Sm[6]), Mud = Clamp01(Sm[7]), Snow = Clamp01(Sm[8]), Grass = Clamp01(Sm[9]), Hard = Clamp01(Sm[10]);

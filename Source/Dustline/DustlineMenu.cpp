@@ -105,6 +105,7 @@ namespace
 	/** Motor en pocas palabras: "4.0 V8 Turbo", "2.0 L4", "6.5 V12 Biturbo". */
 	FString EngineLabel(const FDustlineSetup& S)
 	{
+		if (S.bElectric) return FString::Printf(TEXT("Eléctrico %.0f kW"), S.EngineCC * 0.065f * 0.7457f);
 		const int32 Cyl = ADustlineCar::EngineCylinders(S.EngineCC);
 		const FString Layout = Cyl <= 3 ? FString::Printf(TEXT("%d cil."), Cyl) : (Cyl <= 5 ? FString::Printf(TEXT("L%d"), Cyl) : FString::Printf(TEXT("V%d"), Cyl));
 		const TCHAR* Tb = S.Turbo > 1.6f ? TEXT(" Biturbo") : (S.Turbo > 0.05f ? TEXT(" Turbo") : TEXT(""));
@@ -483,7 +484,7 @@ TSharedRef<SWidget> FDustlineMenu::BuildHud()
 				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[ SNew(STextBlock).Font(Font(96.f, 1)).ColorAndOpacity(Label()).Text_Lambda([Speed]() { return FText::FromString(FString::FromInt(FMath::RoundToInt(Speed()))); }) ]
 				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, -6, 0, 0)[ SNew(STextBlock).Font(Font(20.f)).ColorAndOpacity(Label2()).Text_Lambda([S]() { return FText::FromString(S->Units == 1 ? TEXT("mph") : TEXT("km/h")); }) ]
 				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 10, 0, 0)[ SNew(STextBlock).Font(Font(26.f, 1)).ColorAndOpacity(Label()).Text_Lambda([C]()
-					{ if (!C) return FText(); return FText::FromString(C->Gear < 0 ? FString(TEXT("R")) : (C->Gear == 0 ? FString(TEXT("N")) : FString::Printf(TEXT("%dª"), C->Gear))); }) ] ] ],
+					{ if (!C) return FText(); return FText::FromString(C->Gear < 0 ? FString(TEXT("R")) : (C->Gear == 0 ? FString(TEXT("N")) : (C->Sp.bElectric ? FString(TEXT("D")) : FString::Printf(TEXT("%dª"), C->Gear)))); }) ] ] ],
 		40.f, FMargin(18, 16, 18, 10));
 
 	// avisos urgentes (solo cuando pasan): arriba en el centro, debajo de los mensajes

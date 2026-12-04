@@ -32,7 +32,7 @@ void ADustlineCar::BuildBody()
 	KBody->SetStaticMesh(nullptr);
 	FDustlineMeshBuilder B;
 	const int32 St = GetModel(Setup.Model).Style;
-	if (St == 4) BuildBuggyBody(B); else BuildShellV2(B);
+	if (St == 4) BuildBuggyBody(B); else if (St == 7) BuildGolfBody(B); else BuildShellV2(B);
 	B.Subdivide(14.f);   // chapa con vértices cada ~14 cm: así se puede abollar
 	B.Build(Body, Mats, false);
 	SnapshotBody();
@@ -176,6 +176,85 @@ void ADustlineCar::BuildBuggyBody(FDustlineMeshBuilder& B)
 		B.SuperBox(SInterior, FVector(-16.f, 0.f, zk + 9.f), FVector(16.f, 38.f, 9.f), 0.35f, 8);
 	}
 	(void)L;
+}
+
+// ---------------------------------------------------------------- carrito de golf: estructura abierta, techo sobre cuatro postes, banco corrido y cubierta de baterías
+void ADustlineCar::BuildGolfBody(FDustlineMeshBuilder& B)
+{
+	const FDustlineModel& M = GetModel(Setup.Model);
+	const float L = M.L, zT = BodyH(), gc = GroundClearance(), R = Setup.TireRadiusM * 100.f, Wd = Setup.TireWidthM * 100.f;
+	const float xN = 0.5f * L, xRe = -0.5f * L, hw = 0.5f * M.W;
+	const FTransform Keep = B.Xf;
+
+	// --- chasis, suelo y carrocería baja (morro, cubierta trasera de baterías, umbrales) ---
+	B.SuperBox(SDark, FVector(0.f, 0.f, gc + 6.f), FVector(0.5f * L - 14.f, hw - 12.f, 3.f), 0.3f, 8);
+	B.SuperBox(SPaint, FVector(xN - 34.f, 0.f, gc + 26.f), FVector(32.f, hw - 2.f, 15.f), 0.45f, 10);                  // morro
+	B.SuperBox(SPaint, FVector(xN - 60.f, 0.f, gc + 44.f), FVector(8.f, hw - 12.f, 4.f), 0.5f, 8);                      // tapa del salpicadero
+	B.SuperBox(SPaint, FVector(xRe + 44.f, 0.f, gc + 30.f), FVector(42.f, hw - 4.f, 19.f), 0.4f, 10);                   // cubierta trasera
+	B.SuperBox(SDark, FVector(xRe + 44.f, 0.f, gc + 50.5f), FVector(38.f, hw - 12.f, 0.8f), 0.3f, 6);                   // alfombrilla de la cubierta
+	for (int32 s = -1; s <= 1; s += 2)
+	{
+		B.SuperBox(SDark, FVector(-4.f, s * (hw - 6.f), gc + 12.f), FVector(48.f, 5.f, 2.2f), 0.35f, 8);                // estribo
+		B.SuperBox(SPaint, FVector(-4.f, s * (hw - 3.f), gc + 20.f), FVector(48.f, 2.f, 7.f), 0.4f, 8);                 // faldón lateral
+	}
+	// guardabarros sobre las cuatro ruedas
+	for (int32 i = 0; i < 4; ++i)
+	{
+		const FVector WP = WheelPos(i); const float side = (i % 2) == 0 ? -1.f : 1.f;
+		const float y0 = FMath::Abs(WP.Y) - Wd * 0.5f - 4.f, y1 = FMath::Abs(WP.Y) + Wd * 0.5f + 3.f;
+		ArcBand(B, SPaint, WP.X, R, side, R + 3.f, R + 5.5f, y0, y1, 0.12f, PI - 0.12f, 16);
+	}
+
+	// --- parabrisas, postes y techo ---
+	const float zr = zT - 3.f, xF = xN - 76.f, xB = xRe + 36.f;
+	for (int32 s = -1; s <= 1; s += 2)
+	{
+		B.Tube(SMetal, { FVector(xF, s * (hw - 8.f), gc + 44.f), FVector(xF - 6.f, s * (hw - 8.f), zr) }, 1.7f, 8);                // poste delantero
+		B.Tube(SMetal, { FVector(xB, s * (hw - 8.f), gc + 52.f), FVector(xB, s * (hw - 8.f), zr) }, 1.7f, 8);                     // poste trasero
+	}
+	B.SuperBox(SPaint, FVector(0.5f * (xF + xB) - 4.f, 0.f, zT - 1.f), FVector(0.5f * (xF - xB) + 14.f, hw - 4.f, 1.6f), 0.7f, 10);   // techo
+	B.Xf = FTransform(FRotator(14.f, 0.f, 0.f), FVector(xF - 2.f, 0.f, gc + 66.f)) * Keep;
+	B.Box(SGlass, FVector(0.f), FVector(0.5f, hw - 12.f, 21.f));                                                                 // parabrisas
+	B.Xf = Keep;
+	B.Tube(SMetal, { FVector(xF - 1.f, -(hw - 10.f), gc + 45.f), FVector(xF - 1.f, hw - 10.f, gc + 45.f) }, 0.9f, 6);
+
+	// --- interior: banco corrido, respaldo, salpicadero, volante, palanca y asidero ---
+	FpvHead = FVector(-22.f, -22.f, gc + 86.f);
+	B.SuperBox(SInterior, FVector(-18.f, 0.f, gc + 28.f), FVector(17.f, hw - 14.f, 5.f), 0.5f, 8);                          // asiento
+	B.Xf = FTransform(FRotator(-8.f, 0.f, 0.f), FVector(-38.f, 0.f, gc + 52.f)) * Keep;
+	B.SuperBox(SInterior, FVector(0.f), FVector(4.f, hw - 14.f, 20.f), 0.5f, 8);                                                  // respaldo
+	B.Xf = Keep;
+	B.SuperBox(SDark, FVector(xF + 12.f, 0.f, gc + 44.f), FVector(6.f, hw - 16.f, 5.f), 0.35f, 8);                           // salpicadero
+	B.Cylinder(SDark, FVector(xF + 14.f, -22.f, gc + 50.f), FVector(-0.6f, 0.f, 0.8f), 1.5f, 22.f, 8, true);                // columna
+	B.Torus(SDark, FVector(xF + 4.f, -22.f, gc + 64.f), FVector(0.65f, 0.f, 0.75f), 9.f, 1.5f, 20, 6);                       // volante
+	B.Tube(SChrome, { FVector(xF + 10.f, 14.f, gc + 49.f), FVector(xF + 6.f, 14.f, gc + 58.f) }, 0.9f, 6);                    // palanca D/N/R
+	B.Tube(SRubber, { FVector(-30.f, hw - 12.f, gc + 38.f), FVector(-30.f, hw - 12.f, gc + 66.f), FVector(-26.f, hw - 12.f, gc + 66.f) }, 0.9f, 6);   // asidero
+	B.SuperBox(SDark, FVector(xF + 22.f, -22.f, gc + 16.f), FVector(3.f, 4.f, 1.f), 0.3f, 6);                                  // pedal
+	B.SuperBox(SDark, FVector(xF + 22.f, -12.f, gc + 16.f), FVector(3.f, 3.f, 1.f), 0.3f, 6);
+
+	// --- frontal y trasero: faros, intermitentes, defensas ---
+	for (int32 s = -1; s <= 1; s += 2)
+	{
+		B.SuperBox(SLight, FVector(xN - 2.f, s * 34.f, gc + 28.f), FVector(1.6f, 8.f, 4.5f), 0.5f, 8);
+		B.SuperBox(SAmber, FVector(xN - 3.f, s * 48.f, gc + 22.f), FVector(1.2f, 2.5f, 2.f), 0.6f, 6);
+		B.SuperBox(STail, FVector(xRe + 0.5f, s * (hw - 10.f), gc + 36.f), FVector(1.2f, 3.f, 6.f), 0.5f, 6);
+	}
+	B.SuperBox(SChrome, FVector(xN - 1.5f, 0.f, gc + 20.f), FVector(1.f, 14.f, 2.5f), 0.5f, 6);                                  // rejilla
+	B.SuperBox(SDark, FVector(xN - 2.f, 0.f, gc + 9.f), FVector(3.5f, hw - 6.f, 3.f), 0.5f, 8);                                // defensa delantera
+	B.SuperBox(SDark, FVector(xRe + 2.f, 0.f, gc + 10.f), FVector(3.5f, hw - 6.f, 3.f), 0.5f, 8);                              // defensa trasera
+	B.Box(SDark, FVector(xRe + 0.3f, 0.f, gc + 28.f), FVector(0.4f, 10.f, 4.f));                                                  // matrícula
+
+	// --- opcional: portaequipajes sobre el techo con dos bidones ---
+	if (Setup.bRack)
+	{
+		const float zk = zT + 2.f, ha = hw - 10.f, xa = xB + 4.f, xb = xF - 6.f;
+		for (int32 s = -1; s <= 1; s += 2)
+		{
+			B.Tube(SRubber, { FVector(xa, s * ha, zk + 6.f), FVector(xb, s * ha, zk + 6.f) }, 1.0f, 6);
+			for (float xq : { xa, 0.5f * (xa + xb), xb }) B.Tube(SRubber, { FVector(xq, s * ha, zk), FVector(xq, s * ha, zk + 6.f) }, 0.9f, 6);
+			B.SuperBox(SAccent, FVector(0.5f * (xa + xb), s * 18.f, zk + 14.f), FVector(8.f, 6.f, 12.f), 0.2f, 6);
+		}
+	}
 }
 
 void ADustlineCar::BuildWheels()

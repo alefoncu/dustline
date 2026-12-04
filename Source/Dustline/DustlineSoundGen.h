@@ -10,7 +10,7 @@ struct FDustlineSoundParams
 {
 	float Rpm = 850.f, Load = 0.f, Spool = 0.f, Speed = 0.f;   // Speed en m/s
 	float Redline = 6000.f;
-	int Cyl = 6; bool bDiesel = false, bEngineOn = true;
+	int Cyl = 6; bool bDiesel = false, bEngineOn = true, bElectric = false;   // eléctrico: zumbido del inversor y la reductora en vez de explosiones
 	float Screech = 0.f;      // neumático que patina en suelo duro (asfalto, roca, tierra seca) 0..1
 	float Spin = 0.f;         // ruedas que patinan en suelo suelto (grava, barro, nieve) 0..1
 	float Gravel = 0.f, Mud = 0.f, Snow = 0.f, Grass = 0.f, Hard = 0.f;   // peso de cada suelo bajo las ruedas
@@ -85,6 +85,7 @@ private:
 	FPulse Pulses[24]; int PulseW = 0;
 	DustlineSnd::FPipe Header[2], Tail[2];
 	DustlineSnd::FBiquad Muffler[2], Chamber[2], MufLp2[2], ExhHp, Presence, BedHp, BedHp2, IntakeBp, KnockBp, TurboBp, BlowBp;
+	float ElecPh1 = 0.f, ElecPh2 = 0.f, ElecPh3 = 0.f;
 	float KnockEnv = 0.f, Blow = 0.f, BlowF = 3000.f, Pop = 0.f, TurboPh = 0.f, WhinePh = 0.f, IntakeEnv = 0.f;
 
 	// ---- ruedas y suelo ----

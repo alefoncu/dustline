@@ -27,20 +27,43 @@ struct FDustlineSetup
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Ballast = 0.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bSnorkel = false;     // toma de aire a la altura del techo
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bRack = false;        // baca con bidones, rueda y barra de luz
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bElectric = false;    // motor eléctrico (EngineCC pasa a ser la potencia equivalente: hp = cc * 0,065; sin turbo)
 };
 
 struct FDustlineModel
 {
 	const TCHAR* Name; int32 Style; float L, W, H, Wheelbase; float Mass, CC, Turbo, Radius, Width, Travel, Stiff; int32 Tire, Drive;
 	FLinearColor Colors[3];
+	bool Electric = false;   // de fábrica lleva motor eléctrico
 };
 
-// factor de velocidad punta: el crawler va con reductoras muy cortas, el Panda con caja corta, y quien monta más potencia que la de serie
-// alarga la relación final (la punta crece con la raíz cúbica de la potencia: la resistencia aerodinámica crece con v^3)
-inline float DustlineTopFactor(const FDustlineModel& M, float CC, float Turbo)
+// Potencia punta (hp) de un motor: cc*0,065 por 1+0,5*turbo (eléctrico: sin turbo), con un tope suave. Sin tope el taller llegaba a
+// 1.460 hp (9 L + 3 turbos), 15 veces el coche más modesto; con él las configuraciones extremas se quedan en ~600 hp.
+inline float DustlinePeakHp(float CC, float Turbo, bool bElectric = false)
 {
-	const float Style = M.Style == 2 ? 0.8f : (M.Style == 6 ? 0.5f : 1.f);
-	const float Stock = M.CC * (1.f + 0.5f * M.Turbo), Now = CC * (1.f + 0.5f * Turbo);
+	const float Raw = CC * 0.065f * (bElectric ? 1.f : (1.f + 0.5f * Turbo));
+	return Raw <= 250.f ? Raw : 250.f + 350.f * (1.f - FMath::Exp(-(Raw - 250.f) / 350.f));
+}
+// factor que lleva la potencia sin tope (cc*0,065, antes del turbo) a la real
+inline float DustlinePowerScale(float CC, float Turbo, bool bElectric = false)
+{
+	const float Raw = CC * 0.065f * (bElectric ? 1.f : (1.f + 0.5f * Turbo));
+	return Raw > 1e-3f ? DustlinePeakHp(CC, Turbo, bElectric) / Raw : 1.f;
+}
+// masa del tren motriz respecto al de serie (kg): el motor de combustión pesa ~1 kg/hp más el turbo; el eléctrico, batería (60 kg + 1,8 kg/hp)
+inline float DustlineEngineMassDelta(const FDustlineModel& M, float CC, float Turbo, bool bElectric)
+{
+	auto Mass = [](float Cc, float Tb, bool bEl) { return bEl ? 60.f + 1.8f * Cc * 0.065f : Cc * 0.065f + Tb * 30.f; };
+	return Mass(CC, Turbo, bElectric) - Mass(M.CC, M.Turbo, M.Electric);
+}
+
+// factor de velocidad punta: el crawler va con reductoras muy cortas, el Panda con caja corta, el carrito de golf limitado a ~30 km/h,
+// y quien monta más potencia que la de serie alarga la relación final (la punta crece con la raíz cúbica de la potencia: la
+// resistencia aerodinámica crece con v^3)
+inline float DustlineTopFactor(const FDustlineModel& M, float CC, float Turbo, bool bElectric = false)
+{
+	const float Style = M.Style == 2 ? 0.8f : (M.Style == 6 ? 0.36f : (M.Style == 7 ? 0.4f : 1.f));
+	const float Stock = DustlinePeakHp(M.CC, M.Turbo, M.Electric), Now = DustlinePeakHp(CC, Turbo, bElectric);
 	const float Power = FMath::Clamp(FMath::Pow(FMath::Max(Now, 1.f) / FMath::Max(Stock, 1.f), 1.f / 3.f), 1.f, 1.7f);
 	return Style * Power;
 }
@@ -220,7 +243,7 @@ private:
 	{
 		float Mass, HP, FMax, VMaxGear, SpringK, SpringC, RestLen, R, Width, Inertia[3], Cd;
 		float TPeak, Redline, Idle, Gears[7], Final, Low, Reverse, WheelI, EngI, BrakeT, HandT, CdA, Arb, BodyBot, BodyTop, BodyL, BodyW, IntakeZ;
-		int32 NGears; bool bDiesel, bHasLow;
+		int32 NGears; bool bDiesel, bHasLow, bElectric;
 	} Sp;
 	float ShiftT = 0.f, GearHold = 0.f, Clutch = 1.f, StallT = 0.f; int32 SubStep = 0;
 	FVector2D WaterFlow = FVector2D::ZeroVector; float WaterZ = -1e9f; bool bInWater = false, bNearWater = false;
@@ -283,6 +306,7 @@ private:
 	FString LogLine; float LogT = 0.f; float FpsAcc = 0.f; int32 FpsN = 0;
 	void BuildBody(); void BuildWheels(); void BuildSuspension(); void BuildEngine();
 	void BuildShellV2(FDustlineMeshBuilder& B); void BuildBuggyBody(FDustlineMeshBuilder& B);
+	void BuildGolfBody(FDustlineMeshBuilder& B);
 	float BodyH() const; void BuildBodyKen();
 	UMaterialInstanceDynamic* MakeMat(const TCHAR* BasePath, const FLinearColor& Color, float Metallic, float Roughness);
 	UPROPERTY(Transient) TMap<int32, UMaterialInterface*> Mats;

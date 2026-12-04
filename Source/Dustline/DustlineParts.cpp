@@ -117,8 +117,15 @@ void ADustlineCar::BuildSuspension()
 			B.SuperBox(SMetal, FVector(0.5f * (xF + xR), s * (yr + 3.7f), z0), FVector(0.5f * (xF - xR) + 38.f, 0.3f, 3.5f), 0.25f, 4);
 		}
 		for (float x : { xF + 20.f, 0.5f * (xF + xR), xR - 10.f }) B.SuperBox(SDark, FVector(x, 0, z0), FVector(3.5f, yr, 3.6f), 0.25f, 6);
-		if (St == 6)   // crawler: sin depósito ni silenciador colgando (van bajo el asiento); en su lugar, una placa de protección bajo el chasis
+		if (St == 6 || Setup.bElectric)   // crawler y eléctricos: sin depósito ni silenciador; una placa de protección bajo el chasis (en los eléctricos, sobre la batería)
+		{
 			B.SuperBox(SMetal, FVector(0.5f * (xF + xR), 0, gc + 0.8f), FVector(0.5f * (xF - xR) * 0.62f, yr + 5.f, 1.1f), 0.3f, 6);
+			if (Setup.bElectric)   // paquete de baterías entre ejes
+			{
+				B.SuperBox(SDark, FVector(0.5f * (xF + xR), 0, gc + 6.f), FVector(0.5f * (xF - xR) * 0.55f, yr * 0.85f, 4.6f), 0.35f, 8);
+				for (int32 k = -2; k <= 2; ++k) B.Box(SMetal, FVector(0.5f * (xF + xR) + k * 0.5f * (xF - xR) * 0.2f, 0, gc + 10.9f), FVector(0.4f, yr * 0.8f, 0.3f));
+			}
+		}
 		else {
 		B.SuperBox(SDark, FVector(xR + 40.f, 0, gc + 12.f), FVector(32.f, yr * 0.78f, 11.f), 0.3f, 8);                   // depósito
 		B.Cylinder(SMetal, FVector(xR + 18.f, 0, gc + 24.f), FVector(1, 0, 0), 3.f, 40.f, 10, true);
@@ -213,6 +220,20 @@ void ADustlineCar::BuildEngine()
 	const FVector Org(xFront - 4.f, 0, FMath::Max(gc + 28.f, Setup.TireRadiusM * 100.f + 6.f) + bore * 0.9f);
 	const float zTopHood = gc + 0.50f * (BodyH() - gc);
 	FDustlineMeshBuilder B; const FTransform Keep = B.Xf;
+	if (Setup.bElectric)
+	{
+		// motor eléctrico: carcasa cilíndrica de aluminio con aletas sobre el eje motriz, inversor naranja encima y cables de alto voltaje
+		const float xa = Setup.Drive == 2 ? FrontX() : RearX(), za = Setup.TireRadiusM * 100.f + 4.f, kw = Setup.EngineCC * 0.065f * 0.7457f;
+		const float rm = FMath::Clamp(7.f + kw * 0.045f, 7.f, 14.f), lm = FMath::Clamp(16.f + kw * 0.07f, 16.f, 30.f);
+		B.Cylinder(SAlu, FVector(xa, 0, za), FVector(0, 1, 0), rm, lm, 22, true);
+		for (int32 q = -3; q <= 3; ++q) B.Torus(SMetal, FVector(xa, q * lm * 0.13f, za), FVector(0, 1, 0), rm, 0.5f, 22, 5);
+		B.SuperBox(SDark, FVector(xa, 0, za + rm + 3.f), FVector(rm * 0.9f, lm * 0.45f, 3.f), 0.3f, 8);
+		B.SuperBox(SAccent, FVector(xa, 0, za + rm + 6.4f), FVector(rm * 0.8f, lm * 0.4f, 0.5f), 0.3f, 6);
+		B.Tube(SAccent, FDustlineMeshBuilder::Smooth({ FVector(xa, lm * 0.3f, za + rm + 3.f), FVector(xa + (xa < 0.f ? 25.f : -25.f), lm * 0.4f, za + 10.f), FVector(0.5f * (FrontX() + RearX()), 10.f, GroundClearance() + 12.f) }, 6), 1.0f, 8);
+		B.Tube(SAccent, FDustlineMeshBuilder::Smooth({ FVector(xa, -lm * 0.3f, za + rm + 3.f), FVector(xa + (xa < 0.f ? 25.f : -25.f), -lm * 0.4f, za + 10.f), FVector(0.5f * (FrontX() + RearX()), -10.f, GroundClearance() + 12.f) }, 6), 1.0f, 8);
+		B.Build(Engine, Mats, false);
+		return;
+	}
 	const float bw = bore * (bV ? 0.95f : 0.80f);
 	// familia de motor (cada opción del taller tiene su propia silueta)
 	const int32 es = cc < 2000.f ? 0 : (cc < 2800.f ? 1 : (cc < 3600.f ? 2 : (cc < 4800.f ? 3 : (cc < 6300.f ? 4 : (cc < 8000.f ? 5 : 6)))));

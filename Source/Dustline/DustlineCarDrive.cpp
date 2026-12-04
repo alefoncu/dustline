@@ -83,6 +83,7 @@ namespace
 float ADustlineCar::EngineTorque(float R) const
 {
 	const float x = R / Sp.Redline;
+	if (Sp.bElectric) return Sp.TPeak * FMath::Min(1.f, 0.40f / FMath::Max(x, 0.01f));   // eléctrico: par máximo desde 0 hasta el régimen base (40 % del máximo) y potencia constante después
 	if (Sp.bDiesel) return Sp.TPeak * (0.5f + 0.5f * Smooth(0.12f, 0.35f, x)) * (1.f - 0.45f * Smooth(0.6f, 1.0f, x));
 	return Sp.TPeak * (0.55f + 0.45f * Smooth(0.12f, 0.5f, x)) * (1.f - 0.3f * Smooth(0.78f, 1.05f, x));
 }
@@ -90,14 +91,16 @@ float ADustlineCar::EngineTorque(float R) const
 void ADustlineCar::ComputeSpec()
 {
 	const FDustlineModel& M = GetModel(Setup.Model);
+	const bool bEl = Setup.bElectric; const float TurboEff = bEl ? 0.f : Setup.Turbo;
+	Sp.bElectric = bEl;
 	const float R = Setup.TireRadiusM, W = Setup.TireWidthM;
 	const float wheelMass = R * R * W * 520.f, stock = M.Radius * M.Radius * M.Width * 520.f;
-	Sp.Mass = FMath::Max(450.f, M.Mass + (Setup.EngineCC - M.CC) * 0.065f + (Setup.Turbo - M.Turbo) * 30.f + (wheelMass - stock) + Setup.Ballast + (Setup.TravelM - M.Travel) * 60.f + (Setup.bRack ? 45.f : 0.f) + (Setup.bSnorkel ? 6.f : 0.f) + ((M.Drive == 0) != (Setup.Drive == 0) ? (Setup.Drive == 0 ? 65.f : -65.f) : 0.f));
-	Sp.HP = Setup.EngineCC * 0.065f;
-	const float peak = Sp.HP * (1.f + 0.5f * Setup.Turbo);
+	Sp.Mass = FMath::Max(450.f, M.Mass + DustlineEngineMassDelta(M, Setup.EngineCC, Setup.Turbo, bEl) + (wheelMass - stock) + Setup.Ballast + (Setup.TravelM - M.Travel) * 60.f + (Setup.bRack ? 45.f : 0.f) + (Setup.bSnorkel ? 6.f : 0.f) + ((M.Drive == 0) != (Setup.Drive == 0) ? (Setup.Drive == 0 ? 65.f : -65.f) : 0.f));
+	Sp.HP = Setup.EngineCC * 0.065f * DustlinePowerScale(Setup.EngineCC, Setup.Turbo, bEl);   // con el tope suave de potencia
+	const float peak = Sp.HP * (1.f + 0.5f * TurboEff);
 	Sp.R = R; Sp.Width = W;
 	Sp.FMax = peak * 38.f * (0.46f / R);
-	Sp.VMaxGear = 34.f * (R / 0.46f) * (1.f + 0.12f * Setup.Turbo) * DustlineTopFactor(M, Setup.EngineCC, Setup.Turbo);
+	Sp.VMaxGear = 34.f * (R / 0.46f) * (1.f + 0.12f * TurboEff) * DustlineTopFactor(M, Setup.EngineCC, Setup.Turbo, bEl);
 	Sp.SpringK = 30000.f * (Sp.Mass / 1500.f) * Setup.Stiffness;
 	const FHandling& Hh = HandlingFor(M.Style);
 	Sp.SpringC = Hh.Damp * 2.f * FMath::Sqrt(Sp.SpringK * Sp.Mass / 4.f);
@@ -108,28 +111,31 @@ void ADustlineCar::ComputeSpec()
 	Sp.Cd = M.Style == 4 ? 0.7f : 1.1f;
 	// motor
 	const int32 St = M.Style;
-	Sp.bDiesel = (St == 3 || St == 5);
-	Sp.Redline = St == 4 ? 8200.f : (Sp.bDiesel ? 4600.f : (St == 2 ? 6500.f : 6200.f));
-	Sp.Idle = Sp.bDiesel ? 780.f : 850.f;
-	const float WPk = (Sp.bDiesel ? 0.75f : 0.85f) * Sp.Redline * 2.f * PI / 60.f;
-	Sp.TPeak = Sp.HP * 745.7f / WPk * (Sp.bDiesel ? 1.35f : 1.15f);
+	Sp.bDiesel = (St == 3 || St == 5) && !bEl;
+	Sp.Redline = bEl ? 11000.f : (St == 4 ? 8200.f : (Sp.bDiesel ? 4600.f : (St == 2 ? 6500.f : 6200.f)));
+	Sp.Idle = bEl ? 0.f : (Sp.bDiesel ? 780.f : 850.f);
+	const float WPk = bEl ? 0.40f * Sp.Redline * 2.f * PI / 60.f : (Sp.bDiesel ? 0.75f : 0.85f) * Sp.Redline * 2.f * PI / 60.f;
+	Sp.TPeak = bEl ? Sp.HP * 745.7f / WPk : Sp.HP * 745.7f / WPk * (Sp.bDiesel ? 1.10f : 1.05f);   // con estos factores la potencia máxima entregada coincide con los CV declarados (antes +26 % diésel, +9 % gasolina)
 	// caja: relaciones totales (caja x grupo) entre una 1ª que da ~0,75 g y una última que llega a la punta al corte
-	Sp.NGears = (St == 2 || St == 4) ? 5 : 6;
+	Sp.NGears = bEl ? 1 : ((St == 2 || St == 4) ? 5 : 6);   // el eléctrico lleva una sola marcha (reducción fija)
 	const float VTop = Sp.VMaxGear * 1.12f;
 	const float RTop = Sp.Redline * 2.f * PI / 60.f * R / VTop;
-	const float R1 = FMath::Max(RTop * 2.2f, 0.62f * Sp.Mass * Gr * R / (Sp.TPeak * 0.9f));
-	for (int32 g = 0; g < Sp.NGears; ++g) Sp.Gears[g] = R1 * FMath::Pow(RTop / R1, (float)g / (Sp.NGears - 1));
-	Sp.Final = 1.f; Sp.Reverse = R1 * 0.95f;
-	Sp.bHasLow = St != 2 && St != 4; Sp.Low = St == 6 ? 3.8f : 2.7f;
+	// 1ª marcha: la que da la arrancada típica de cada tipo de coche (antes 0,62 g para todos, también para un motor de 58 CV)
+	const float LaunchG = Sp.bDiesel ? 0.40f : (St == 4 ? 0.58f : 0.48f);
+	const float R1 = FMath::Max(RTop * 2.2f, LaunchG * Sp.Mass * Gr * R / (Sp.TPeak * 0.9f));
+	if (bEl) Sp.Gears[0] = RTop;
+	else for (int32 g = 0; g < Sp.NGears; ++g) Sp.Gears[g] = R1 * FMath::Pow(RTop / R1, (float)g / (Sp.NGears - 1));
+	Sp.Final = 1.f; Sp.Reverse = (bEl ? RTop : R1) * 0.95f;
+	Sp.bHasLow = St != 2 && St != 4 && St != 7; Sp.Low = St == 6 ? 3.8f : 2.7f;
 	if (!Sp.bHasLow) bLowRange = false;
 	// ruedas y frenos
 	const float Mw = 22.f * (R / 0.4f) * (R / 0.4f) * (W / 0.28f) + 8.f;
 	Sp.WheelI = 0.6f * Mw * R * R;
-	Sp.EngI = 0.15f + Setup.EngineCC * 0.00003f;
+	Sp.EngI = bEl ? 0.04f + Sp.HP * 0.0004f : 0.15f + Setup.EngineCC * 0.00003f;   // el rotor eléctrico pesa mucho menos que un volante
 	Sp.BrakeT = 1.15f * Sp.Mass * Gr * R * Hh.Brake;          // par total de freno (reparto 64/36)
 	Sp.HandT = 0.35f * Sp.Mass * Gr * R;           // por rueda trasera
-	const float CdA[7] = { 1.65f, 1.6f, 0.9f, 1.6f, 1.0f, 1.5f, 1.8f };
-	Sp.CdA = CdA[FMath::Clamp(St, 0, 6)] + (Setup.bRack ? 0.12f : 0.f);
+	const float CdA[8] = { 1.65f, 1.6f, 0.9f, 1.6f, 1.0f, 1.5f, 1.8f, 1.1f };
+	Sp.CdA = CdA[FMath::Clamp(St, 0, 7)] + (Setup.bRack ? 0.12f : 0.f);
 	// caja de la carrocería en coordenadas locales (origen = centro de masas)
 	const float gc = GroundClearance();
 	Sp.BodyBot = (gc - ZCom) / 100.f; Sp.BodyTop = (BodyH() - ZCom) / 100.f; Sp.BodyL = L; Sp.BodyW = Wd;
@@ -268,6 +274,7 @@ void ADustlineCar::BeginPlay()
 		AngVel = FVector(Rs.FRandRange(-5.f, 5.f), Rs.FRandRange(-5.f, 5.f), Rs.FRandRange(-3.f, 3.f));
 		UE_LOG(LogDustlineDrive, Display, TEXT("TUMBLE semilla=%d v0=%.1f w0=%.1f"), TumS, Vel.Size(), AngVel.Size());
 	}
+	{ float Kw = 0.f; if (FParse::Value(Cmd, TEXT("delec="), Kw) && Kw > 0.f) { Setup.bElectric = true; Setup.EngineCC = Kw * 1.341f / 0.065f; Setup.Turbo = 0.f; Rebuild(); } }   // pruebas: motor eléctrico de KW kW en cualquier modelo
 	Gear = 1; Rpm = Sp.Idle;
 	bDiffLock = Hd().bLockers;
 	if (FCString::Strifind(Cmd, TEXT("arena="))) ArenaBegin(Cmd);
@@ -408,7 +415,8 @@ void ADustlineCar::StepPhysics(float dt, float Throttle, float Steer, bool bHand
 	const float StallRpm = (Sp.bDiesel ? 0.45f : 0.40f) * Sp.Redline;
 	const float FreeRpm = Sp.Idle + thr * (StallRpm - Sp.Idle);
 	const float RpmTarget = Ratio == 0.f ? Sp.Idle + thr * (Sp.Redline - Sp.Idle) : FMath::Max(FMath::Abs(ShaftRpm), FreeRpm);
-	if (bStalled) Rpm = FMath::FInterpConstantTo(Rpm, 0.f, dt, 3000.f);
+	if (Sp.bElectric) Rpm += (FMath::Abs(ShaftRpm) - Rpm) * FMath::Min(1.f, dt * 25.f);   // el motor eléctrico va directo a las ruedas: sin ralentí, embrague ni calado
+	else if (bStalled) Rpm = FMath::FInterpConstantTo(Rpm, 0.f, dt, 3000.f);
 	else Rpm += (RpmTarget - Rpm) * FMath::Min(1.f, dt * H.RevRate * (RpmTarget > Rpm ? 1.f : 1.25f));
 	// cambio automático
 	ShiftT = FMath::Max(0.f, ShiftT - dt);
@@ -431,12 +439,12 @@ void ADustlineCar::StepPhysics(float dt, float Throttle, float Steer, bool bHand
 	AbsT = FMath::Max(0.f, AbsT - dt); bAbsActive = AbsT > 0.f;
 	const float SpoolTarget = thr * Smooth(0.22f, 0.55f, Rpm / Sp.Redline) + (bBoost ? 0.3f : 0.f);
 	TurboSpool = FMath::Clamp(TurboSpool + (SpoolTarget > TurboSpool ? 1.1f : -1.8f) * dt, 0.f, 1.f);
-	float Te = EngineTorque(Rpm) * thr * (1.f + 0.5f * Setup.Turbo * TurboSpool) * (bBoost ? 1.15f : 1.f);
+	float Te = EngineTorque(Rpm) * thr * (1.f + 0.5f * (Sp.bElectric ? 0.f : Setup.Turbo) * TurboSpool) * (bBoost ? 1.15f : 1.f);
 	if (Rpm > Sp.Redline) Te *= FMath::Clamp(1.f - (Rpm - Sp.Redline) / 300.f, 0.f, 1.f);
 	if (ShiftT > 0.f) Te *= 0.3f;
 	if (Gear < 0) Te *= FMath::Clamp(1.f - (-vLong - 5.f) / 3.f, 0.f, 1.f);   // marcha atrás: tope de ~28 km/h
 	Te *= 1.f - 0.45f * FMath::Clamp(Damage[0], 0.f, 1.f);   // radiador / admisión dañados
-	if (!Sp.bDiesel && EngineBayWater > 0.f)   // gasolina con el encendido mojado: tirones y menos fuerza
+	if (!Sp.bDiesel && !Sp.bElectric && EngineBayWater > 0.f)   // gasolina con el encendido mojado: tirones y menos fuerza
 		Te *= 1.f - 0.55f * Smooth(0.f, 0.25f, EngineBayWater) * (0.6f + 0.4f * FMath::Abs(FMath::Sin(Clock * 11.f + SubStep * 0.37f)));
 	// control de tracción: la rueda motriz que patina sola se frena (el par pasa por el diferencial abierto a las demás);
 	// solo si patinan todas se recorta el par del motor
@@ -452,10 +460,12 @@ void ADustlineCar::StepPhysics(float dt, float Throttle, float Steer, bool bHand
 		else TcCut = FMath::Min(1.f, TcCut + dt * 2.f);
 		if (bTc && thr > 0.f) Te *= TcCut;
 	}
-	if (bStalled) Te = 0.f;
+	if (bStalled && !Sp.bElectric) Te = 0.f;
 	const float Sr = FMath::Abs(ShaftRpm) / FMath::Max(Rpm, 1.f);
-	float TM = FMath::Lerp(1.6f, 1.f, FMath::Clamp(Sr / 0.88f, 0.f, 1.f));
-	if (thr < 0.05f && Ratio != 0.f && FMath::Abs(ShaftRpm) > Sp.Idle * 1.1f)   // freno motor
+	float TM = Sp.bElectric ? 1.f : FMath::Lerp(1.35f, 1.f, FMath::Clamp(Sr / 0.88f, 0.f, 1.f));
+	if (Sp.bElectric && thr < 0.05f && Ratio != 0.f)   // frenada regenerativa: sin gas el motor frena (~0,25 del par máximo) y se desvanece al parar
+	{ Te = -0.25f * Sp.TPeak * FMath::Sign(ShaftRpm) * Smooth(0.f, 500.f, FMath::Abs(ShaftRpm)); TM = 1.f; }
+	else if (thr < 0.05f && Ratio != 0.f && FMath::Abs(ShaftRpm) > Sp.Idle * 1.1f)   // freno motor
 	{ const float Rr = FMath::Abs(ShaftRpm) / Sp.Redline;   // fricción y bombeo con la mariposa cerrada (el diésel bombea menos)
 		Te = -((Sp.bDiesel ? 0.07f : 0.10f) + (Sp.bDiesel ? 0.14f : 0.22f) * Rr) * Sp.TPeak * FMath::Sign(ShaftRpm) * (bStalled ? 0.3f : 1.f); TM = 1.f; }
 	const float WheelTorque = Te * TM * Ratio * 0.9f;
@@ -862,7 +872,7 @@ void ADustlineCar::StepPhysics(float dt, float Throttle, float Steer, bool bHand
 			const float BayZ = (float)(P + Q.RotateVector(FVector(0.35f * Sp.BodyL - ComX, 0.f, Sp.BodyBot + 0.3f * (Sp.BodyTop - Sp.BodyBot)))).Z;
 			EngineBayWater = FMath::Max(0.f, LvI + BowWave * 0.6f - Trough - BayZ);
 			const float IntakeWZ = (float)IntakeP.Z;
-			if (LvIntake > IntakeWZ && !bStalled)
+			if (LvIntake > IntakeWZ && !bStalled && !Sp.bElectric)   // el eléctrico no aspira aire
 			{
 				bStalled = true;
 				StallT = 0.f;
@@ -886,7 +896,7 @@ void ADustlineCar::StepPhysics(float dt, float Throttle, float Steer, bool bHand
 	{
 		const float UpZ = (float)UpB.Z;
 		InvertT = UpZ < -0.3f ? InvertT + dt : 0.f;
-		if (InvertT > 3.f && !bStalled) { bStalled = true; StallT = 0.f; UE_LOG(LogDustlineDrive, Display, TEXT("DRIVE motor parado: coche boca abajo")); }
+		if (InvertT > 3.f && !bStalled && !Sp.bElectric) { bStalled = true; StallT = 0.f; UE_LOG(LogDustlineDrive, Display, TEXT("DRIVE motor parado: coche boca abajo")); }
 		if (InvertT > 0.f) StallT = 0.f;
 		OverT = (UpZ < 0.4f && Vel.Size() < 3.f) ? OverT + dt : 0.f;
 		bOverturned = OverT > 1.5f;
@@ -1018,7 +1028,7 @@ void ADustlineCar::StepPhysics(float dt, float Throttle, float Steer, bool bHand
 				const float Hit = FMath::Clamp((Dv - 2.5f) / 22.f, 0.f, 1.f);
 				Damage[Zone] = FMath::Min(1.f, Damage[Zone] + Hit);
 				if (Zone == 0 || Zone >= 2) SteerPull = FMath::Clamp(SteerPull + Hit * 0.05f * (Zone == 2 ? -1.f : (Zone == 3 ? 1.f : (FMath::RandBool() ? 1.f : -1.f))), -0.08f, 0.08f);
-				if (Dv > 12.f && Zone == 0) { bStalled = true; StallT = 0.f; }
+				if (Dv > 12.f && Zone == 0 && !Sp.bElectric) { bStalled = true; StallT = 0.f; }
 				UE_LOG(LogDustlineDrive, Display, TEXT("DRIVE choque dv=%.1f m/s zona=%d daños=%.2f/%.2f/%.2f/%.2f"), Dv, Zone, Damage[0], Damage[1], Damage[2], Damage[3]);
 			}
 			{

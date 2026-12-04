@@ -53,13 +53,14 @@ ADustlineCar::FGarageStats ADustlineCar::StatsFor(const FDustlineSetup& S) const
 {
 	const FDustlineModel& M = GetModel(S.Model);
 	FGarageStats R;
-	R.HP = S.EngineCC * 0.065f; R.PeakHP = R.HP * (1.f + 0.5f * S.Turbo);
+	const float TurboEff = S.bElectric ? 0.f : S.Turbo;
+	R.HP = S.EngineCC * 0.065f * DustlinePowerScale(S.EngineCC, S.Turbo, S.bElectric); R.PeakHP = DustlinePeakHp(S.EngineCC, S.Turbo, S.bElectric);
 	const float wheelMass = S.TireRadiusM * S.TireRadiusM * S.TireWidthM * 520.f, stock = M.Radius * M.Radius * M.Width * 520.f;
-	R.Mass = FMath::Max(450.f, M.Mass + (S.EngineCC - M.CC) * 0.065f + (S.Turbo - M.Turbo) * 30.f + (wheelMass - stock) + S.Ballast + (S.TravelM - M.Travel) * 60.f + (S.bRack ? 45.f : 0.f) + (S.bSnorkel ? 6.f : 0.f));
-	R.VMaxKmh = 34.f * (S.TireRadiusM / 0.46f) * (1.f + 0.12f * S.Turbo) * DustlineTopFactor(M, S.EngineCC, S.Turbo) * 3.6f;
+	R.Mass = FMath::Max(450.f, M.Mass + DustlineEngineMassDelta(M, S.EngineCC, S.Turbo, S.bElectric) + (wheelMass - stock) + S.Ballast + (S.TravelM - M.Travel) * 60.f + (S.bRack ? 45.f : 0.f) + (S.bSnorkel ? 6.f : 0.f));
+	R.VMaxKmh = 34.f * (S.TireRadiusM / 0.46f) * (1.f + 0.12f * TurboEff) * DustlineTopFactor(M, S.EngineCC, S.Turbo, S.bElectric) * 3.6f;
 	R.PowerToWeight = R.PeakHP / R.Mass * 1000.f;
 	R.Clearance = GroundClearance(S);
-	R.Cyl = EngineCylinders(S.EngineCC);
+	R.Cyl = S.bElectric ? 0 : EngineCylinders(S.EngineCC);
 	return R;
 }
 
@@ -75,6 +76,11 @@ FString EngDesc(float cc)
 	const TCHAR* Rasgo = cc < 2000.f ? TEXT("Tapa de plástico lisa") : (cc < 2800.f ? TEXT("Cubierta con nervios") : (cc < 3600.f ? TEXT("Pleno pulido") : (cc < 4800.f ? TEXT("Filtro redondo clásico") : (cc < 6300.f ? TEXT("Filtro cónico rojo") : (cc < 8000.f ? TEXT("Trompetas de admisión") : TEXT("Supercargador"))))));
 	return FString::Printf(TEXT("%.1f L  ·  %d cil.  ·  %.0f CV  ·  %s"), cc / 1000.f, cyl, cc * 0.065f, Rasgo);
 }
+FString ElecDesc(float cc)
+{
+	const float Hp = cc * 0.065f;
+	return FString::Printf(TEXT("Eléctrico  ·  %.0f kW (%.0f CV)  ·  par instantáneo, una marcha, frenada regenerativa"), Hp * 0.7457f, Hp);
+}
 const TCHAR* GCatNames[] = { TEXT("Motor"), TEXT("Turbo"), TEXT("Ruedas"), TEXT("Neumáticos"), TEXT("Suspensión"), TEXT("Tracción"), TEXT("Chasis"), TEXT("Equipo"), TEXT("Pintura") };
 constexpr int32 CatPaint = 8;
 
@@ -85,19 +91,23 @@ TArray<FPart> MakeParts(int32 Cat, const FDustlineModel& M)
 	if (Cat == 0)
 	{
 		const float Stock = M.CC;
-		Add(TEXT("Original"), TEXT("Motor de fábrica  ·  ") + EngDesc(Stock), [Stock](FDustlineSetup& S) { S.EngineCC = Stock; }, [Stock](const FDustlineSetup& S) { return Eq(S.EngineCC, Stock); });
+		const bool bEl0 = M.Electric;
+		Add(TEXT("Original"), TEXT("Motor de fábrica  ·  ") + (bEl0 ? ElecDesc(Stock) : EngDesc(Stock)), [Stock, bEl0](FDustlineSetup& S) { S.EngineCC = Stock; S.bElectric = bEl0; if (bEl0) S.Turbo = 0.f; }, [Stock, bEl0](const FDustlineSetup& S) { return Eq(S.EngineCC, Stock) && S.bElectric == bEl0; });
 		struct E { const TCHAR* N; float CC; };
 		for (const E& e : { E{ TEXT("Compacto"), 1600.f }, E{ TEXT("Turismo"), 2400.f }, E{ TEXT("Deportivo V6"), 3200.f }, E{ TEXT("V8 todoterreno"), 4000.f }, E{ TEXT("V8 alto rendimiento"), 5700.f }, E{ TEXT("V8 competición"), 7000.f }, E{ TEXT("V10 extremo"), 9000.f } })
-		{ const float CC = e.CC; Add(e.N, EngDesc(CC), [CC](FDustlineSetup& S) { S.EngineCC = CC; }, [CC](const FDustlineSetup& S) { return Eq(S.EngineCC, CC); }); }
+		{ const float CC = e.CC; Add(e.N, EngDesc(CC), [CC](FDustlineSetup& S) { S.EngineCC = CC; S.bElectric = false; }, [CC](const FDustlineSetup& S) { return Eq(S.EngineCC, CC) && !S.bElectric; }); }
+		struct Ev { const TCHAR* N; float Kw; };
+		for (const Ev& e : { Ev{ TEXT("Eléctrico urbano"), 15.f }, Ev{ TEXT("Eléctrico todoterreno"), 55.f }, Ev{ TEXT("Eléctrico deportivo"), 130.f }, Ev{ TEXT("Eléctrico doble motor"), 250.f }, Ev{ TEXT("Eléctrico hiperdeportivo"), 450.f } })
+		{ const float CC = e.Kw * 1.341f / 0.065f; Add(e.N, ElecDesc(CC), [CC](FDustlineSetup& S) { S.EngineCC = CC; S.bElectric = true; S.Turbo = 0.f; }, [CC](const FDustlineSetup& S) { return Eq(S.EngineCC, CC) && S.bElectric; }); }
 	}
 	else if (Cat == 1)
 	{
 		const float Stock = M.Turbo;
-		Add(TEXT("Original"), Stock < 0.05f ? FString(TEXT("Sin turbo de fábrica")) : FString::Printf(TEXT("Turbo de fábrica  ·  +%.0f %% de potencia"), Stock * 50.f), [Stock](FDustlineSetup& S) { S.Turbo = Stock; }, [Stock](const FDustlineSetup& S) { return Eq(S.Turbo, Stock); });
+		Add(TEXT("Original"), Stock < 0.05f ? FString(TEXT("Sin turbo de fábrica")) : FString::Printf(TEXT("Turbo de fábrica  ·  +%.0f %% de potencia"), Stock * 50.f), [Stock](FDustlineSetup& S) { if (!S.bElectric) S.Turbo = Stock; }, [Stock](const FDustlineSetup& S) { return Eq(S.Turbo, Stock); });
 		struct T { const TCHAR* N; const TCHAR* D; float V; };
 		for (const T& t : { T{ TEXT("Sin turbo"), TEXT("Sin turbo ni intercooler: respuesta inmediata y menos peso"), 0.f }, T{ TEXT("Turbo pequeño"), TEXT("Un turbo compacto  ·  +30 % de potencia"), 0.6f }, T{ TEXT("Turbo medio"), TEXT("Un turbo con intercooler grande  ·  +60 %"), 1.2f },
 			T{ TEXT("Doble turbo"), TEXT("Dos turbos  ·  +90 % de potencia"), 1.8f }, T{ TEXT("Competición"), TEXT("Dos turbos grandes, compresor cromado y fundas térmicas  ·  +120 %"), 2.4f }, T{ TEXT("Extremo"), TEXT("Tres turbos y botella de nitro  ·  +150 %"), 3.0f } })
-		{ const float V = t.V; Add(t.N, t.D, [V](FDustlineSetup& S) { S.Turbo = V; }, [V](const FDustlineSetup& S) { return Eq(S.Turbo, V); }); }
+		{ const float V = t.V; Add(t.N, t.D + (FString)TEXT("  (no aplica a motores eléctricos)"), [V](FDustlineSetup& S) { if (!S.bElectric) S.Turbo = V; }, [V](const FDustlineSetup& S) { return Eq(S.Turbo, V); }); }
 	}
 	else if (Cat == 2)
 	{
@@ -379,7 +389,7 @@ bool ADustlineCar::NoteSetupChange()
 	}
 	else
 	{
-		if (Ne(A.EngineCC, B.EngineCC) || Ne(A.Turbo, B.Turbo)) Start(SwEngine, 0.f);
+		if (Ne(A.EngineCC, B.EngineCC) || Ne(A.Turbo, B.Turbo) || A.bElectric != B.bElectric) Start(SwEngine, 0.f);
 		if (Ne(A.TireRadiusM, B.TireRadiusM) || Ne(A.TireWidthM, B.TireWidthM) || A.TireType != B.TireType) Start(SwWheels, 0.15f);
 		if (Ne(A.Stiffness, B.Stiffness) || Ne(A.TravelM, B.TravelM) || A.Drive != B.Drive) Start(SwSusp, 0.f);
 		if (Ne(A.Ballast, B.Ballast)) BounceT = 0.f;

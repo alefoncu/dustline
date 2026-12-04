@@ -330,9 +330,9 @@ void ADustlineCar::UpdateSound(float Dt)
 {
 	FDustlineSoundParams P;
 	const FDustlineSettings& S = FDustlineSettings::Get();
-	P.Rpm = Rpm; P.Load = LastThr * (bStalled ? 0.f : 1.f); P.Spool = TurboSpool * FMath::Clamp(Setup.Turbo, 0.f, 1.5f);
+	P.Rpm = Rpm; P.Load = LastThr * (bStalled ? 0.f : 1.f); P.Spool = Sp.bElectric ? 0.f : TurboSpool * FMath::Clamp(Setup.Turbo, 0.f, 1.5f);
 	P.Speed = (bGarage || bShowcase || bMapOpen) ? 0.f : Vel.Size();
-	P.Cyl = EngineCylinders(Setup.EngineCC); P.bDiesel = Sp.bDiesel; P.bEngineOn = !bStalled; P.Redline = Sp.Redline;
+	P.Cyl = EngineCylinders(Setup.EngineCC); P.bElectric = Sp.bElectric; P.bDiesel = Sp.bDiesel; P.bEngineOn = !bStalled; P.Redline = Sp.Redline;
 	float Screech = 0.f, Nw = 0.f, Spin = 0.f;
 	for (int32 i = 0; i < 4; ++i)
 	{
@@ -359,7 +359,7 @@ void ADustlineCar::UpdateSound(float Dt)
 	bPrevWet = bInWater && WaterDepthM > 0.1f;
 	const FVector L = GetActorLocation(); const FLocal Wx = WeatherAt(L.X, L.Y);
 	P.Rain = Wx.Rain + 0.5f * Wx.Snowfall * 0.f; P.Wind = Wx.Wind.Size();
-	if (PrevThr > 0.6f && LastThr < 0.1f && TurboSpool > 0.5f && Setup.Turbo > 0.2f) P.BlowOff = 1.f;
+	if (PrevThr > 0.6f && LastThr < 0.1f && TurboSpool > 0.5f && Setup.Turbo > 0.2f && !Sp.bElectric) P.BlowOff = 1.f;
 	P.Impact = ImpactSnd; P.ImpactKind = ImpactKindSnd; ImpactSnd = 0.f;
 	P.Glass = SndGlass; P.Crumple = SndCrumple; P.Clank = SndClank; SndGlass = SndCrumple = SndClank = 0.f;
 	P.Volume = S.Volume / 100.f * ((bPaused || bMapOpen) ? 0.25f : 1.f) * ((bGarage || bShowcase) ? 0.6f : 1.f);
