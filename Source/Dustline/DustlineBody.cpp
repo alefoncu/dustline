@@ -88,9 +88,8 @@ void ADustlineCar::BuildBuggyBody(FDustlineMeshBuilder& B)
 	for (int32 i = 0; i < 4; ++i)
 	{
 		const FVector WP = WheelPos(i); const float side = (i % 2) == 0 ? -1.f : 1.f;
-		const float y0 = FMath::Abs(WP.Y) - Wd * 0.5f - 9.f, y1 = FMath::Abs(WP.Y) + Wd * 0.5f + 7.f;
+		const float y0 = 46.f, y1 = FMath::Abs(WP.Y) + Wd * 0.5f + 7.f;   // el borde interior se hunde en la carrocería: nada queda en el aire
 		ArcBand(B, SPaint, WP.X, R, side, R + 5.f, R + 8.f, y0, y1, 0.10f, PI - 0.10f, 20);
-		B.SuperBox(SPaint, FVector(WP.X, side * 0.5f * (y0 + y1), 2.f * R + 11.f), FVector(R + 5.f, 0.5f * (y1 - y0), 2.2f), 0.35f, 8);
 	}
 	// umbrales laterales y puertas bajas
 	for (int32 s = -1; s <= 1; s += 2)
@@ -106,33 +105,33 @@ void ADustlineCar::BuildBuggyBody(FDustlineMeshBuilder& B)
 	{
 		B.Tube(SRubber, FDustlineMeshBuilder::Smooth({ FVector(38.f, s * 64.f, gc + 50.f), FVector(22.f, s * 58.f, zr - 46.f), FVector(6.f, s * 52.f, zr) }, 5), 2.5f, 8);          // montante A
 		B.Tube(SRubber, FDustlineMeshBuilder::Smooth({ FVector(-52.f, s * 64.f, gc + 54.f), FVector(-57.f, s * 58.f, zr - 40.f), FVector(-57.f, s * 52.f, zr) }, 5), 2.5f, 8);      // montante trasero
-		B.Tube(SRubber, { FVector(-12.f, s * 63.f, gc + 54.f), FVector(-12.f, s * 55.f, zr) }, 2.0f, 8);                                                                         // montante B
+		B.Tube(SRubber, { FVector(-12.f, s * 63.f, gc + 44.f), FVector(-12.f, s * 55.f, zr) }, 2.0f, 8);                                                                         // montante B
 		B.Tube(SRubber, { FVector(6.f, s * 52.f, zr), FVector(-57.f, s * 52.f, zr) }, 2.5f, 8);                                                                                 // larguero de techo
 		B.Tube(SRubber, { FVector(38.f, s * 64.f, gc + 66.f), FVector(-52.f, s * 64.f, gc + 66.f) }, 2.2f, 8);                                                                  // barra de puerta
-		B.Tube(SRubber, { FVector(38.f, s * 64.f, gc + 78.f), FVector(-12.f, s * 61.f, gc + 90.f) }, 1.0f, 6);                                                                  // red lateral
+		B.Tube(SRubber, { FVector(25.f, s * 59.5f, gc + 77.6f), FVector(-12.f, s * 59.3f, gc + 90.f) }, 1.0f, 6);                                                                  // red lateral
 		B.Tube(SRubber, { FVector(-52.f, s * 64.f, gc + 54.f), FVector(-70.f, s * 66.f, gc + 52.f), FVector(-96.f, s * 62.f, gc + 54.f) }, 2.3f, 8);                          // refuerzo trasero
 	}
 	B.Tube(SRubber, { FVector(6.f, -52.f, zr), FVector(6.f, 52.f, zr) }, 2.5f, 8);
 	B.Tube(SRubber, { FVector(-57.f, -52.f, zr), FVector(-57.f, 52.f, zr) }, 2.5f, 8);
 	B.Tube(SRubber, { FVector(-26.f, -52.f, zr), FVector(-26.f, 52.f, zr) }, 2.0f, 8);
 	B.SuperBox(SPaint, FVector(-25.f, 0.f, zT + 0.5f), FVector(35.f, 55.f, 1.6f), 0.3f, 8);                                 // techo
-	B.SuperBox(SLight, FVector(10.f, 0.f, zT + 6.f), FVector(1.8f, 46.f, 2.2f), 0.5f, 6);                                   // barra LED
-	for (int32 s = -1; s <= 1; s += 2) B.Tube(SRubber, { FVector(10.f, s * 38.f, zT + 5.f), FVector(8.f, s * 40.f, zT) }, 1.2f, 6);
+	B.SuperBox(SLight, FVector(10.f, 0.f, zT + 4.4f), FVector(1.8f, 46.f, 2.2f), 0.5f, 6);                                   // barra LED
+	for (int32 s = -1; s <= 1; s += 2) B.Tube(SRubber, { FVector(10.f, s * 38.f, zT + 4.f), FVector(8.f, s * 40.f, zT) }, 1.2f, 6);
 
 	// --- interior: baquets, consola, salpicadero, volante ---
 	FpvHead = FVector(-18.f, -23.f, zFl + 80.f);   // ojos del piloto (baquet izquierdo)
 	for (int32 s = -1; s <= 1; s += 2)
 	{
-		B.SuperBox(SInterior, FVector(-14.f, s * 23.f, zFl + 12.f), FVector(17.f, 16.f, 5.5f), 0.4f, 8);
-		B.SuperBox(SInterior, FVector(-33.f, s * 23.f, zFl + 36.f), FVector(5.f, 16.f, 27.f), 0.4f, 8);
-		B.SuperBox(SInterior, FVector(-33.f, s * 23.f, zFl + 68.f), FVector(4.f, 11.f, 8.f), 0.5f, 8);
-		for (int32 k = -1; k <= 1; k += 2) B.SuperBox(SInterior, FVector(-30.f, s * 23.f + k * 15.f, zFl + 30.f), FVector(6.f, 3.5f, 20.f), 0.4f, 6);   // laterales del baquet
+		B.SuperBox(SInterior, FVector(-14.f, s * 23.f, gc + 25.5f), FVector(17.f, 16.f, 5.5f), 0.4f, 8);
+		B.SuperBox(SInterior, FVector(-33.f, s * 23.f, gc + 50.f), FVector(5.f, 16.f, 30.f), 0.4f, 8);
+		B.SuperBox(SInterior, FVector(-33.f, s * 23.f, gc + 86.f), FVector(4.f, 11.f, 8.f), 0.5f, 8);
+		for (int32 k = -1; k <= 1; k += 2) B.SuperBox(SInterior, FVector(-30.f, s * 23.f + k * 15.f, gc + 45.f), FVector(6.f, 3.5f, 25.f), 0.4f, 6);   // laterales del baquet
 	}
-	B.SuperBox(SDark, FVector(-8.f, 0.f, zFl + 12.f), FVector(24.f, 7.f, 9.f), 0.35f, 8);
+	B.SuperBox(SDark, FVector(-8.f, 0.f, gc + 29.f), FVector(24.f, 7.f, 9.f), 0.35f, 8);
 	B.SuperBox(SDark, FVector(40.f, 0.f, gc + 60.f), FVector(9.f, 62.f, 9.f), 0.35f, 8);
 	B.Cylinder(SDark, FVector(32.f, -23.f, gc + 66.f), FVector(-0.7f, 0.f, 0.7f), 1.7f, 24.f, 8, true);
 	B.Torus(SDark, FVector(15.f, -23.f, gc + 83.f), FVector(0.7f, 0.f, 0.7f), 9.f, 1.7f, 20, 6);
-	B.Tube(SRubber, { FVector(30.f, 40.f, gc + 66.f), FVector(8.f, 44.f, gc + 78.f) }, 1.3f, 6);                                  // asidero del copiloto
+	B.Tube(SRubber, FDustlineMeshBuilder::Smooth({ FVector(44.f, 32.f, gc + 66.f), FVector(40.f, 36.f, gc + 82.f), FVector(34.f, 36.f, gc + 82.f), FVector(31.5f, 32.f, gc + 66.f) }, 5), 1.3f, 6);                                  // asidero del copiloto
 
 	// --- frontal: rejilla de malla, faros LED afilados, defensa tubular y protector ---
 	B.SuperBox(SDark, FVector(xN - 3.f, 0.f, gc + 21.f), FVector(2.5f, 38.f, 12.f), 0.3f, 8);
@@ -140,33 +139,31 @@ void ADustlineCar::BuildBuggyBody(FDustlineMeshBuilder& B)
 		B.Box(SMetal, FVector(xN - 0.2f, r2 * 8.5f, gc + 21.f + c * 7.5f + ((r2 & 1) ? 3.7f : 0.f)), FVector(0.45f, 3.2f, 0.9f));
 	for (int32 s = -1; s <= 1; s += 2)
 	{
-		B.Xf = FTransform(FRotator(0.f, s * 24.f, s * -6.f), FVector(xN - 14.f, s * 50.f, gc + 38.f)) * Keep;
-		B.SuperBox(SDark, FVector(0.f), FVector(4.f, 18.f, 5.5f), 0.4f, 8);
-		B.SuperBox(SLight, FVector(1.8f, 0.f, 1.5f), FVector(2.8f, 15.f, 2.2f), 0.5f, 8);
-		B.SuperBox(SLight, FVector(1.8f, 0.f, -3.2f), FVector(2.4f, 9.f, 1.2f), 0.5f, 6);
-		B.Xf = Keep;
-		B.SuperBox(SLight, FVector(xN - 6.f, s * 62.f, gc + 22.f), FVector(2.f, 4.f, 3.f), 0.6f, 6);                              // faros auxiliares
+		B.SuperBox(SDark, FVector(xN - 3.f, s * 47.f, gc + 28.f), FVector(3.f, 8.f, 5.f), 0.4f, 8);
+		B.SuperBox(SLight, FVector(xN - 0.8f, s * 47.f, gc + 29.f), FVector(1.6f, 6.5f, 2.6f), 0.5f, 8);
+		B.SuperBox(SLight, FVector(xN - 0.8f, s * 47.f, gc + 24.f), FVector(1.4f, 4.5f, 1.1f), 0.5f, 6);
 	}
 	B.Tube(SMetal, FDustlineMeshBuilder::Smooth({ FVector(xN - 6.f, -54.f, gc + 16.f), FVector(xN + 3.f, -28.f, gc + 14.f), FVector(xN + 3.f, 28.f, gc + 14.f), FVector(xN - 6.f, 54.f, gc + 16.f) }, 5), 2.2f, 8);
 	for (int32 s = -1; s <= 1; s += 2) B.Tube(SMetal, { FVector(xN + 3.f, s * 28.f, gc + 14.f), FVector(xN - 8.f, s * 24.f, gc + 34.f) }, 1.6f, 6);
-	B.SuperBox(SMetal, FVector(xN - 26.f, 0.f, gc + 4.f), FVector(26.f, 52.f, 2.4f), 0.3f, 8);                              // protector inferior
+	B.SuperBox(SMetal, FVector(xN - 26.f, 0.f, gc + 6.5f), FVector(26.f, 52.f, 2.4f), 0.3f, 8);                              // protector inferior
 	B.SuperBox(SDark, FVector(xN - 10.f, 0.f, gc + 8.f), FVector(6.f, 46.f, 3.f), 0.4f, 8);
 
 	// --- trasero: pilotos verticales, defensa, escape y protector ---
 	for (int32 s = -1; s <= 1; s += 2)
 	{
-		B.SuperBox(STail, FVector(xRe + 0.5f, s * 55.f, gc + 44.f), FVector(1.8f, 3.2f, 13.f), 0.5f, 6);
-		B.SuperBox(STail, FVector(xRe + 0.5f, s * 49.f, gc + 33.f), FVector(1.6f, 4.5f, 2.f), 0.5f, 6);
+		B.SuperBox(STail, FVector(xRe + 1.2f, s * 44.f, gc + 28.f), FVector(1.8f, 3.2f, 9.f), 0.5f, 6);
+		B.SuperBox(STail, FVector(xRe + 1.2f, s * 36.f, gc + 22.f), FVector(1.6f, 4.5f, 2.f), 0.5f, 6);
+		B.Tube(SMetal, { FVector(xRe - 3.f, s * 28.f, gc + 12.f), FVector(xRe + 8.f, s * 24.f, gc + 26.f) }, 1.6f, 6);   // soportes de la defensa
 	}
 	B.Tube(SMetal, FDustlineMeshBuilder::Smooth({ FVector(xRe + 4.f, -56.f, gc + 14.f), FVector(xRe - 3.f, -28.f, gc + 12.f), FVector(xRe - 3.f, 28.f, gc + 12.f), FVector(xRe + 4.f, 56.f, gc + 14.f) }, 5), 2.2f, 8);
-	B.SuperBox(SMetal, FVector(xRe + 22.f, 0.f, gc + 4.f), FVector(22.f, 46.f, 2.2f), 0.3f, 8);
+	B.SuperBox(SMetal, FVector(xRe + 22.f, 0.f, gc + 6.5f), FVector(22.f, 46.f, 2.2f), 0.3f, 8);
 	B.Cylinder(SChrome, FVector(xRe + 6.f, 28.f, gc + 20.f), FVector(-1.f, 0.f, 0.f), 4.6f, 12.f, 14, true);
 	B.Cylinder(SDark, FVector(xRe - 5.f, 28.f, gc + 20.f), FVector(-1.f, 0.f, 0.f), 3.4f, 1.f, 12, true);
 	B.Box(SDark, FVector(xRe + 0.3f, 0.f, gc + 26.f), FVector(0.4f, 15.f, 7.f));                                             // matrícula
 	// baca opcional sobre el techo plano: barandilla baja, dos bidones y una bolsa estanca
 	if (Setup.bRack)
 	{
-		const float zk = zT + 3.f, hw = 48.f, xa = -56.f, xb = 2.f;
+		const float zk = zT + 2.f, hw = 48.f, xa = -56.f, xb = 2.f;
 		for (int32 s = -1; s <= 1; s += 2)
 		{
 			B.Tube(SRubber, { FVector(xa, s * hw, zk + 7.f), FVector(xb, s * hw, zk + 7.f) }, 1.2f, 6);
