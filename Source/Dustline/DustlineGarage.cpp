@@ -97,7 +97,7 @@ TArray<FPart> MakeParts(int32 Cat, const FDustlineModel& M)
 		for (const E& e : { E{ TEXT("Compacto"), 1600.f }, E{ TEXT("Turismo"), 2400.f }, E{ TEXT("Deportivo V6"), 3200.f }, E{ TEXT("V8 todoterreno"), 4000.f }, E{ TEXT("V8 alto rendimiento"), 5700.f }, E{ TEXT("V8 competición"), 7000.f }, E{ TEXT("V10 extremo"), 9000.f } })
 		{ const float CC = e.CC; Add(e.N, EngDesc(CC), [CC](FDustlineSetup& S) { S.EngineCC = CC; S.bElectric = false; }, [CC](const FDustlineSetup& S) { return Eq(S.EngineCC, CC) && !S.bElectric; }); }
 		struct Ev { const TCHAR* N; float Kw; };
-		for (const Ev& e : { Ev{ TEXT("Eléctrico urbano"), 15.f }, Ev{ TEXT("Eléctrico todoterreno"), 55.f }, Ev{ TEXT("Eléctrico deportivo"), 130.f }, Ev{ TEXT("Eléctrico doble motor"), 250.f }, Ev{ TEXT("Eléctrico hiperdeportivo"), 450.f } })
+		for (const Ev& e : { Ev{ TEXT("Motor eléctrico"), 130.f } })
 		{ const float CC = e.Kw * 1.341f / 0.065f; Add(e.N, ElecDesc(CC), [CC](FDustlineSetup& S) { S.EngineCC = CC; S.bElectric = true; S.Turbo = 0.f; }, [CC](const FDustlineSetup& S) { return Eq(S.EngineCC, CC) && S.bElectric; }); }
 	}
 	else if (Cat == 1)

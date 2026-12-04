@@ -274,6 +274,7 @@ void ADustlineCar::BeginPlay()
 		AngVel = FVector(Rs.FRandRange(-5.f, 5.f), Rs.FRandRange(-5.f, 5.f), Rs.FRandRange(-3.f, 3.f));
 		UE_LOG(LogDustlineDrive, Display, TEXT("TUMBLE semilla=%d v0=%.1f w0=%.1f"), TumS, Vel.Size(), AngVel.Size());
 	}
+	{ float Cc = 0.f, Tb = -1.f; const bool bC = FParse::Value(Cmd, TEXT("dcc="), Cc), bT = FParse::Value(Cmd, TEXT("dturbo="), Tb); if (bC || bT) { if (bC) { Setup.EngineCC = Cc; Setup.bElectric = false; } if (bT) Setup.Turbo = Tb; Rebuild(); } }   // pruebas: cilindrada y turbo
 	{ float Kw = 0.f; if (FParse::Value(Cmd, TEXT("delec="), Kw) && Kw > 0.f) { Setup.bElectric = true; Setup.EngineCC = Kw * 1.341f / 0.065f; Setup.Turbo = 0.f; Rebuild(); } }   // pruebas: motor eléctrico de KW kW en cualquier modelo
 	Gear = 1; Rpm = Sp.Idle;
 	bDiffLock = Hd().bLockers;
