@@ -288,6 +288,7 @@ private:
 	void WheelTest();
 	void EngineTest();
 	void BodyTest();
+	void CfgTest();
 	void ArenaBegin(const TCHAR* Cmd);
 	bool ArenaDrive(float Dt, float& Thr, float& Steer, bool& Hand);
 public:

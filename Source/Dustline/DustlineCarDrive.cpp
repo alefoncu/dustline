@@ -1578,6 +1578,7 @@ void ADustlineCar::Tick(float DeltaTime)
 	if (FParse::Param(FCommandLine::Get(), TEXT("wheeltest"))) WheelTest();
 	if (FParse::Param(FCommandLine::Get(), TEXT("enginetest"))) EngineTest();
 	if (FParse::Param(FCommandLine::Get(), TEXT("bodytest"))) BodyTest();
+	if (FParse::Param(FCommandLine::Get(), TEXT("cfgtest"))) CfgTest();
 	if (bSetupDirty && Clock - LastRebuild > 0.04f) { bSetupDirty = false; LastRebuild = Clock; if (!NoteSetupChange()) Rebuild(); }
 	StepAnims(dt);
 	{

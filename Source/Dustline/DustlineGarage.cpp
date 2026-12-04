@@ -95,7 +95,8 @@ TArray<FPart> MakeParts(int32 Cat, const FDustlineModel& M)
 		Add(TEXT("Original"), TEXT("Motor de fábrica  ·  ") + (bEl0 ? ElecDesc(Stock) : EngDesc(Stock)), [Stock, bEl0](FDustlineSetup& S) { S.EngineCC = Stock; S.bElectric = bEl0; if (bEl0) S.Turbo = 0.f; }, [Stock, bEl0](const FDustlineSetup& S) { return Eq(S.EngineCC, Stock) && S.bElectric == bEl0; });
 		struct E { const TCHAR* N; float CC; };
 		for (const E& e : { E{ TEXT("Compacto"), 1600.f }, E{ TEXT("Turismo"), 2400.f }, E{ TEXT("Deportivo V6"), 3200.f }, E{ TEXT("V8 todoterreno"), 4000.f } })
-		{ const float CC = e.CC; Add(e.N, EngDesc(CC), [CC](FDustlineSetup& S) { S.EngineCC = CC; S.bElectric = false; }, [CC](const FDustlineSetup& S) { return Eq(S.EngineCC, CC) && !S.bElectric; }); }
+		{ if (M.Style == 7) continue;   // el carrito no tiene vano motor: un motor de combustión quedaría al aire
+			const float CC = e.CC; Add(e.N, EngDesc(CC), [CC](FDustlineSetup& S) { S.EngineCC = CC; S.bElectric = false; }, [CC](const FDustlineSetup& S) { return Eq(S.EngineCC, CC) && !S.bElectric; }); }
 		struct Ev { const TCHAR* N; float Kw; };
 		for (const Ev& e : { Ev{ TEXT("Motor eléctrico"), 130.f } })
 		{ const float CC = e.Kw * 1.341f / 0.065f; Add(e.N, ElecDesc(CC), [CC](FDustlineSetup& S) { S.EngineCC = CC; S.bElectric = true; S.Turbo = 0.f; }, [CC](const FDustlineSetup& S) { return Eq(S.EngineCC, CC) && S.bElectric; }); }
@@ -107,7 +108,8 @@ TArray<FPart> MakeParts(int32 Cat, const FDustlineModel& M)
 		struct T { const TCHAR* N; const TCHAR* D; float V; };
 		for (const T& t : { T{ TEXT("Sin turbo"), TEXT("Sin turbo ni intercooler: respuesta inmediata y menos peso"), 0.f }, T{ TEXT("Turbo pequeño"), TEXT("Un turbo compacto  ·  +30 % de potencia"), 0.6f }, T{ TEXT("Turbo medio"), TEXT("Un turbo con intercooler grande  ·  +60 %"), 1.2f },
 			T{ TEXT("Doble turbo"), TEXT("Dos turbos  ·  +90 % de potencia"), 1.8f }, T{ TEXT("Competición"), TEXT("Dos turbos grandes, compresor cromado y fundas térmicas  ·  +120 %"), 2.4f }, T{ TEXT("Extremo"), TEXT("Tres turbos y botella de nitro  ·  +150 %"), 3.0f } })
-		{ const float V = t.V; Add(t.N, t.D + (FString)TEXT("  (no aplica a motores eléctricos)"), [V](FDustlineSetup& S) { if (!S.bElectric) S.Turbo = V; }, [V](const FDustlineSetup& S) { return Eq(S.Turbo, V); }); }
+		{ if ((M.Style == 4 || M.Style == 6) && t.V > 1.85f) continue;   // el capó bajo del buggy y del crawler no tapa los turbos grandes
+			const float V = t.V; Add(t.N, t.D + (FString)TEXT("  (no aplica a motores eléctricos)"), [V](FDustlineSetup& S) { if (!S.bElectric) S.Turbo = V; }, [V](const FDustlineSetup& S) { return Eq(S.Turbo, V); }); }
 	}
 	else if (Cat == 2)
 	{
@@ -115,7 +117,8 @@ TArray<FPart> MakeParts(int32 Cat, const FDustlineModel& M)
 		Add(TEXT("Originales"), FString::Printf(TEXT("De fábrica  ·  %.0f cm de radio  ·  %.0f cm de ancho"), R * 100.f, W * 100.f), [R, W](FDustlineSetup& S) { S.TireRadiusM = R; S.TireWidthM = W; }, [R, W](const FDustlineSetup& S) { return Eq(S.TireRadiusM, R) && Eq(S.TireWidthM, W); });
 		struct Wh { const TCHAR* N; float R, W; };
 		for (const Wh& w : { Wh{ TEXT("Urbanas 15\""), 0.33f, 0.22f }, Wh{ TEXT("Estándar 17\""), 0.40f, 0.28f }, Wh{ TEXT("Todoterreno 33\""), 0.42f, 0.29f }, Wh{ TEXT("Grandes 35\""), 0.445f, 0.31f }, Wh{ TEXT("Monster 40\""), 0.51f, 0.35f }, Wh{ TEXT("Gigantes 44\""), 0.56f, 0.38f } })
-		{ const float r = w.R, wd = w.W; Add(w.N, FString::Printf(TEXT("%.0f cm de radio  ·  %.0f cm de ancho"), r * 100.f, wd * 100.f), [r, wd](FDustlineSetup& S) { S.TireRadiusM = r; S.TireWidthM = wd; }, [r, wd](const FDustlineSetup& S) { return Eq(S.TireRadiusM, r) && Eq(S.TireWidthM, wd); }); }
+		{ if (M.Style == 7 && w.R > 0.45f) continue;   // al carrito de golf no se le ofrecen ruedas mayores de 35": con ellas el chasis queda enano entre los neumáticos
+			const float r = w.R, wd = w.W; Add(w.N, FString::Printf(TEXT("%.0f cm de radio  ·  %.0f cm de ancho"), r * 100.f, wd * 100.f), [r, wd](FDustlineSetup& S) { S.TireRadiusM = r; S.TireWidthM = wd; }, [r, wd](const FDustlineSetup& S) { return Eq(S.TireRadiusM, r) && Eq(S.TireWidthM, wd); }); }
 	}
 	else if (Cat == 3)
 	{
@@ -493,6 +496,82 @@ void ADustlineCar::BodyTest()
 	}
 	{ static int32 Smashed = -1; if (Step == 0 && St > 1.8f && Smashed != Mi && FParse::Param(FCommandLine::Get(), TEXT("bodysmash"))) { Smashed = Mi; SmashTest(); } }
 	if (St > 2.7f && St < 2.8f) { static int32 Last = -1; if (Last != Phase) { Last = Phase; FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("/Volumes/SSD/UE-Cache/bd_%d_%s.png"), Mi, Tag[Step]), false, false); } }
+}
+
+void ADustlineCar::CfgTest()
+{
+	// -nomenu -cfgtest -cfgmodel=N [-cfggroup=wheels,susp,...]: recorre las configuraciones del taller de un modelo y fotografia cada una
+	struct FView { int32 Focus; float Orbit; bool bX; const TCHAR* Tag; };
+	static const FView V0 = { 0, 0.62f, false, TEXT("f34") }, V1 = { 0, 1.5708f, false, TEXT("side") }, V2 = { 0, 2.5f, false, TEXT("r34") },
+		V3 = { 2, 0.f, false, TEXT("whl") }, V4 = { 1, 0.f, true, TEXT("eng") }, V5 = { 0, 0.62f, true, TEXT("xf34") }, V6 = { 3, 0.f, true, TEXT("xlow") }, V7 = { 0, 3.75f, false, TEXT("r34b") };
+	struct FCfg { FString Tag; FDustlineSetup S; TArray<FView> Views; };
+	static TArray<FCfg> List; static bool bInit = false;
+	int32 Mi = 0; FParse::Value(FCommandLine::Get(), TEXT("cfgmodel="), Mi); Mi = FMath::Clamp(Mi, 0, NumModels() - 1);
+	if (!bInit)
+	{
+		bInit = true;
+		FString Gr; FParse::Value(FCommandLine::Get(), TEXT("cfggroup="), Gr);
+		auto On = [&](const TCHAR* G) { return Gr.IsEmpty() || Gr.Contains(G); };
+		const FDustlineModel& M = GetModel(Mi); const FDustlineSetup Base = StockSetup(Mi);
+		auto Add = [&](const FString& Tag, const FDustlineSetup& S, std::initializer_list<FView> Vs) { FCfg C; C.Tag = Tag; C.S = S; C.Views = TArray<FView>(Vs); List.Add(C); };
+		struct Wh { const TCHAR* N; float R, W; };
+		static const Wh Whs[] = { { TEXT("orig"), 0, 0 }, { TEXT("urb15"), 0.33f, 0.22f }, { TEXT("std17"), 0.40f, 0.28f }, { TEXT("to33"), 0.42f, 0.29f }, { TEXT("gr35"), 0.445f, 0.31f }, { TEXT("mon40"), 0.51f, 0.35f }, { TEXT("gig44"), 0.56f, 0.38f } };
+		struct Su { const TCHAR* N; float St, Tr; };
+		static const Su Sus[] = { { TEXT("orig"), 0, 0 }, { TEXT("depbaja"), 1.9f, 0.30f }, { TEXT("confort"), 0.55f, 0.55f }, { TEXT("todot"), 0.95f, 0.70f }, { TEXT("comp"), 1.5f, 0.80f }, { TEXT("crawler"), 0.8f, 0.95f } };
+		auto W = [&](FDustlineSetup S, int32 i) { if (i) { S.TireRadiusM = Whs[i].R; S.TireWidthM = Whs[i].W; } return S; };
+		auto SuspS = [&](FDustlineSetup S, int32 i) { if (i) { S.Stiffness = Sus[i].St; S.TravelM = Sus[i].Tr; } return S; };
+		if (On(TEXT("wheels"))) for (int32 i = 0; i < 7; ++i) Add(FString::Printf(TEXT("wheels_%s"), Whs[i].N), W(Base, i), { V0, V1, V3 });
+		if (On(TEXT("susp"))) for (int32 i = 0; i < 6; ++i) Add(FString::Printf(TEXT("susp_%s"), Sus[i].N), SuspS(Base, i), { V0, V1, V3 });
+		if (On(TEXT("cross"))) for (int32 w : { 1, 6 }) for (int32 s : { 1, 5 }) Add(FString::Printf(TEXT("cross_%s_%s"), Whs[w].N, Sus[s].N), SuspS(W(Base, w), s), { V0, V1, V3 });
+		if (On(TEXT("tires"))) for (int32 g = 0; g < 2; ++g) for (int32 t = 0; t < 5; ++t) { FDustlineSetup S = W(Base, g ? 6 : 0); S.TireType = t; Add(FString::Printf(TEXT("tires_%s_t%d"), g ? TEXT("gig44") : TEXT("orig"), t), S, { V0, V3 }); }
+		if (On(TEXT("drive"))) for (int32 d = 0; d < 3; ++d) { FDustlineSetup S = Base; S.Drive = d; Add(FString::Printf(TEXT("drive_%d"), d), S, { V5, V6 }); }
+		if (On(TEXT("engine")))
+		{
+			static const float CC[] = { 0.f, 1600.f, 2400.f, 3200.f, 4000.f }; static const float TB[] = { -1.f, 0.f, 0.6f, 1.2f, 1.8f, 2.4f, 3.0f };
+			for (int32 c = 0; c < 6; ++c) for (int32 t = 0; t < 7; ++t)
+			{
+				if (c == 5 && t > 0) continue;
+				FDustlineSetup S = Base;
+				if (c == 5) { S.bElectric = true; S.EngineCC = 130.f * 1.341f / 0.065f; S.Turbo = 0.f; }
+				else { if (c > 0) { S.EngineCC = CC[c]; S.bElectric = false; } if (TB[t] >= 0.f && !S.bElectric) S.Turbo = TB[t]; }
+				Add(FString::Printf(TEXT("engine_c%d_t%d"), c, t), S, { V4 });
+			}
+			for (float Tb : { 0.f, 1.2f, 2.4f, 3.f }) { FDustlineSetup S = Base; S.bElectric = false; S.EngineCC = 4000.f; S.Turbo = Tb; Add(FString::Printf(TEXT("engine_vis_t%.0f"), Tb * 10.f), S, { V0 }); }
+			{ FDustlineSetup S = Base; S.bElectric = false; S.EngineCC = 4000.f; S.Turbo = 3.f; Add(TEXT("engine_max_xray"), S, { V5, V7 }); }
+		}
+		if (On(TEXT("equip")) && M.Style != 6 + 100)
+		{
+			for (int32 sn = 0; sn < 2; ++sn) for (int32 rk = 0; rk < 2; ++rk)
+			{
+				if (M.Style == 7 && (sn || rk)) continue;
+				FDustlineSetup S = Base; S.bSnorkel = sn; S.bRack = rk; Add(FString::Printf(TEXT("equip_sn%d_rk%d"), sn, rk), S, { V0, V1, V2 });
+			}
+			{ FDustlineSetup S = W(Base, M.Style == 7 ? 4 : 6); S.bSnorkel = S.bRack = true; S.Turbo = 3.f; S.EngineCC = 4000.f; Add(TEXT("equip_full_gig44"), SuspS(S, 5), { V0, V2, V3 }); if (M.Style == 7) { FDustlineSetup E = Base; E.bElectric = false; E.EngineCC = 4000.f; E.Turbo = 3.f; Add(TEXT("equip_golf_v8"), E, { V0, V1, V2 }); } }
+		}
+		if (On(TEXT("paint")))
+		{
+			TArray<FLinearColor> Cols; for (int32 k = 0; k < 3; ++k) Cols.Add(M.Colors[k]);
+			const FLinearColor Pal[] = { FLinearColor(0.50f, 0.52f, 0.55f), FLinearColor(0.02f, 0.02f, 0.025f), FLinearColor(0.85f, 0.85f, 0.82f), FLinearColor(0.70f, 0.03f, 0.02f), FLinearColor(0.95f, 0.62f, 0.02f), FLinearColor(0.03f, 0.17f, 0.07f), FLinearColor(0.02f, 0.10f, 0.45f), FLinearColor(0.95f, 0.20f, 0.01f) };
+			for (const FLinearColor& C : Pal) Cols.Add(C);
+			for (int32 k = 0; k < Cols.Num(); ++k) { FDustlineSetup S = Base; S.Paint = Cols[k]; Add(FString::Printf(TEXT("paint_%02d"), k), S, { V0 }); }
+		}
+		UE_LOG(LogTemp, Display, TEXT("CFGTEST modelo=%d configuraciones=%d"), Mi, List.Num());
+	}
+	static int32 Phase = -1; const float T = Clock - 6.f; if (T < 0.f) return;
+	const float Step = 2.0f; const int32 N = (int32)(T / Step); const float St = FMath::Fmod(T, Step);
+	int32 Ci = 0, Vi = 0, Acc = 0, Idx = N; bool bFound = false;
+	for (; Ci < List.Num(); ++Ci) { if (Idx < List[Ci].Views.Num()) { Vi = Idx; bFound = true; break; } Idx -= List[Ci].Views.Num(); }
+	if (!bFound) { UE_LOG(LogTemp, Display, TEXT("CFGTEST fin")); FPlatformMisc::RequestExit(false); return; }
+	(void)Acc;
+	if (Phase != N)
+	{
+		Phase = N;
+		if (Vi == 0 || N == 0) { Setup = List[Ci].S; Setup.Model = Mi; bSetupDirty = true; }
+		if (N == 0) { SelectModel(Mi); Setup = List[Ci].S; Setup.Model = Mi; bSetupDirty = true; if (!bShowcase) EnterShowcase(); OrbitSpeed = 0.f; }
+		const FView& V = List[Ci].Views[Vi];
+		GarageFocus = V.Focus; GarageOrbit = V.Orbit; SetXRay(V.bX); bGarageCamInit = false;
+	}
+	if (St > 1.45f && St < 1.55f) { static int32 Last = -1; if (Last != N) { Last = N; FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("/Volumes/SSD/UE-Cache/cfg/m%d_%s_%s.png"), Mi, *List[Ci].Tag, List[Ci].Views[Vi].Tag), false, false); } }
 }
 
 void ADustlineCar::EngineTest()

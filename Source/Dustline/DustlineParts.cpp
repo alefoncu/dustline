@@ -217,8 +217,9 @@ void ADustlineCar::BuildEngine()
 	const float dcc = cc / n, bore = 8.f * FMath::Pow(dcc / 500.f, 1.f / 3.f), pitch = bore * 1.25f;
 	const float len = perBank * pitch + 10.f, hl = len * 0.5f;
 	const float xFront = FrontX();
-	const FVector Org(xFront - 4.f, 0, FMath::Max(gc + 28.f, Setup.TireRadiusM * 100.f + 6.f) + bore * 0.9f);
 	const float zTopHood = gc + 0.50f * (BodyH() - gc);
+	// con ruedas grandes el motor subía hasta la altura de la rueda y asomaba por el capó de los coches bajos (buggy, pick-up, carrito): se limita para que quede bajo el capó
+	const FVector Org(xFront - 4.f, 0, FMath::Max(gc + 12.f, FMath::Min(FMath::Max(gc + 28.f, Setup.TireRadiusM * 100.f + 6.f) + bore * 0.9f, zTopHood - bore * 1.5f)));
 	FDustlineMeshBuilder B; const FTransform Keep = B.Xf;
 	if (Setup.bElectric)
 	{
@@ -396,7 +397,7 @@ void ADustlineCar::BuildEngine()
 			// wastegate + válvula de descarga
 			B.Lathe(SAlu, TP + FVector(-r * 0.8f, sgn * r * 1.6f, r * 0.9f), FVector(0, sgn, 0), { P2(0, r * 0.35f), P2(r * 0.3f, r * 0.55f), P2(r * 0.9f, r * 0.55f), P2(r * 1.2f, r * 0.30f) }, 16);
 			B.Tube(SChrome, { TP + FVector(-r * 0.8f, sgn * r * 1.6f, r * 0.9f), TP + FVector(-r * 0.9f, sgn * r * 0.9f, r * 0.55f) }, 0.4f, 5);
-			B.Cylinder(SAccent, TP + FVector(r * 1.4f, 0, r * 1.15f), FVector(0, 0, 1), r * 0.32f, tb >= 2.2f ? r * 1.7f : r * 0.8f, 14, true);
+			B.Cylinder(SAccent, TP + FVector(r * 1.4f, 0, r * 0.7f), FVector(0, 0, 1), r * 0.32f, tb >= 2.2f ? r * 0.9f : r * 0.5f, 14, true);   // válvula de descarga: baja para no asomar por el capó
 			if (tb >= 2.2f) for (int32 hw = 0; hw < 3; ++hw) B.Torus(SCarbon, TP + FVector(-r * (1.0f + hw * 0.55f), 0, 0), FVector(1, 0, 0), r * 0.62f, r * 0.20f, 18, 6);   // fundas térmicas
 			// líneas de aceite
 			B.Tube(SChrome, FDustlineMeshBuilder::Smooth({ TP + FVector(-r * 0.1f, 0, r * 0.52f), TP + FVector(-r * 0.3f, -sgn * r * 0.6f, r * 1.6f), FVector(Org.X, Org.Y + sgn * bore * 1.3f, Org.Z + bore * 0.2f) }, 5), 0.45f, 5);
@@ -408,7 +409,7 @@ void ADustlineCar::BuildEngine()
 		}
 		if (tb >= 2.7f)   // botella de óxido nitroso
 		{
-			const FVector NP(Org.X - hl - 8.f, Org.Y + 36.f, Org.Z + bore * 0.4f);
+			const FVector NP(Org.X - hl - 8.f, Org.Y + 36.f, Org.Z - bore * 0.5f);
 			B.Cylinder(STurbo, NP, FVector(1, 0, 0), 5.2f, 30.f, 18, true); B.Sphere(STurbo, NP + FVector(30.f, 0, 0), 5.2f, 12);
 			B.Cylinder(SChrome, NP + FVector(-3.f, 0, 0), FVector(1, 0, 0), 1.6f, 4.f, 10, true);
 			B.Tube(SChrome, FDustlineMeshBuilder::Smooth({ NP + FVector(-3.f, 0, 0), FVector(Org.X - hl - 4.f, Org.Y + 20.f, Org.Z + bore * 1.2f), FVector(xT, Org.Y + sgnIn * bore * 0.5f, zP) }, 5), 0.7f, 6);

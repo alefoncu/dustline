@@ -125,7 +125,10 @@ float ADustlineCar::GroundClearance(const FDustlineSetup& S) const
 		const float Lift = FMath::Max(0.f, S.TravelM * 30.f - 10.f);
 		return Lift + Radius + FMath::Max(0.f, Radius - 42.f) + (22.f - K.WheelZ) * KSz;
 	}
-	return 40.f * S.TireRadiusM + 28.f * S.TravelM;
+	// el carrito es tan bajo que con ruedas mayores que las de serie la rueda se tragaba el asiento y el suelo: su carrocería sube casi todo lo que crece el radio
+	const FDustlineModel& Mg = GetModel(S.Model);
+	const float GolfLift = Mg.Style == 7 ? 70.f * FMath::Max(0.f, S.TireRadiusM - Mg.Radius) : 0.f;
+	return 40.f * S.TireRadiusM + 28.f * S.TravelM + GolfLift;
 }
 float ADustlineCar::FrontX() const { return bKen ? GKen[GKenIdx[FMath::Clamp(Setup.Model, 0, (int32)UE_ARRAY_COUNT(GKenIdx) - 1)]].FrontY * KSy : GetModel(Setup.Model).Wheelbase * 0.5f; }
 float ADustlineCar::RearX() const { return bKen ? GKen[GKenIdx[FMath::Clamp(Setup.Model, 0, (int32)UE_ARRAY_COUNT(GKenIdx) - 1)]].BackY * KSy : -GetModel(Setup.Model).Wheelbase * 0.5f; }
