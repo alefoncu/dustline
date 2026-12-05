@@ -218,19 +218,19 @@ TSharedRef<SWidget> ADustlineCar::BuildGarageWidget()
 				{
 					const float D = DeltaOf(P, Kind);
 					const bool bMph = St->Units == 1 && Kind == 1;
-					return FText::FromString(FString::Printf(TEXT("%s%.0f %s"), D > 0.f ? TEXT("+") : TEXT("−"), FMath::Abs(bMph ? D * 0.621371f : D), Kind == 0 ? TEXT("CV") : (Kind == 1 ? (bMph ? TEXT("mph") : TEXT("km/h")) : TEXT("kg")));
+					return FText::FromString(FString::Printf(TEXT("%s%.0f %s"), D > 0.f ? TEXT("+") : TEXT("\u2212"), FMath::Abs(bMph ? D * 0.621371f : D), Kind == 0 ? TEXT("CV") : (Kind == 1 ? (bMph ? TEXT("mph") : TEXT("km/h")) : TEXT("kg"))));
 				}),
-				TAttribute<FLinearColor>::CreateLambda([=]() { return Good() ? Green() : (Kind == 2 ? Orange() : Red()); }),
-				TAttribute<FLinearColor>::CreateLambda([=]() { FLinearColor C = Good() ? Green() : (Kind == 2 ? Orange() : Red()); C.A = 0.16f; return C; }), 16.f) ];
+				TFunction<FLinearColor()>([=]() { return Good() ? Green() : (Kind == 2 ? Orange() : Red()); }),
+				TFunction<FLinearColor()>([=]() { FLinearColor C = Good() ? Green() : (Kind == 2 ? Orange() : Red()); C.A = 0.16f; return C; }), 16.f) ];
 	};
 	auto PartCard = [Car, DeltaChip, DeltaShown](const FPart& P) -> TSharedRef<SWidget>
 	{
-		TSharedPtr<SButton> Btn;
+		TSharedPtr<SButton> Btn; TSharedPtr<float> Sel = MakeShared<float>(0.f);
 		TSharedRef<SWidget> Chips = SNew(SHorizontalBox)
 			.Visibility_Lambda([=]() { return (P.Match(Car->Setup) || DeltaShown(P, 0) || DeltaShown(P, 1) || DeltaShown(P, 2)) ? EVisibility::Visible : EVisibility::Collapsed; })
 			+ SHorizontalBox::Slot().AutoWidth()[ DeltaChip(P, 0) ] + SHorizontalBox::Slot().AutoWidth()[ DeltaChip(P, 1) ] + SHorizontalBox::Slot().AutoWidth()[ DeltaChip(P, 2) ]
 			+ SHorizontalBox::Slot().AutoWidth()[ SNew(SBox).Visibility_Lambda([=]() { return P.Match(Car->Setup) ? EVisibility::Visible : EVisibility::Collapsed; })
-				[ Chip(FText::FromString(TEXT("Instalado")), Accent(), Col(10, 132, 255, 0.20f), 16.f) ] ];
+				[ Chip(FText::FromString(TEXT("Instalado")), []() { return Accent(); }, []() { return Col(10, 132, 255, 0.20f); }, 16.f) ] ];
 		SAssignNew(Btn, SButton).ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder")).ContentPadding(FMargin(0))
 			.OnClicked(FOnClicked::CreateLambda([Car, P]()
 			{
@@ -257,8 +257,8 @@ TSharedRef<SWidget> ADustlineCar::BuildGarageWidget()
 										+ SOverlay::Slot()[ SNew(SBorder).BorderImage(Box(Accent(), 14.f)) ]
 										+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)[ SNew(SBox).WidthOverride(10.f).HeightOverride(10.f)[ SNew(SBorder).BorderImage(Box(FLinearColor::White, 5.f)) ] ] ] ] ] ] ] ]
 				+ SOverlay::Slot()
-				[ SNew(SFader).Target_Lambda([Car, P]() { return P.Match(Car->Setup) ? 1.f : 0.f; })
-					[ SNew(SBorder).Visibility(EVisibility::HitTestInvisible).BorderImage(Box(Col(10, 132, 255, 0.16f), 18.f, Accent(), 2.f)) ] ] ];
+				[ SNew(SFader).Pop(true).PopFrom(1.f).Out(Sel).Target_Lambda([Car, P]() { return P.Match(Car->Setup) ? 1.f : 0.f; })
+					[ SNew(SBorder).Visibility(EVisibility::HitTestInvisible).BorderImage_Lambda([Sel]() { const float A = FMath::RoundToFloat(FMath::Clamp(*Sel, 0.f, 1.f) * 10.f) / 10.f; return A <= 0.f ? Box(DUI::Clear(), 18.f) : Box(Col(10, 132, 255, 0.16f * A), 18.f, Col(10, 132, 255, A), 2.f); }) ] ] ];
 		return SNew(SLift)[ Btn.ToSharedRef() ];
 	};
 
@@ -291,7 +291,7 @@ TSharedRef<SWidget> ADustlineCar::BuildGarageWidget()
 			for (const auto& Sw : Swatches)
 			{
 				const FLinearColor C = Sw.Key; const FString PName = Sw.Value;
-				FLinearColor Opaque = C; Opaque.A = 1.f;
+				FLinearColor Opaque = C; Opaque.A = 1.f; TSharedPtr<float> Ring = MakeShared<float>(0.f);
 				Paints->AddSlot().AutoWidth().Padding(0, 0, 14, 0)
 				[ SNew(SAppear).Rise(8.f).Delay(0.035f * SwI++)
 					[ SNew(SLift).Amount(0.10f)
@@ -307,8 +307,8 @@ TSharedRef<SWidget> ADustlineCar::BuildGarageWidget()
 							[ SNew(SBox).WidthOverride(46.f).HeightOverride(46.f)
 								[ SNew(SOverlay)
 									+ SOverlay::Slot().Padding(4)[ SNew(SBorder).BorderImage(Box(Opaque, 19.f, Col(255, 255, 255, 0.22f), 1.f)) ]
-									+ SOverlay::Slot()[ SNew(SFader).Pop(true).Target_Lambda([Car, C]() { return FLinearColor::Dist(Car->Setup.Paint, C) < 0.02f ? 1.f : 0.f; })
-										[ SNew(SBorder).Visibility(EVisibility::HitTestInvisible).BorderImage(Box(DUI::Clear(), 23.f, FLinearColor::White, 3.f)) ] ] ] ] ] ] ];
+									+ SOverlay::Slot()[ SNew(SFader).Pop(true).PopFrom(0.85f).Out(Ring).Target_Lambda([Car, C]() { return FLinearColor::Dist(Car->Setup.Paint, C) < 0.02f ? 1.f : 0.f; })
+										[ SNew(SBorder).Visibility(EVisibility::HitTestInvisible).BorderImage_Lambda([Ring]() { const float A = FMath::RoundToFloat(FMath::Clamp(*Ring, 0.f, 1.f) * 10.f) / 10.f; return A <= 0.f ? Box(DUI::Clear(), 23.f) : Box(DUI::Clear(), 23.f, Col(255, 255, 255, A), 3.f); }) ] ] ] ] ] ] ];
 			}
 			V->AddSlot().AutoHeight().Padding(4, 8, 0, 0)[ Text(TEXT("Color de la carrocería"), 16.f, Label2(), 0, true) ];
 			V->AddSlot().AutoHeight().Padding(0, 14, 0, 0)[ Paints ];
@@ -341,7 +341,7 @@ TSharedRef<SWidget> ADustlineCar::BuildGarageWidget()
 		TEXT("Lastre: estabilidad a cambio de agilidad."), TEXT("Snorkel para vadear y baca de expedición."), TEXT("El color de la carrocería.") };
 
 	// pestañas: dos filas con una pastilla azul que se desliza hasta la activa
-	constexpr int32 TabCols = 5;
+	constexpr int32 TabCols = 3;
 	TSharedRef<SUniformGridPanel> TabGrid = SNew(SUniformGridPanel);
 	for (int32 i = 0; i < TabNames.Num(); ++i)
 	{
@@ -349,13 +349,13 @@ TSharedRef<SWidget> ADustlineCar::BuildGarageWidget()
 		SAssignNew(Btn, SButton).ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder")).ContentPadding(FMargin(0))
 			.OnHovered(FSimpleDelegate::CreateLambda([]() { DustlineUiSfx(EDustlineUi::Hover); }))
 			.OnClicked(FOnClicked::CreateLambda([SetTab, i]() { SetTab(i); return FReply::Handled(); }))
-			[ SNew(SBorder).BorderImage_Lambda([Tab, i, W = TWeakPtr<SButton>(Btn)]() { TSharedPtr<SButton> B = W.Pin(); return (*Tab != i && B.IsValid() && B->IsHovered()) ? Box(Col(255, 255, 255, 0.12f), 14.f) : Box(DUI::Clear(), 14.f); }).Padding(FMargin(0, 11)).HAlign(HAlign_Center)
+			[ SNew(SBorder).BorderImage_Lambda([Tab, i, W = TWeakPtr<SButton>(Btn)]() { TSharedPtr<SButton> B = W.Pin(); return (*Tab != i && B.IsValid() && B->IsHovered()) ? Box(Col(255, 255, 255, 0.12f), 14.f) : Box(DUI::Clear(), 14.f); }).Padding(FMargin(0, 9)).HAlign(HAlign_Center)
 				[ SNew(STextBlock).Font(Font(17.f)).Text(FText::FromString(TabNames[i])).ColorAndOpacity_Lambda([Tab, i]() { return *Tab == i ? Label() : Label2(); }) ] ];
 		TabGrid->AddSlot(i % TabCols, i / TabCols)[ Btn.ToSharedRef() ];
 	}
 	TSharedRef<SWidget> Tabs = SNew(SBorder).BorderImage(Box(FillSoft(), 19.f)).Padding(FMargin(3))
 		[ SNew(SOverlay)
-			+ SOverlay::Slot()[ SNew(SSlideHighlight).Cols(TabCols).Rows(2).Inset(2.5f).Radius(15.f).Index_Lambda([Tab]() { return *Tab; }) ]
+			+ SOverlay::Slot()[ SNew(SSlideHighlight).Cols(TabCols).Rows(3).Inset(2.5f).Radius(15.f).Index_Lambda([Tab]() { return *Tab; }) ]
 			+ SOverlay::Slot()[ TabGrid ] ];
 
 	TSharedRef<SWidget> Header = SNew(SHorizontalBox)
@@ -739,7 +739,7 @@ void ADustlineCar::SetGarageDof(float A)
 	if (!FMath::IsNearlyEqual(A, FillShown, 0.004f))
 	{
 		FillShown = A;
-		static const float Boost = [] { float b = 10.f; FParse::Value(FCommandLine::Get(), TEXT("gfill="), b); return b; }();
+		static const float Boost = [] { float b = 45.f; FParse::Value(FCommandLine::Get(), TEXT("gfill="), b); return b; }();
 		TInlineComponentArray<UDirectionalLightComponent*> Ls; GetComponents(Ls);
 		for (UDirectionalLightComponent* L : Ls)
 		{
@@ -752,7 +752,7 @@ void ADustlineCar::SetGarageDof(float A)
 	const bool bOn = A > 0.002f;
 	P.bOverride_DepthOfFieldFstop = P.bOverride_DepthOfFieldFocalDistance = P.bOverride_DepthOfFieldSensorWidth = P.bOverride_DepthOfFieldMinFstop = P.bOverride_VignetteIntensity = bOn;
 	if (!bOn) return;
-	static const float Fst = [] { float f = 0.35f; FParse::Value(FCommandLine::Get(), TEXT("gdof="), f); return f; }();
+	static const float Fst = [] { float f = 0.14f; FParse::Value(FCommandLine::Get(), TEXT("gdof="), f); return f; }();
 	P.DepthOfFieldMinFstop = 0.1f; P.DepthOfFieldSensorWidth = 24.576f;
 	P.DepthOfFieldFstop = FMath::Lerp(48.f, Fst, A);
 	P.DepthOfFieldFocalDistance = FMath::Max(50.f, FVector::Dist(GarageCamPos, GarageCamTgt));

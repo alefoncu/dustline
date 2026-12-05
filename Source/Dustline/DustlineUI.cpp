@@ -212,11 +212,11 @@ static void SpringStep(float& X, float& V, float Target, float Dt, float K, floa
 
 void SFader::Construct(const FArguments& A)
 {
-	bPop = A._Pop; Target = A._Target;
+	bPop = A._Pop; PopFrom = A._PopFrom; Out = A._Out; Target = A._Target;
 	ChildSlot[ A._Content.Widget ];
-	X = Target.Get(0.f); V = 0.f;
+	X = Target.Get(0.f); V = 0.f; if (Out.IsValid()) *Out = X;
 	SetRenderOpacity(FMath::Clamp(X, 0.f, 1.f));
-	if (bPop) { SetRenderTransformPivot(FVector2D(0.5, 0.5)); SetRenderTransform(FSlateRenderTransform(FMath::Lerp(0.55f, 1.f, FMath::Clamp(X, 0.f, 1.f)))); }
+	if (bPop) { SetRenderTransformPivot(FVector2D(0.5, 0.5)); SetRenderTransform(FSlateRenderTransform(FMath::Lerp(PopFrom, 1.f, FMath::Clamp(X, 0.f, 1.f)))); }
 	RegisterActiveTimer(0.f, FWidgetActiveTimerDelegate::CreateSP(this, &SFader::AnimTick));
 }
 EActiveTimerReturnType SFader::AnimTick(double, float Dt)
@@ -224,8 +224,9 @@ EActiveTimerReturnType SFader::AnimTick(double, float Dt)
 	const float T = Target.Get(0.f);
 	if (FMath::IsNearlyEqual(X, T, 0.001f) && FMath::Abs(V) < 0.01f) { X = T; V = 0.f; return EActiveTimerReturnType::Continue; }
 	SpringStep(X, V, T, Dt, bPop ? 420.f : 260.f, bPop ? 0.52f : 1.f);
+	if (Out.IsValid()) *Out = X;
 	SetRenderOpacity(FMath::Clamp(X * 1.6f, 0.f, 1.f));
-	if (bPop) SetRenderTransform(FSlateRenderTransform(FMath::Max(0.05f, 0.55f + 0.45f * X)));
+	if (bPop) SetRenderTransform(FSlateRenderTransform(FMath::Max(0.05f, PopFrom + (1.f - PopFrom) * X)));
 	return EActiveTimerReturnType::Continue;
 }
 
@@ -237,14 +238,14 @@ void SLift::Construct(const FArguments& A)
 }
 void SLift::Kick()
 {
-	if (!Timer.IsValid() || !Timer->IsRegistered()) Timer = RegisterActiveTimer(0.f, FWidgetActiveTimerDelegate::CreateSP(this, &SLift::AnimTick));
+	if (!bTimer) { bTimer = true; RegisterActiveTimer(0.f, FWidgetActiveTimerDelegate::CreateSP(this, &SLift::AnimTick)); }
 }
 EActiveTimerReturnType SLift::AnimTick(double, float Dt)
 {
 	const float T = bHover ? 1.f : 0.f;
 	SpringStep(X, V, T, Dt, 520.f, 0.62f);
 	SetRenderTransform(FSlateRenderTransform(FTransform2f(FScale2f(1.f + Amount * X), FVector2f(0.f, -1.5f * X))));
-	if (!bHover && FMath::Abs(X) < 0.002f && FMath::Abs(V) < 0.01f) { X = V = 0.f; SetRenderTransform(FSlateRenderTransform()); return EActiveTimerReturnType::Stop; }
+	if (!bHover && FMath::Abs(X) < 0.002f && FMath::Abs(V) < 0.01f) { X = V = 0.f; SetRenderTransform(FSlateRenderTransform()); bTimer = false; return EActiveTimerReturnType::Stop; }
 	return EActiveTimerReturnType::Continue;
 }
 
@@ -285,10 +286,10 @@ int32 SMeter::OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRect&, 
 	return Layer + 3;
 }
 
-TSharedRef<SWidget> Chip(TAttribute<FText> Caption, TAttribute<FLinearColor> Fg, TAttribute<FLinearColor> Bg, float Size)
+TSharedRef<SWidget> Chip(TAttribute<FText> Caption, TFunction<FLinearColor()> Fg, TFunction<FLinearColor()> Bg, float Size)
 {
-	return SNew(SBorder).BorderImage(Box(FLinearColor::White, 13.f)).BorderBackgroundColor(Bg).Padding(FMargin(11, 3, 11, 4))
-		[ SNew(STextBlock).Font(Font(Size)).ColorAndOpacity(Fg).Text(Caption) ];
+	return SNew(SBorder).BorderImage(Box(FLinearColor::White, 13.f)).BorderBackgroundColor_Lambda([Bg]() { return FSlateColor(Bg()); }).Padding(FMargin(11, 3, 11, 4))
+		[ SNew(STextBlock).Font(Font(Size)).ColorAndOpacity_Lambda([Fg]() { return FSlateColor(Fg()); }).Text(Caption) ];
 }
 
 // ------------------------------------------------------------------ builders

@@ -119,12 +119,12 @@ namespace DUI
 	class SFader : public SCompoundWidget
 	{
 	public:
-		SLATE_BEGIN_ARGS(SFader) : _Pop(false) {}
-			SLATE_DEFAULT_SLOT(FArguments, Content) SLATE_ARGUMENT(bool, Pop) SLATE_ATTRIBUTE(float, Target)
+		SLATE_BEGIN_ARGS(SFader) : _Pop(false), _PopFrom(0.55f) {}
+			SLATE_DEFAULT_SLOT(FArguments, Content) SLATE_ARGUMENT(bool, Pop) SLATE_ARGUMENT(float, PopFrom) SLATE_ARGUMENT(TSharedPtr<float>, Out) SLATE_ATTRIBUTE(float, Target)
 		SLATE_END_ARGS()
 		void Construct(const FArguments& InArgs);
 	private:
-		bool bPop = false; TAttribute<float> Target; float X = 0.f, V = 0.f;
+		TSharedPtr<float> Out; bool bPop = false; float PopFrom = 0.55f; TAttribute<float> Target; float X = 0.f, V = 0.f;
 		EActiveTimerReturnType AnimTick(double, float Dt);
 	};
 
@@ -139,7 +139,7 @@ namespace DUI
 		virtual void OnMouseEnter(const FGeometry& G, const FPointerEvent& E) override { bHover = true; SCompoundWidget::OnMouseEnter(G, E); Kick(); }
 		virtual void OnMouseLeave(const FPointerEvent& E) override { bHover = false; SCompoundWidget::OnMouseLeave(E); Kick(); }
 	private:
-		bool bHover = false; float Amount = 0.012f, X = 0.f, V = 0.f; TSharedPtr<FActiveTimerHandle> Timer;
+		bool bHover = false, bTimer = false; float Amount = 0.012f, X = 0.f, V = 0.f;
 		void Kick();
 		EActiveTimerReturnType AnimTick(double, float Dt);
 	};
@@ -179,7 +179,7 @@ namespace DUI
 	// ---- constructores de alto nivel ----
 	enum class EBtn : uint8 { Primary, Secondary, Plain, Danger, Round };
 	/** Cápsula de color con texto (etiquetas de variación, "Instalado"...). */
-	TSharedRef<SWidget> Chip(TAttribute<FText> Caption, TAttribute<FLinearColor> Fg, TAttribute<FLinearColor> Bg, float Size = 16.f);
+	TSharedRef<SWidget> Chip(TAttribute<FText> Caption, TFunction<FLinearColor()> Fg, TFunction<FLinearColor()> Bg, float Size = 16.f);
 	TSharedRef<SWidget> Button(const FString& Label, TFunction<void()> OnClick, EBtn Kind = EBtn::Secondary, float Width = 0.f, float Size = 21.f);
 	TSharedRef<SWidget> Glass(TSharedRef<SWidget> Content, float Radius = 28.f, const FMargin& Pad = FMargin(24.f), const FLinearColor& Tint = FLinearColor(0.f, 0.f, 0.f, 0.f));
 	TSharedRef<SWidget> Segmented(const TArray<FString>& Items, TFunction<int32()> Get, TFunction<void(int32)> Set, float Size = 18.f);
