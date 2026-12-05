@@ -117,7 +117,8 @@ TArray<FPart> MakeParts(int32 Cat, const FDustlineModel& M)
 		Add(TEXT("Originales"), FString::Printf(TEXT("De fábrica  ·  %.0f cm de radio  ·  %.0f cm de ancho"), R * 100.f, W * 100.f), [R, W](FDustlineSetup& S) { S.TireRadiusM = R; S.TireWidthM = W; }, [R, W](const FDustlineSetup& S) { return Eq(S.TireRadiusM, R) && Eq(S.TireWidthM, W); });
 		struct Wh { const TCHAR* N; float R, W; };
 		for (const Wh& w : { Wh{ TEXT("Urbanas 15\""), 0.33f, 0.22f }, Wh{ TEXT("Estándar 17\""), 0.40f, 0.28f }, Wh{ TEXT("Todoterreno 33\""), 0.42f, 0.29f }, Wh{ TEXT("Grandes 35\""), 0.445f, 0.31f }, Wh{ TEXT("Monster 40\""), 0.51f, 0.35f }, Wh{ TEXT("Gigantes 44\""), 0.56f, 0.38f } })
-		{ if (M.Style == 7 && w.R > 0.45f) continue;   // al carrito de golf no se le ofrecen ruedas mayores de 35": con ellas el chasis queda enano entre los neumáticos
+		{ if (M.Style == 6 && w.R < 0.35f) continue;   // el crawler con ruedas urbanas queda con un hueco enorme entre rueda y carrocería
+		  if (M.Style == 7 && w.R > 0.45f) continue;   // al carrito de golf no se le ofrecen ruedas mayores de 35": con ellas el chasis queda enano entre los neumáticos
 			const float r = w.R, wd = w.W; Add(w.N, FString::Printf(TEXT("%.0f cm de radio  ·  %.0f cm de ancho"), r * 100.f, wd * 100.f), [r, wd](FDustlineSetup& S) { S.TireRadiusM = r; S.TireWidthM = wd; }, [r, wd](const FDustlineSetup& S) { return Eq(S.TireRadiusM, r) && Eq(S.TireWidthM, wd); }); }
 	}
 	else if (Cat == 3)
