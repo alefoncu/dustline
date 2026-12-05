@@ -287,7 +287,7 @@ private:
 	void SetGarageDof(float A);
 	// cámara del taller: el jugador gira (UserYaw/UserPitch en grados) y acerca (UserZoom) sobre la vista de cada pestaña
 	float UserYaw = 0.f, UserYawT = 0.f, UserPitch = 0.f, UserPitchT = 0.f, UserZoom = 1.f, UserZoomT = 1.f, GarageIdle = 9.f, GarageDofA = 0.f, FovKick = 0.f;
-	int32 LastGarageFocus = -1; FVector2D LastMouse = FVector2D::ZeroVector; bool bLastDrag = false;
+	float FillShown = -1.f; int32 LastGarageFocus = -1; FVector2D LastMouse = FVector2D::ZeroVector; bool bLastDrag = false;
 	void UiDemo();
 	void WheelTest();
 	void EngineTest();

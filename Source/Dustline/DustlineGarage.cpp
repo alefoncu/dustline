@@ -11,6 +11,8 @@
 #include "Widgets/SOverlay.h"
 #include "Widgets/Images/SImage.h"
 #include "Engine/World.h"
+#include "Components/DirectionalLightComponent.h"
+#include "GameFramework/Actor.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "GameFramework/PlayerController.h"
@@ -733,6 +735,19 @@ void ADustlineCar::UiDemo()
 
 void ADustlineCar::SetGarageDof(float A)
 {
+	// luz de estudio: en el taller las luces de relleno del coche suben mucho (los neumáticos a la sombra salían negros)
+	if (!FMath::IsNearlyEqual(A, FillShown, 0.004f))
+	{
+		FillShown = A;
+		static const float Boost = [] { float b = 10.f; FParse::Value(FCommandLine::Get(), TEXT("gfill="), b); return b; }();
+		TInlineComponentArray<UDirectionalLightComponent*> Ls; GetComponents(Ls);
+		for (UDirectionalLightComponent* L : Ls)
+		{
+			if (!L->LightingChannels.bChannel1 || L->LightingChannels.bChannel0) continue;
+			const FString N = L->GetName(); const float Base = (N.EndsWith(TEXT("L")) || N.EndsWith(TEXT("R"))) ? 0.08f : 0.05f;
+			L->SetIntensity(Base * FMath::Lerp(1.f, Boost, FMath::Clamp(A, 0.f, 1.f)));
+		}
+	}
 	FPostProcessSettings& P = Cam->PostProcessSettings;
 	const bool bOn = A > 0.002f;
 	P.bOverride_DepthOfFieldFstop = P.bOverride_DepthOfFieldFocalDistance = P.bOverride_DepthOfFieldSensorWidth = P.bOverride_DepthOfFieldMinFstop = P.bOverride_VignetteIntensity = bOn;
