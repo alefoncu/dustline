@@ -89,7 +89,9 @@ void ADustlineCar::BuildBuggyBody(FDustlineMeshBuilder& B)
 	{
 		const FVector WP = WheelPos(i); const float side = (i % 2) == 0 ? -1.f : 1.f;
 		const float y0 = 46.f, y1 = FMath::Abs(WP.Y) + Wd * 0.5f + 7.f;   // el borde interior se hunde en la carrocería: nada queda en el aire
-		ArcBand(B, SPaint, WP.X, R, side, R + 5.f, R + 8.f, y0, y1, 0.10f, PI - 0.10f, 20);
+		const float Big = FMath::Clamp((R - 42.f) / 14.f, 0.f, 1.f);   // con ruedas grandes el guardabarros se recoge: menos arco, más pegado y menos saliente
+			const float a0 = FMath::Lerp(0.10f, 0.42f, Big), g0 = FMath::Lerp(5.f, 2.5f, Big);
+			ArcBand(B, SPaint, WP.X, R, side, R + g0, R + g0 + 3.f, FMath::Max(y0, FMath::Lerp(y0, FMath::Abs(WP.Y) - Wd * 0.5f - 6.f, Big)), y1 - 3.f * Big, a0, PI - a0, 20);
 	}
 	// umbrales laterales y puertas bajas
 	for (int32 s = -1; s <= 1; s += 2)

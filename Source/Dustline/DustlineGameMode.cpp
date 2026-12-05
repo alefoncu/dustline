@@ -33,7 +33,7 @@ void ADustlineGameMode::BeginPlay()
 	for (TActorIterator<AActor> It(W); It; ++It) if (It->ActorHasTag(TEXT("DustlineWater"))) { ++NW; It->SetActorEnableCollision(false); }
 	UE_LOG(LogTemp, Display, TEXT("DUSTLINE water actors=%d data=%d"), NW, DustlineWorld::LoadData() ? 1 : 0);
 	// luz: sombras de contacto (piedras, ruedas y troncos asientan en el suelo) y más bruma de distancia (profundidad)
-	for (TObjectIterator<UDirectionalLightComponent> It; It; ++It) if (It->GetWorld() == W) { It->ContactShadowLength = 0.03f; It->MarkRenderStateDirty(); }
+	for (TObjectIterator<UDirectionalLightComponent> It; It; ++It) if (It->GetWorld() == W) { It->ContactShadowLength = 0.03f; if (!Cast<ADustlineCar>(It->GetOwner())) It->ForwardShadingPriority = 1;   /* el sol manda en agua y translúcidos; evita el aviso en pantalla de luces que compiten */ It->MarkRenderStateDirty(); }
 	for (TObjectIterator<USkyAtmosphereComponent> It; It; ++It) if (It->GetWorld() == W) It->SetAerialPespectiveViewDistanceScale(2.2f);
 	// primera ejecución tras actualizar: calidad Media (Máxima ~18 fps, Alta ~25, Media ~37 en el M2 de 8 GB) y escala de render 85 %
 	if (FDustlineSettings::Get().JustMigrated()) { FDustlineSettings::Get().JustMigrated() = false; DustlineGfx::SetQuality(W, 1); }

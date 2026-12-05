@@ -174,18 +174,121 @@ int32 SArc::OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRect&, FS
 
 void SAppear::Construct(const FArguments& A)
 {
-	Rise = A._Rise; Delay = A._Delay;
+	Rise = A._Rise; Delay = A._Delay; SlideX = A._SlideX;
 	ChildSlot[ A._Content.Widget ];
 	SetRenderOpacity(0.f);
 	RegisterActiveTimer(0.f, FWidgetActiveTimerDelegate::CreateSP(this, &SAppear::AnimTick));
 }
+void SAppear::Dismiss()
+{
+	if (bOut) return;
+	bOut = true; OutT = 0.f;
+	SetVisibility(EVisibility::HitTestInvisible);
+	RegisterActiveTimer(0.f, FWidgetActiveTimerDelegate::CreateSP(this, &SAppear::AnimTick));
+}
 EActiveTimerReturnType SAppear::AnimTick(double, float Dt)
 {
+	if (bOut)
+	{
+		OutT += Dt;
+		const float U = FMath::Clamp(OutT / 0.30f, 0.f, 1.f), E = U * U * (3.f - 2.f * U);
+		SetRenderOpacity(1.f - E);
+		SetRenderTransform(FSlateRenderTransform(FVector2f(E * SlideX * 0.8f, E * Rise * 0.5f)));
+		return U >= 1.f ? EActiveTimerReturnType::Stop : EActiveTimerReturnType::Continue;
+	}
 	T += Dt;
-	const float U = FMath::Clamp((T - Delay) / 0.45f, 0.f, 1.f), E = 1.f - FMath::Pow(1.f - U, 3.f);
-	SetRenderOpacity(E);
-	SetRenderTransform(FSlateRenderTransform(FVector2f(0.f, (1.f - E) * Rise)));
+	const float U = FMath::Clamp((T - Delay) / 0.55f, 0.f, 1.f), E = 1.f - FMath::Pow(1.f - U, 4.f);
+	SetRenderOpacity(FMath::Clamp(E * 1.4f, 0.f, 1.f));
+	SetRenderTransform(FSlateRenderTransform(FVector2f((1.f - E) * SlideX, (1.f - E) * Rise)));
 	return U >= 1.f ? EActiveTimerReturnType::Stop : EActiveTimerReturnType::Continue;
+}
+
+// muelle amortiguado (integración semi-implícita en pasos pequeños: estable con cualquier fps)
+static void SpringStep(float& X, float& V, float Target, float Dt, float K, float Zeta)
+{
+	const float C = 2.f * Zeta * FMath::Sqrt(K);
+	for (float Left = FMath::Min(Dt, 0.1f); Left > 0.f; ) { const float H = FMath::Min(Left, 1.f / 240.f); V += (K * (Target - X) - C * V) * H; X += V * H; Left -= H; }
+}
+
+void SFader::Construct(const FArguments& A)
+{
+	bPop = A._Pop; Target = A._Target;
+	ChildSlot[ A._Content.Widget ];
+	X = Target.Get(0.f); V = 0.f;
+	SetRenderOpacity(FMath::Clamp(X, 0.f, 1.f));
+	if (bPop) { SetRenderTransformPivot(FVector2D(0.5, 0.5)); SetRenderTransform(FSlateRenderTransform(FMath::Lerp(0.55f, 1.f, FMath::Clamp(X, 0.f, 1.f)))); }
+	RegisterActiveTimer(0.f, FWidgetActiveTimerDelegate::CreateSP(this, &SFader::AnimTick));
+}
+EActiveTimerReturnType SFader::AnimTick(double, float Dt)
+{
+	const float T = Target.Get(0.f);
+	if (FMath::IsNearlyEqual(X, T, 0.001f) && FMath::Abs(V) < 0.01f) { X = T; V = 0.f; return EActiveTimerReturnType::Continue; }
+	SpringStep(X, V, T, Dt, bPop ? 420.f : 260.f, bPop ? 0.52f : 1.f);
+	SetRenderOpacity(FMath::Clamp(X * 1.6f, 0.f, 1.f));
+	if (bPop) SetRenderTransform(FSlateRenderTransform(FMath::Max(0.05f, 0.55f + 0.45f * X)));
+	return EActiveTimerReturnType::Continue;
+}
+
+void SLift::Construct(const FArguments& A)
+{
+	Amount = A._Amount;
+	ChildSlot[ A._Content.Widget ];
+	SetRenderTransformPivot(FVector2D(0.5, 0.5));
+}
+void SLift::Kick()
+{
+	if (!Timer.IsValid() || !Timer->IsRegistered()) Timer = RegisterActiveTimer(0.f, FWidgetActiveTimerDelegate::CreateSP(this, &SLift::AnimTick));
+}
+EActiveTimerReturnType SLift::AnimTick(double, float Dt)
+{
+	const float T = bHover ? 1.f : 0.f;
+	SpringStep(X, V, T, Dt, 520.f, 0.62f);
+	SetRenderTransform(FSlateRenderTransform(FTransform2f(FScale2f(1.f + Amount * X), FVector2f(0.f, -1.5f * X))));
+	if (!bHover && FMath::Abs(X) < 0.002f && FMath::Abs(V) < 0.01f) { X = V = 0.f; SetRenderTransform(FSlateRenderTransform()); return EActiveTimerReturnType::Stop; }
+	return EActiveTimerReturnType::Continue;
+}
+
+void SSlideHighlight::Construct(const FArguments& A)
+{
+	Cols = A._Cols; Rows = A._Rows; Inset = A._Inset; Radius = A._Radius; Index = A._Index;
+	RegisterActiveTimer(0.f, FWidgetActiveTimerDelegate::CreateSP(this, &SSlideHighlight::AnimTick));
+}
+EActiveTimerReturnType SSlideHighlight::AnimTick(double, float Dt)
+{
+	const int32 I = FMath::Max(0, Index.Get(0));
+	const FVector2f Target((float)(I % Cols), (float)(I / Cols));
+	if (!bInit) { Pos = Target; bInit = true; }
+	SpringStep(Pos.X, Vel.X, Target.X, Dt, 380.f, 0.72f); SpringStep(Pos.Y, Vel.Y, Target.Y, Dt, 380.f, 0.72f);
+	Invalidate(EInvalidateWidgetReason::Paint);
+	return EActiveTimerReturnType::Continue;
+}
+int32 SSlideHighlight::OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRect&, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle& Style, bool) const
+{
+	const FVector2f S = G.GetLocalSize(); const float Cw = S.X / Cols, Ch = S.Y / Rows;
+	const FVector2f P(Pos.X * Cw + Inset, Pos.Y * Ch + Inset), Sz(Cw - 2.f * Inset, Ch - 2.f * Inset);
+	DrawBox(Out, Layer, G, Sz + FVector2f(0.f, 2.f), P + FVector2f(0.f, 2.f), Box(Col(0, 0, 0, 0.18f), Radius), Style);
+	DrawBox(Out, Layer + 1, G, Sz, P, Box(Accent(), Radius, Col(255, 255, 255, 0.22f), 1.f), Style);
+	return Layer + 2;
+}
+
+int32 SMeter::OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRect&, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle& Style, bool) const
+{
+	const float T = FMath::Clamp(Value.Get(0.f), 0.f, 1.f);
+	if (!bInit) { Shown = T; bInit = true; }
+	Shown += (T - Shown) * (1.f - FMath::Exp(-9.f * FApp::GetDeltaTime()));
+	const FVector2f S = G.GetLocalSize(); const float H = FMath::Min(S.Y, 6.f), Y = (S.Y - H) * 0.5f;
+	const FLinearColor C = Tint.IsSet() ? Tint.Get() : Color;
+	DrawBox(Out, Layer, G, FVector2f(S.X, H), FVector2f(0.f, Y), Box(Col(255, 255, 255, 0.12f), H * 0.5f), Style);
+	if (Shown > 0.002f) DrawBox(Out, Layer + 1, G, FVector2f(FMath::Max(S.X * Shown, H), H), FVector2f(0.f, Y), Box(C, H * 0.5f), Style);
+	const float M = Marker.IsSet() ? Marker.Get() : -1.f;
+	if (M >= 0.f) DrawBox(Out, Layer + 2, G, FVector2f(2.f, H + 6.f), FVector2f(FMath::Clamp(S.X * M, 0.f, S.X - 2.f), Y - 3.f), Box(Col(255, 255, 255, 0.85f), 1.f), Style);
+	return Layer + 3;
+}
+
+TSharedRef<SWidget> Chip(TAttribute<FText> Caption, TAttribute<FLinearColor> Fg, TAttribute<FLinearColor> Bg, float Size)
+{
+	return SNew(SBorder).BorderImage(Box(FLinearColor::White, 13.f)).BorderBackgroundColor(Bg).Padding(FMargin(11, 3, 11, 4))
+		[ SNew(STextBlock).Font(Font(Size)).ColorAndOpacity(Fg).Text(Caption) ];
 }
 
 // ------------------------------------------------------------------ builders

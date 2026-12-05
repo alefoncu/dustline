@@ -101,21 +101,85 @@ namespace DUI
 		bool bH = true; FLinearColor A, B;
 	};
 
-	/** Aparece con fundido + ligero desplazamiento. */
+	/** Aparece con fundido + desplazamiento (vertical y/o lateral). Dismiss() la retira con la animación inversa. */
 	class SAppear : public SCompoundWidget
 	{
 	public:
-		SLATE_BEGIN_ARGS(SAppear) : _Rise(14.f), _Delay(0.f) {}
-			SLATE_DEFAULT_SLOT(FArguments, Content) SLATE_ARGUMENT(float, Rise) SLATE_ARGUMENT(float, Delay)
+		SLATE_BEGIN_ARGS(SAppear) : _Rise(14.f), _Delay(0.f), _SlideX(0.f) {}
+			SLATE_DEFAULT_SLOT(FArguments, Content) SLATE_ARGUMENT(float, Rise) SLATE_ARGUMENT(float, Delay) SLATE_ARGUMENT(float, SlideX)
+		SLATE_END_ARGS()
+		void Construct(const FArguments& InArgs);
+		void Dismiss();
+	private:
+		float T = 0.f, Rise = 14.f, Delay = 0.f, SlideX = 0.f, OutT = 0.f; bool bOut = false;
+		EActiveTimerReturnType AnimTick(double, float Dt);
+	};
+
+	/** Valor 0..1 que sigue a Target con un muelle: opacidad (y escala con rebote si Pop). Para marcas de selección. */
+	class SFader : public SCompoundWidget
+	{
+	public:
+		SLATE_BEGIN_ARGS(SFader) : _Pop(false) {}
+			SLATE_DEFAULT_SLOT(FArguments, Content) SLATE_ARGUMENT(bool, Pop) SLATE_ATTRIBUTE(float, Target)
 		SLATE_END_ARGS()
 		void Construct(const FArguments& InArgs);
 	private:
-		float T = 0.f, Rise = 14.f, Delay = 0.f;
+		bool bPop = false; TAttribute<float> Target; float X = 0.f, V = 0.f;
 		EActiveTimerReturnType AnimTick(double, float Dt);
+	};
+
+	/** Se eleva un poco al pasar el ratón (muelle). */
+	class SLift : public SCompoundWidget
+	{
+	public:
+		SLATE_BEGIN_ARGS(SLift) : _Amount(0.012f) {}
+			SLATE_DEFAULT_SLOT(FArguments, Content) SLATE_ARGUMENT(float, Amount)
+		SLATE_END_ARGS()
+		void Construct(const FArguments& InArgs);
+		virtual void OnMouseEnter(const FGeometry& G, const FPointerEvent& E) override { bHover = true; SCompoundWidget::OnMouseEnter(G, E); Kick(); }
+		virtual void OnMouseLeave(const FPointerEvent& E) override { bHover = false; SCompoundWidget::OnMouseLeave(E); Kick(); }
+	private:
+		bool bHover = false; float Amount = 0.012f, X = 0.f, V = 0.f; TSharedPtr<FActiveTimerHandle> Timer;
+		void Kick();
+		EActiveTimerReturnType AnimTick(double, float Dt);
+	};
+
+	/** Pastilla que se desliza (con muelle) a la celda activa de una rejilla Cols x Rows: indicador de pestañas. */
+	class SSlideHighlight : public SLeafWidget
+	{
+	public:
+		SLATE_BEGIN_ARGS(SSlideHighlight) : _Cols(1), _Rows(1), _Inset(2.5f), _Radius(14.f) {}
+			SLATE_ARGUMENT(int32, Cols) SLATE_ARGUMENT(int32, Rows) SLATE_ARGUMENT(float, Inset) SLATE_ARGUMENT(float, Radius)
+			SLATE_ATTRIBUTE(int32, Index)
+		SLATE_END_ARGS()
+		void Construct(const FArguments& InArgs);
+		virtual int32 OnPaint(const FPaintArgs& Args, const FGeometry& G, const FSlateRect& Cull, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle& Style, bool bParentEnabled) const override;
+		virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D(10.0, 10.0); }
+	private:
+		int32 Cols = 1, Rows = 1; float Inset = 2.5f, Radius = 14.f; TAttribute<int32> Index;
+		mutable FVector2f Pos = FVector2f::ZeroVector, Vel = FVector2f::ZeroVector; mutable bool bInit = false;
+		EActiveTimerReturnType AnimTick(double, float Dt);
+	};
+
+	/** Barra fina animada con marca opcional (valor de serie). */
+	class SMeter : public SLeafWidget
+	{
+	public:
+		SLATE_BEGIN_ARGS(SMeter) : _Color(FLinearColor::White) {}
+			SLATE_ARGUMENT(FLinearColor, Color)
+			SLATE_ATTRIBUTE(float, Value) SLATE_ATTRIBUTE(float, Marker) SLATE_ATTRIBUTE(FLinearColor, Tint)
+		SLATE_END_ARGS()
+		void Construct(const FArguments& InArgs) { Color = InArgs._Color; Value = InArgs._Value; Marker = InArgs._Marker; Tint = InArgs._Tint; }
+		virtual int32 OnPaint(const FPaintArgs& Args, const FGeometry& G, const FSlateRect& Cull, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle& Style, bool bParentEnabled) const override;
+		virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D(10.0, 8.0); }
+	private:
+		FLinearColor Color; TAttribute<float> Value, Marker; TAttribute<FLinearColor> Tint; mutable float Shown = 0.f; mutable bool bInit = false;
 	};
 
 	// ---- constructores de alto nivel ----
 	enum class EBtn : uint8 { Primary, Secondary, Plain, Danger, Round };
+	/** Cápsula de color con texto (etiquetas de variación, "Instalado"...). */
+	TSharedRef<SWidget> Chip(TAttribute<FText> Caption, TAttribute<FLinearColor> Fg, TAttribute<FLinearColor> Bg, float Size = 16.f);
 	TSharedRef<SWidget> Button(const FString& Label, TFunction<void()> OnClick, EBtn Kind = EBtn::Secondary, float Width = 0.f, float Size = 21.f);
 	TSharedRef<SWidget> Glass(TSharedRef<SWidget> Content, float Radius = 28.f, const FMargin& Pad = FMargin(24.f), const FLinearColor& Tint = FLinearColor(0.f, 0.f, 0.f, 0.f));
 	TSharedRef<SWidget> Segmented(const TArray<FString>& Items, TFunction<int32()> Get, TFunction<void(int32)> Set, float Size = 18.f);
