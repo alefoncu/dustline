@@ -346,6 +346,8 @@ void ADustlineCar::BuildShellV2(FDustlineMeshBuilder& B)
 	auto Flare = [&](int32 Mat, float wx, float side, float y0, float y1, float T)
 	{
 		TArray<FVector2D> C; const float tA = D.Arch == EArch::Hex ? 0.06f : (wyAbs - Wd * 0.5f > D.Half - 1.f ? 0.45f : -0.22f); Contour(C, tA, PI - tA, 30);
+			// con ruedas grandes el arco asoma por encima del capó: el aletín no sube más que el hombro de la carrocería
+			for (FVector2D& c : C) { const float cap = ShAt(wx + 0.5f * L + c.X) - D.Rs - 4.f - T - R; if (c.Y > cap) c.Y = cap; }
 		const int32 N = C.Num(); TArray<FVector2D> Nn;
 		for (int32 k = 0; k < N; ++k) { const FVector2D t = C[FMath::Min(k + 1, N - 1)] - C[FMath::Max(k - 1, 0)]; Nn.Add(FVector2D(t.Y, -t.X).GetSafeNormal()); }
 		auto Pt = [&](const FVector2D& c, float y) { return FVector(wx + c.X, side * y, R + c.Y); };
