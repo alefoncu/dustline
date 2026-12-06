@@ -261,7 +261,7 @@ void ADustlineCar::UpdateRuts(float Dt)
 		FVector Dir = bStart ? Fwd : (P - R.Last().P).GetSafeNormal();
 		R.Add({ P, W.CN, Dir, Sp.Width * 100.f, A, C, Now, bStart });
 		// altura de los bordes de tierra removida (cm): más alta cuanto más blanda la superficie y más hundida la rueda
-		R.Last().H = FMath::Clamp(1.0f + Soft * (2.0f + W.Sink * 100.f * 0.35f), 1.f, 8.f);
+		R.Last().H = FMath::Clamp(0.8f + Soft * (1.0f + W.Sink * 100.f * 0.15f), 0.8f, 3.5f);
 		if (R.Num() > MaxRut) { R.RemoveAt(0); R[0].bStart = true; }
 		bRutDirty = true;
 	}
@@ -272,7 +272,7 @@ void ADustlineCar::UpdateRuts(float Dt)
 	// removida (perfil de 6 puntos por muestra) que se ven en 3D y reciben sombra del sol.
 	TArray<FVector> V; TArray<int32> T; TArray<FVector> N; TArray<FVector2D> UV; TArray<FLinearColor> C; TArray<FProcMeshTangent> Tg;
 	TArray<FVector> V2; TArray<int32> T2; TArray<FVector> N2; TArray<FVector2D> UV2; TArray<FLinearColor> C2; TArray<FProcMeshTangent> Tg2;
-	static const float PL[6] = { -1.5f, -1.2f, -0.8f, 0.8f, 1.2f, 1.5f };   // posición lateral (× medio ancho)
+	static const float PL[6] = { -1.9f, -1.35f, -0.8f, 0.8f, 1.35f, 1.9f };   // posición lateral (× medio ancho)
 	static const float PH[6] = { 0.f, 1.f, 0.15f, 0.15f, 1.f, 0.f };      // altura (× H) sobre el fondo
 	static const float PA[6] = { 0.f, 1.f, 1.f, 1.f, 1.f, 0.f };           // máscara
 	for (int32 w = 0; w < 4; ++w)
@@ -298,7 +298,7 @@ void ADustlineCar::UpdateRuts(float Dt)
 			const int32 b2 = V2.Num();
 			for (int32 j = 0; j < 6; ++j)
 			{
-				V2.Add(p.P + p.N * (3.f + PH[j] * Hh) + LatDir * (PL[j] * Hw));
+				V2.Add(p.P + p.N * (2.2f + PH[j] * Hh) + LatDir * (PL[j] * Hw));
 				UV2.Add(FVector2D((PL[j] + 1.5f) / 3.f, Dist / 60.f));
 				// normal del perfil: pendiente media de los dos tramos vecinos
 				const int32 j0 = FMath::Max(j - 1, 0), j1 = FMath::Min(j + 1, 5);
