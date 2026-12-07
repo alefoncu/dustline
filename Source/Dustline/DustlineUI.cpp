@@ -318,6 +318,7 @@ TSharedRef<SWidget> Button(const FString& Caption, TFunction<void()> OnClick, EB
 		.OnHovered(FSimpleDelegate::CreateLambda([]() { DustlineUiSfx(EDustlineUi::Hover); }))
 		.OnClicked(FOnClicked::CreateLambda([OnClick]() { DustlineUiSfx(EDustlineUi::Click); OnClick(); return FReply::Handled(); }))
 		[ Text(Caption, Size, Fg, 0) ];
+	B->SetAccessibleBehavior(EAccessibleBehavior::Summary, FText::FromString(Caption), EAccessibleType::Main);   // VoiceOver lee el rótulo y las pruebas automáticas ven el botón
 	if (Kind == EBtn::Round) return SNew(SBox).WidthOverride(48.f).HeightOverride(48.f)[B];
 	if (Width > 0.f) return SNew(SBox).WidthOverride(Width)[B];
 	return B;

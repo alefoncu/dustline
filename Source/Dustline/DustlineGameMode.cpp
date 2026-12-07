@@ -5,6 +5,9 @@
 #include "Engine/PostProcessVolume.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "DustlineWeather.h"
+#include "Framework/Application/SlateApplication.h"
+#include "GenericPlatform/GenericApplication.h"
+#include "GenericPlatform/Accessibility/GenericAccessibleInterfaces.h"
 #include "DustlineWorld.h"
 #include "PipelineStateCache.h"
 #include "PSOPrecacheComponent.h"
@@ -22,6 +25,9 @@ ADustlineGameMode::ADustlineGameMode()
 void ADustlineGameMode::BeginPlay()
 {
 	Super::BeginPlay();
+	// accesibilidad: con -axon se activa siempre (pruebas automáticas); VoiceOver la activa por sí solo
+	if (FParse::Param(FCommandLine::Get(), TEXT("axon")) && FSlateApplication::IsInitialized() && FSlateApplication::Get().GetPlatformApplication().IsValid())
+		if (const TSharedRef<FGenericAccessibleMessageHandler> H = FSlateApplication::Get().GetPlatformApplication()->GetAccessibleMessageHandler(); true) H->SetActive(true);
 	UWorld* W = GetWorld(); if (!W) return;
 	// Árboles/rocas: el árbol de instancias ya viene construido en el mapa. Antes se rehacía a la fuerza y en segundo plano
 	// al empezar: mientras tanto la colisión existía pero los árboles no se dibujaban (el coche chocaba "contra nada").
