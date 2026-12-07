@@ -368,6 +368,7 @@ TSharedRef<SWidget> FDustlineMenu::BuildPage(int32 P)
 		Add(Section(TEXT("Calidad")));
 		Add(Group({
 			Row(TEXT("Calidad general"), Segmented({ TEXT("Baja"), TEXT("Media"), TEXT("Alta"), TEXT("Máxima") }, []() { return DustlineGfx::GetQuality(); }, [W](int32 I) { DustlineGfx::SetQuality(W, I); }), TEXT("Sombras, vegetación, texturas y distancia de dibujado")),
+			Row(TEXT("Antialiasing"), Segmented({ TEXT("Rápido"), TEXT("Fino") }, [&S]() { return S.Aa; }, [&S](int32 I) { S.Aa = I; S.ApplyGlobal(); S.Save(); }), TEXT("«Fino» (TSR) suaviza mejor los bordes pero cuesta unos 15 fps en un Mac pequeño")),
 			SliderRow(TEXT("Escala de render"), 50.f, 100.f, [&S]() { return S.RenderScale; }, [&S](float V2) { S.RenderScale = V2; S.ApplyGlobal(); }, [](float V2) { return FString::Printf(TEXT("%.0f %%"), V2); }, FSimpleDelegate(), FSimpleDelegate::CreateLambda([&S]() { S.Save(); }), 5.f) }));
 		Add(SNew(SBox).Padding(FMargin(20, 12, 20, 0))[ Text(TEXT("Bajar la escala de render es lo que más fotogramas por segundo gana en un Mac con poca memoria."), 15.f, Label2(), 0, true) ]);
 	}

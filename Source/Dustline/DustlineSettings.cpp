@@ -31,6 +31,7 @@ void FDustlineSettings::Save() const
 void FDustlineSettings::ApplyGlobal() const
 {
 	if (IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenPercentage"))) V->Set(RenderScale, ECVF_SetByGameSetting);
+	if (IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(TEXT("r.AntiAliasingMethod"))) V->Set(Aa == 1 ? 4 : 1, ECVF_SetByGameSetting);
 }
 
 namespace DustlineGfx

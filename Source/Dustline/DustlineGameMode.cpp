@@ -37,7 +37,8 @@ void ADustlineGameMode::BeginPlay()
 		{
 			UWorld* Wd = GetWorld(); if (!Wd || !GEngine) return;
 			FString Aa; FParse::Value(FCommandLine::Get(), TEXT("aa="), Aa);
-			if (!Aa.Equals(TEXT("tsr"), ESearchCase::IgnoreCase)) GEngine->Exec(Wd, TEXT("r.AntiAliasingMethod 1"));
+			if (Aa.Equals(TEXT("tsr"), ESearchCase::IgnoreCase)) FDustlineSettings::Get().Aa = 1;
+			FDustlineSettings::Get().ApplyGlobal();
 			GEngine->Exec(Wd, TEXT("r.Shadow.CSM.MaxCascades 3"));
 		}), 3.f, false);
 	}

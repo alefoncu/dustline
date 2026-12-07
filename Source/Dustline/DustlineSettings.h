@@ -12,6 +12,7 @@ struct FDustlineSettings
 	UPROPERTY() bool bHUD = true;
 	UPROPERTY() bool bHints = true;
 	UPROPERTY() float RenderScale = 85.f;   // % (50..100)
+	UPROPERTY() int32 Aa = 0;               // antialiasing: 0 FXAA (rápido), 1 TSR (más fino, ~15 fps menos en M2)
 	UPROPERTY() int32 Ver = 0;              // versión de los ajustes (para migrar valores por defecto)
 	UPROPERTY() bool bManual = false;      // cambio manual (Q/E)
 	UPROPERTY() bool bAbs = true;
