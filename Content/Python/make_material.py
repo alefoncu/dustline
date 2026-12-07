@@ -119,7 +119,9 @@ for i, tile in TILES.items():
     col = lerp(c1, c2, tile_mix)
     if i == "Rock058":
         rv = node(unreal.MaterialExpressionConstant3Vector); rv.set_editor_property("constant", unreal.LinearColor(0.78, 0.72, 0.64, 1)); col = mul(col, rv)
-    if i == "Snow014": col = mul(col, None, 0.85)
+    if i == "Snow014":
+        col = mul(col, None, 0.85)
+        col = mul(col, add(mul(nA, None, 0.18), None, 0.91))   # variación de tono a gran escala: la nieve no repite el mismo patrón
     if i == "Grass004":
         gv = node(unreal.MaterialExpressionConstant3Vector); gv.set_editor_property("constant", unreal.LinearColor(0.60, 0.66, 0.46, 1))
         gg = node(unreal.MaterialExpressionConstant3Vector); gg.set_editor_property("constant", unreal.LinearColor(0.42, 0.60, 0.30, 1))
@@ -131,6 +133,10 @@ for i, tile in TILES.items():
         dv = node(unreal.MaterialExpressionConstant3Vector); dv.set_editor_property("constant", unreal.LinearColor(0.72, 0.66, 0.60, 1)); col = mul(col, dv)
     nm = tex("/Game/Terrain/Textures/T_%s_Normal" % i, uv, normal=True)
     ro = mask(tex("/Game/Terrain/Textures/T_%s_Roughness" % i, uv), r=True)
+    if i == "Snow014":
+        # la normal y la rugosidad también se mezclan con una segunda escala (antes solo el color): se ve menos la rejilla de la textura
+        nm = lerp(nm, tex("/Game/Terrain/Textures/T_%s_Normal" % i, uv2, normal=True), const(0.5))
+        ro = lerp(ro, mask(tex("/Game/Terrain/Textures/T_%s_Roughness" % i, uv2), r=True), const(0.5))
     if i == "Rock058":
         # en los cortados la proyección desde arriba estira la textura: se proyecta también desde los lados (triplanar)
         xz = node(unreal.MaterialExpressionAppendVector); conn(mask(wp, r=True), "", xz, "A"); conn(z, "", xz, "B")
