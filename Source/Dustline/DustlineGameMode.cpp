@@ -29,6 +29,18 @@ void ADustlineGameMode::BeginPlay()
 	if (FParse::Param(FCommandLine::Get(), TEXT("axon")) && FSlateApplication::IsInitialized() && FSlateApplication::Get().GetPlatformApplication().IsValid())
 		if (const TSharedRef<FGenericAccessibleMessageHandler> H = FSlateApplication::Get().GetPlatformApplication()->GetAccessibleMessageHandler(); true) H->SetActive(true);
 	UWorld* W = GetWorld(); if (!W) return;
+	// Rendimiento (medido en el M2, mismo recorrido): TSR a 60 % = 33 fps; FXAA a 85 % = 37 fps y más nítido; 3 cascadas de sombra +~5 fps.
+	// Se aplica 3 s después de empezar (antes el escalado de calidad lo pisa). -aa=tsr vuelve al TSR.
+	{
+		FTimerHandle Th;
+		W->GetTimerManager().SetTimer(Th, FTimerDelegate::CreateWeakLambda(this, [this]()
+		{
+			UWorld* Wd = GetWorld(); if (!Wd || !GEngine) return;
+			FString Aa; FParse::Value(FCommandLine::Get(), TEXT("aa="), Aa);
+			if (!Aa.Equals(TEXT("tsr"), ESearchCase::IgnoreCase)) GEngine->Exec(Wd, TEXT("r.AntiAliasingMethod 1"));
+			GEngine->Exec(Wd, TEXT("r.Shadow.CSM.MaxCascades 3"));
+		}), 3.f, false);
+	}
 	// Árboles/rocas: el árbol de instancias ya viene construido en el mapa. Antes se rehacía a la fuerza y en segundo plano
 	// al empezar: mientras tanto la colisión existía pero los árboles no se dibujaban (el coche chocaba "contra nada").
 	// Ahora solo se reconstruye si hace falta, y de forma síncrona (antes del primer fotograma).
