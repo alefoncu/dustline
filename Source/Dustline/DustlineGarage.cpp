@@ -59,7 +59,7 @@ ADustlineCar::FGarageStats ADustlineCar::StatsFor(const FDustlineSetup& S) const
 	const float TurboEff = S.bElectric ? 0.f : S.Turbo;
 	R.HP = S.EngineCC * 0.065f * DustlinePowerScale(S.EngineCC, S.Turbo, S.bElectric); R.PeakHP = DustlinePeakHp(S.EngineCC, S.Turbo, S.bElectric);
 	const float wheelMass = S.TireRadiusM * S.TireRadiusM * S.TireWidthM * 520.f, stock = M.Radius * M.Radius * M.Width * 520.f;
-	R.Mass = FMath::Max(450.f, M.Mass + DustlineEngineMassDelta(M, S.EngineCC, S.Turbo, S.bElectric) + (wheelMass - stock) + S.Ballast + (S.TravelM - M.Travel) * 60.f + (S.bRack ? 45.f : 0.f) + (S.bSnorkel ? 6.f : 0.f));
+	R.Mass = FMath::Max(450.f, M.Mass + DustlineEngineMassDelta(M, S.EngineCC, S.Turbo, S.bElectric) + (wheelMass - stock) + S.Ballast + (S.TravelM - M.Travel) * 60.f + (S.bRack ? 45.f : 0.f) + (S.bSnorkel ? 6.f : 0.f) + DustlineAccMass(S));
 	R.VMaxKmh = 34.f * (S.TireRadiusM / 0.46f) * (1.f + 0.12f * TurboEff) * DustlineTopFactor(M, S.EngineCC, S.Turbo, S.bElectric) * 3.6f;
 	R.PowerToWeight = R.PeakHP / R.Mass * 1000.f;
 	R.Clearance = GroundClearance(S);
@@ -84,8 +84,8 @@ FString ElecDesc(float cc)
 	const float Hp = cc * 0.065f;
 	return FString::Printf(TEXT("Eléctrico  ·  %.0f kW (%.0f CV)  ·  par instantáneo, una marcha, frenada regenerativa"), Hp * 0.7457f, Hp);
 }
-const TCHAR* GCatNames[] = { TEXT("Motor"), TEXT("Turbo"), TEXT("Ruedas"), TEXT("Neumáticos"), TEXT("Suspensión"), TEXT("Tracción"), TEXT("Chasis"), TEXT("Equipo"), TEXT("Pintura") };
-constexpr int32 CatPaint = 8;
+const TCHAR* GCatNames[] = { TEXT("Motor"), TEXT("Turbo"), TEXT("Ruedas"), TEXT("Neumáticos"), TEXT("Suspensión"), TEXT("Tracción"), TEXT("Chasis"), TEXT("Equipo"), TEXT("Defensas"), TEXT("Capó"), TEXT("Luces"), TEXT("Pintura") };
+constexpr int32 CatPaint = 11;
 
 TArray<FPart> MakeParts(int32 Cat, const FDustlineModel& M)
 {
@@ -164,6 +164,37 @@ TArray<FPart> MakeParts(int32 Cat, const FDustlineModel& M)
 		}
 		if (M.Style != 6) Add(TEXT("Sin baca"), TEXT("Techo despejado"), [](FDustlineSetup& S) { S.bRack = false; }, [](const FDustlineSetup& S) { return !S.bRack; });
 		if (M.Style != 6) Add(TEXT("Baca de expedición"), TEXT("Baca tubular con bidones, rueda de repuesto y barra de luz  ·  +45 kg y algo más de balanceo"), [](FDustlineSetup& S) { S.bRack = true; }, [](const FDustlineSetup& S) { return S.bRack; });
+	}
+	if (Cat == 8)
+	{
+		if (M.Style != 4)
+		{
+			Add(TEXT("Delantera de serie"), TEXT("La defensa original del coche"), [](FDustlineSetup& S) { S.FrontBumper = 0; }, [](const FDustlineSetup& S) { return S.FrontBumper == 0; });
+			Add(TEXT("Delantera: barra tubular"), TEXT("Tubo doble que abraza el morro  ·  +22 kg  ·  protege faros y parrilla"), [](FDustlineSetup& S) { S.FrontBumper = 1; }, [](const FDustlineSetup& S) { return S.FrontBumper == 1; });
+			Add(TEXT("Delantera: acero con cabrestante"), TEXT("Chapa de acero con guía de cable, grilletes y dos faros  ·  +55 kg"), [](FDustlineSetup& S) { S.FrontBumper = 2; }, [](const FDustlineSetup& S) { return S.FrontBumper == 2; });
+			Add(TEXT("Delantera: protector de bajos"), TEXT("Barra, placa inclinada bajo el morro y barra LED  ·  +42 kg"), [](FDustlineSetup& S) { S.FrontBumper = 3; }, [](const FDustlineSetup& S) { return S.FrontBumper == 3; });
+			Add(TEXT("Delantera: jaula de roca"), TEXT("Tres aros, cuernos sobre las aletas y placa de bajos  ·  +78 kg  ·  más resistente, más pesada"), [](FDustlineSetup& S) { S.FrontBumper = 4; }, [](const FDustlineSetup& S) { return S.FrontBumper == 4; });
+			Add(TEXT("Trasera de serie"), TEXT("La defensa original del coche"), [](FDustlineSetup& S) { S.RearBumper = 0; }, [](const FDustlineSetup& S) { return S.RearBumper == 0; });
+			Add(TEXT("Trasera: barra tubular"), TEXT("Tubo doble ligero  ·  +14 kg"), [](FDustlineSetup& S) { S.RearBumper = 1; }, [](const FDustlineSetup& S) { return S.RearBumper == 1; });
+			Add(TEXT("Trasera: acero con grilletes"), TEXT("Chapa de acero con dos puntos de remolque  ·  +38 kg"), [](FDustlineSetup& S) { S.RearBumper = 2; }, [](const FDustlineSetup& S) { return S.RearBumper == 2; });
+			Add(TEXT("Trasera: escalones y bola"), TEXT("Defensa de acero con escalones y bola de remolque  ·  +52 kg"), [](FDustlineSetup& S) { S.RearBumper = 3; }, [](const FDustlineSetup& S) { return S.RearBumper == 3; });
+		}
+	}
+	if (Cat == 9 && M.Style != 4 && M.Style != 6)
+	{
+		Add(TEXT("Capó de serie"), TEXT("Sin modificar"), [](FDustlineSetup& S) { S.Hood = 0; }, [](const FDustlineSetup& S) { return S.Hood == 0; });
+		Add(TEXT("Toma de aire"), TEXT("Toma central del color de la carrocería"), [](FDustlineSetup& S) { S.Hood = 1; }, [](const FDustlineSetup& S) { return S.Hood == 1; });
+		Add(TEXT("Rejillas"), TEXT("Ventilación lateral en dos filas de cinco"), [](FDustlineSetup& S) { S.Hood = 2; }, [](const FDustlineSetup& S) { return S.Hood == 2; });
+		Add(TEXT("Cubierta mate"), TEXT("Panel negro antirreflejos con cuatro pasadores"), [](FDustlineSetup& S) { S.Hood = 3; }, [](const FDustlineSetup& S) { return S.Hood == 3; });
+		Add(TEXT("Doble toma"), TEXT("Dos tomas de aire paralelas"), [](FDustlineSetup& S) { S.Hood = 4; }, [](const FDustlineSetup& S) { return S.Hood == 4; });
+	}
+	if (Cat == 10 && M.Style != 4 && M.Style != 6)
+	{
+		Add(TEXT("Sin luces"), TEXT("Techo despejado"), [](FDustlineSetup& S) { S.RoofLights = 0; }, [](const FDustlineSetup& S) { return S.RoofLights == 0; });
+		Add(TEXT("Dos focos"), TEXT("Dos focos grandes redondos  ·  +3 kg"), [](FDustlineSetup& S) { S.RoofLights = 1; }, [](const FDustlineSetup& S) { return S.RoofLights == 1; });
+		Add(TEXT("Cuatro faros"), TEXT("Fila de cuatro faros redondos  ·  +5 kg"), [](FDustlineSetup& S) { S.RoofLights = 2; }, [](const FDustlineSetup& S) { return S.RoofLights == 2; });
+		Add(TEXT("Barra LED"), TEXT("Barra LED de ancho completo  ·  +4 kg"), [](FDustlineSetup& S) { S.RoofLights = 3; }, [](const FDustlineSetup& S) { return S.RoofLights == 3; });
+		Add(TEXT("Barra doble y focos"), TEXT("Dos barras LED y focos laterales  ·  +9 kg  ·  centro de masas algo más alto"), [](FDustlineSetup& S) { S.RoofLights = 4; }, [](const FDustlineSetup& S) { return S.RoofLights == 4; });
 	}
 	return P;
 }
@@ -326,7 +357,7 @@ TSharedRef<SWidget> ADustlineCar::BuildGarageWidget()
 		DustlineUiSfx(EDustlineUi::Tick);
 		const float Dir = T > *Tab ? 1.f : -1.f;
 		*Tab = T;
-		static const int32 Focus[] = { 1, 1, 2, 2, 3, 3, 0, 0, 0 };
+		static const int32 Focus[] = { 1, 1, 2, 2, 3, 3, 0, 0, 4, 6, 7, 0 };
 		Car->GarageFocus = Focus[T]; Car->SetXRay(T == 0 || T == 1 || T == 4);
 		if (Holder->IsValid()) (*Holder)->SetContent(BuildTab(T, Dir));
 	};
@@ -338,7 +369,8 @@ TSharedRef<SWidget> ADustlineCar::BuildGarageWidget()
 		TEXT("El bloque se ve en rayos X. Más cilindrada: más potencia y más peso."), TEXT("Más turbo: más empuje. Los eléctricos no lo montan."),
 		TEXT("Más radio: más velocidad punta y más altura libre."), TEXT("El compuesto decide el agarre según la superficie."),
 		TEXT("Dureza y recorrido: precisión en firme o filtrado en terreno roto."), TEXT("Reparto del par entre los ejes."),
-		TEXT("Lastre: estabilidad a cambio de agilidad."), TEXT("Snorkel para vadear y baca de expedición."), TEXT("El color de la carrocería.") };
+		TEXT("Lastre: estabilidad a cambio de agilidad."), TEXT("Snorkel para vadear y baca de expedición."),
+		TEXT("Defensas delanteras y traseras: protegen, pesan y afectan al aire."), TEXT("Tomas y rejillas del capó."), TEXT("Focos y barras LED de techo."), TEXT("El color de la carrocería.") };
 
 	// pestañas: dos filas con una pastilla azul que se desliza hasta la activa
 	constexpr int32 TabCols = 3;
@@ -355,7 +387,7 @@ TSharedRef<SWidget> ADustlineCar::BuildGarageWidget()
 	}
 	TSharedRef<SWidget> Tabs = SNew(SBorder).BorderImage(Box(FillSoft(), 19.f)).Padding(FMargin(3))
 		[ SNew(SOverlay)
-			+ SOverlay::Slot()[ SNew(SSlideHighlight).Cols(TabCols).Rows(3).Inset(2.5f).Radius(15.f).Index_Lambda([Tab]() { return *Tab; }) ]
+			+ SOverlay::Slot()[ SNew(SSlideHighlight).Cols(TabCols).Rows(4).Inset(2.5f).Radius(15.f).Index_Lambda([Tab]() { return *Tab; }) ]
 			+ SOverlay::Slot()[ TabGrid ] ];
 
 	TSharedRef<SWidget> Header = SNew(SHorizontalBox)
@@ -488,6 +520,10 @@ bool ADustlineCar::NoteSetupChange()
 		if (Ne(A.TireRadiusM, B.TireRadiusM) || Ne(A.TireWidthM, B.TireWidthM) || A.TireType != B.TireType) Start(SwWheels, 0.15f);
 		if (Ne(A.Stiffness, B.Stiffness) || Ne(A.TravelM, B.TravelM) || A.Drive != B.Drive) Start(SwSusp, 0.f);
 		if (Ne(A.Ballast, B.Ballast)) BounceT = 0.f;
+		if (A.FrontBumper != B.FrontBumper) { if (bGarage) GarageFocus = 4; bRebuildPending = true; }
+		if (A.RearBumper != B.RearBumper) { if (bGarage) GarageFocus = 5; bRebuildPending = true; }
+		if (A.Hood != B.Hood) { if (bGarage) GarageFocus = 6; bRebuildPending = true; }
+		if (A.RoofLights != B.RoofLights) { if (bGarage) GarageFocus = 7; bRebuildPending = true; }
 	}
 	if (!A.Paint.Equals(B.Paint, 0.002f)) { PaintFrom = PaintShown; AnimPaint = 0.f; FovKick = -2.f; }
 	LastSetup = B;
@@ -583,7 +619,7 @@ void ADustlineCar::BodyTest()
 	if (Phase != Mi * 10 + Step)
 	{
 		Phase = Mi * 10 + Step;
-		if (Step == 0) { SelectModel(Mi); Setup = StockSetup(Mi); if (FParse::Param(FCommandLine::Get(), TEXT("dequip"))) Setup.bSnorkel = Setup.bRack = true; bSetupDirty = true; if (!bShowcase) EnterShowcase(); OrbitSpeed = 0.f; }
+		if (Step == 0) { SelectModel(Mi); Setup = StockSetup(Mi); if (FParse::Param(FCommandLine::Get(), TEXT("dequip"))) Setup.bSnorkel = Setup.bRack = true; { FString Acc; if (FParse::Value(FCommandLine::Get(), TEXT("dacc="), Acc, false)) { TArray<FString> P; Acc.ParseIntoArray(P, TEXT(",")); if (P.Num() > 0) Setup.FrontBumper = FCString::Atoi(*P[0]); if (P.Num() > 1) Setup.RearBumper = FCString::Atoi(*P[1]); if (P.Num() > 2) Setup.Hood = FCString::Atoi(*P[2]); if (P.Num() > 3) Setup.RoofLights = FCString::Atoi(*P[3]); } } bSetupDirty = true; if (!bShowcase) EnterShowcase(); OrbitSpeed = 0.f; }
 		GarageOrbit = Ang[Step];
 	}
 	{ static int32 Smashed = -1; if (Step == 0 && St > 1.8f && Smashed != Mi && FParse::Param(FCommandLine::Get(), TEXT("bodysmash"))) { Smashed = Mi; SmashTest(); } }
@@ -794,6 +830,10 @@ void ADustlineCar::UpdateGarageCamera(float Dt)
 	case 1: Tgt = W(FVector(FrontX() - 10.f, 0, gc + 60.f)); Pos = W(FVector(FrontX() + 150.f, -170.f, gc + 190.f)); break;
 	case 2: { const FVector WP = WheelPos(0); Tgt = W(WP); Pos = W(WP + FVector(110.f, -190.f - Setup.TireRadiusM * 80.f, 40.f + Setup.TireRadiusM * 60.f)); break; }
 	case 3: { const FVector WP = WheelPos(0); Tgt = W(FVector(WP.X, WP.Y * 0.6f, gc * 0.5f)); Pos = W(FVector(WP.X + 70.f, -330.f, gc * 0.5f + 20.f)); break; }
+	case 4: { const float Bf = BodyFront(); Tgt = W(FVector(Bf - 5.f, 0, gc + 35.f)); Pos = W(FVector(Bf + 190.f, -140.f, gc + 80.f)); break; }
+	case 5: { const float Br = BodyFront() - M.L; Tgt = W(FVector(Br + 5.f, 0, gc + 35.f)); Pos = W(FVector(Br - 190.f, 140.f, gc + 80.f)); break; }
+	case 6: { const float Bf = BodyFront(); Tgt = W(FVector(Bf - 60.f, 0, gc + BodyH() * 0.6f)); Pos = W(FVector(Bf + 40.f, -110.f, gc + BodyH() + 130.f)); break; }
+	case 7: { const float Bf = BodyFront(); Tgt = W(FVector(Bf - M.L * 0.45f, 0, gc + BodyH() * 0.95f)); Pos = W(FVector(Bf + 170.f, -150.f, gc + BodyH() + 80.f)); break; }
 	default:
 	{
 		// la órbita automática se detiene mientras el jugador toca la cámara y vuelve a arrancar suave tras unos segundos

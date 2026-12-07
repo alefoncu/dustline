@@ -27,8 +27,29 @@ struct FDustlineSetup
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Ballast = 0.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bSnorkel = false;     // toma de aire a la altura del techo
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bRack = false;        // baca con bidones, rueda y barra de luz
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 FrontBumper = 0;     // 0 serie,1 barra tubular,2 defensa de acero con cabrestante,3 rampa de ataque,4 jaula de roca
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 RearBumper = 0;      // 0 serie,1 barra tubular,2 defensa de acero,3 defensa con escalón y bola de remolque
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 Hood = 0;            // 0 serie,1 toma de aire,2 rejillas,3 cubierta mate con pasadores,4 doble toma
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 RoofLights = 0;      // 0 ninguna,1 dos focos,2 cuatro faros,3 barra LED,4 barra doble con focos laterales
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bElectric = false;    // motor eléctrico (EngineCC pasa a ser la potencia equivalente: hp = cc * 0,065; sin turbo)
 };
+
+// Efecto físico de los accesorios del taller (todos gratuitos): masa (kg), área aerodinámica extra (m²) y subida del centro de masas (cm)
+inline float DustlineAccMass(const FDustlineSetup& S)
+{
+	static const float F[] = { 0.f, 22.f, 55.f, 42.f, 78.f }, R[] = { 0.f, 14.f, 38.f, 52.f }, H[] = { 0.f, 2.f, 3.f, 4.f, 4.f }, L[] = { 0.f, 3.f, 5.f, 4.f, 9.f };
+	return F[FMath::Clamp(S.FrontBumper, 0, 4)] + R[FMath::Clamp(S.RearBumper, 0, 3)] + H[FMath::Clamp(S.Hood, 0, 4)] + L[FMath::Clamp(S.RoofLights, 0, 4)];
+}
+inline float DustlineAccCdA(const FDustlineSetup& S)
+{
+	static const float F[] = { 0.f, 0.025f, 0.05f, 0.04f, 0.07f }, R[] = { 0.f, 0.01f, 0.02f, 0.03f }, H[] = { 0.f, 0.012f, 0.008f, 0.f, 0.02f }, L[] = { 0.f, 0.015f, 0.03f, 0.02f, 0.045f };
+	return F[FMath::Clamp(S.FrontBumper, 0, 4)] + R[FMath::Clamp(S.RearBumper, 0, 3)] + H[FMath::Clamp(S.Hood, 0, 4)] + L[FMath::Clamp(S.RoofLights, 0, 4)];
+}
+inline float DustlineAccZCom(const FDustlineSetup& S)
+{
+	static const float L[] = { 0.f, 0.25f, 0.4f, 0.3f, 0.7f };
+	return L[FMath::Clamp(S.RoofLights, 0, 4)];
+}
 
 struct FDustlineModel
 {

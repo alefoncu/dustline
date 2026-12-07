@@ -880,6 +880,192 @@ void ADustlineCar::BuildShellV2(FDustlineMeshBuilder& B)
 			SB(SLight, Lb + FVector(3.2f, 0.f, 0.f), FVector(1.2f, hw - 9.f, 2.6f), 0.5f, 6);
 		}
 	}
+	// ------------------------------------------------------------------ accesorios del taller (gratuitos): defensas, capó y luces de techo
+	if (St != 4)
+	{
+		Reset();
+		const float span = D.Half - 4.f;
+		const bool bTub = St == 6;
+		// ---- defensa delantera (FrontX/RearX siguen la forma en planta del morro, así el tubo abraza la carrocería)
+		if (Setup.FrontBumper > 0)
+		{
+			const float zb = BotAt(L - 6.f) + 8.f;
+			auto Hoop = [&](float zs, float gap, float Rt, float sp)
+			{
+				TArray<FVector> P; const int32 N = 9;
+				for (int32 k = 0; k < N; ++k) { const float y = FMath::Lerp(-sp, sp, (float)k / (N - 1)); P.Add(FVector(FrontX(y, zs - dz) + gap, y, zs)); }
+				B.Tube(SMetal, FDustlineMeshBuilder::Smooth(P, 4), Rt, 8);
+			};
+			auto Post = [&](float y, float z0, float z1, float gap, float Rt) { B.Tube(SMetal, { FVector(FrontX(y, z0 - dz) + gap, y, z0), FVector(FrontX(y, z1 - dz) + gap, y, z1) }, Rt, 8); };
+			switch (Setup.FrontBumper)
+			{
+			case 1:   // barra tubular
+				Hoop(zb + 10.f, 7.f, 2.2f, span); Hoop(zb + 26.f, 7.f, 2.2f, span);
+				for (float yf : { -0.62f, 0.f, 0.62f }) Post(yf * span, zb + 10.f, zb + 26.f, 7.f, 1.8f);
+				for (int32 sg = -1; sg <= 1; sg += 2) { const float y = sg * span; B.Tube(SDark, { FVector(FrontX(y, zb + 26.f - dz) + 7.f, y, zb + 26.f), FVector(FrontX(y, zb + 26.f - dz) - 8.f, y * 0.94f, zb + 26.f) }, 1.8f, 8); }
+				break;
+			case 2:   // defensa de acero con cabrestante
+			{
+				const float xc = FrontX(0.f, zb + 14.f - dz) + 8.f;
+				SB(SMetal, FVector(xc + 2.f, 0.f, zb + 14.f), FVector(5.5f, span, 12.f), 0.5f, 8);
+				SB(SDark, FVector(xc + 5.5f, 0.f, zb + 3.f), FVector(2.5f, span * 0.96f, 2.f), 0.3f, 6);
+				SB(SMetal, FVector(xc + 8.f, 0.f, zb + 12.f), FVector(1.8f, 14.f, 3.f), 0.4f, 6);
+				for (int32 sg = -1; sg <= 1; sg += 2)
+				{
+					SB(SDark, FVector(xc - 3.f, sg * span * 0.5f, zb + 14.f), FVector(3.f, 3.f, 4.f), 0.3f, 6);
+					B.Torus(SAccent, FVector(xc + 7.5f, sg * span * 0.68f, zb + 20.f), FVector(1, 0, 0), 3.2f, 0.9f, 12, 6);
+					B.Cylinder(SDark, FVector(xc + 7.5f, sg * span * 0.32f, zb + 17.f), FVector(1, 0, 0), 4.f, 1.f, 14, true);
+					B.Cylinder(SLight, FVector(xc + 8.5f, sg * span * 0.32f, zb + 17.f), FVector(1, 0, 0), 3.2f, 0.4f, 14, true);
+				}
+				break;
+			}
+			case 3:   // defensa con protector de bajos y barra LED
+			{
+				const float xc = FrontX(0.f, zb + 10.f - dz) + 6.f;
+				At(FVector(xc + 5.f, 0.f, zb + 4.f), FRotator(-18.f, 0.f, 0.f));
+				SB(SMetal, FVector::ZeroVector, FVector(13.f, span * 0.92f, 1.6f), 0.3f, 6);
+				Reset();
+				Hoop(zb + 22.f, 7.f, 2.2f, span);
+				for (float yf : { -0.7f, 0.7f }) Post(yf * span, zb + 4.f, zb + 22.f, 7.f, 1.8f);
+				SB(SDark, FVector(xc + 3.f, 0.f, zb + 28.f), FVector(2.5f, span * 0.62f, 2.2f), 0.4f, 6);
+				SB(SLight, FVector(xc + 5.6f, 0.f, zb + 28.f), FVector(0.5f, span * 0.58f, 1.5f), 0.3f, 6);
+				break;
+			}
+			default:   // 4: jaula de roca
+			{
+				Hoop(zb + 6.f, 8.f, 2.4f, span); Hoop(zb + 20.f, 9.f, 2.4f, span); Hoop(zb + 34.f, 8.f, 2.4f, span * 0.95f);
+				for (float yf : { -1.f, -0.55f, 0.f, 0.55f, 1.f }) Post(yf * span, zb + 6.f, zb + 34.f, 8.f, 1.8f);
+				for (int32 sg = -1; sg <= 1; sg += 2)
+				{
+					const float y = sg * span * 0.95f;
+					B.Tube(SMetal, FDustlineMeshBuilder::Smooth({ FVector(FrontX(y, zb + 34.f - dz) + 8.f, y, zb + 34.f), FVector(FrontX(y, zb + 44.f - dz) - 14.f, y, zb + 50.f), FVector(FrontX(y, zb + 50.f - dz) - 34.f, y * 0.96f, zb + 54.f) }, 4), 2.2f, 8);
+					B.Cylinder(SDark, FVector(FrontX(sg * span * 0.32f, zb + 20.f - dz) + 9.f, sg * span * 0.32f, zb + 20.f), FVector(1, 0, 0), 4.f, 1.f, 14, true);
+					B.Cylinder(SLight, FVector(FrontX(sg * span * 0.32f, zb + 20.f - dz) + 10.f, sg * span * 0.32f, zb + 20.f), FVector(1, 0, 0), 3.2f, 0.4f, 14, true);
+				}
+				At(FVector(FrontX(0.f, zb - dz) + 12.f, 0.f, zb + 1.f), FRotator(-14.f, 0.f, 0.f));
+				SB(SDark, FVector::ZeroVector, FVector(11.f, span * 0.8f, 1.4f), 0.3f, 6);
+				Reset();
+				break;
+			}
+			}
+		}
+		// ---- defensa trasera
+		if (Setup.RearBumper > 0)
+		{
+			const float zb = BotAt(0.f) + 8.f;
+			auto RHoop = [&](float zs, float gap, float Rt, float sp)
+			{
+				TArray<FVector> P; const int32 N = 9;
+				for (int32 k = 0; k < N; ++k) { const float y = FMath::Lerp(-sp, sp, (float)k / (N - 1)); P.Add(FVector(RearX(y, zs - dz) - gap, y, zs)); }
+				B.Tube(SMetal, FDustlineMeshBuilder::Smooth(P, 4), Rt, 8);
+			};
+			const float xc = RearX(0.f, zb + 14.f - dz) - 8.f;
+			switch (Setup.RearBumper)
+			{
+			case 1:   // barra tubular
+				RHoop(zb + 8.f, 7.f, 2.2f, span); RHoop(zb + 24.f, 7.f, 2.2f, span);
+				for (float yf : { -0.62f, 0.f, 0.62f }) { const float y = yf * span; B.Tube(SMetal, { FVector(RearX(y, zb + 8.f - dz) - 7.f, y, zb + 8.f), FVector(RearX(y, zb + 24.f - dz) - 7.f, y, zb + 24.f) }, 1.8f, 8); }
+				for (int32 sg = -1; sg <= 1; sg += 2) { const float y = sg * span; B.Tube(SDark, { FVector(RearX(y, zb + 24.f - dz) - 7.f, y, zb + 24.f), FVector(RearX(y, zb + 24.f - dz) + 8.f, y * 0.94f, zb + 24.f) }, 1.8f, 8); }
+				break;
+			default:   // 2 defensa de acero, 3 con escalones y bola de remolque
+				SB(SMetal, FVector(xc - 2.f, 0.f, zb + 12.f), FVector(5.5f, span, 10.f), 0.5f, 8);
+				SB(SDark, FVector(xc - 5.5f, 0.f, zb + 3.f), FVector(2.5f, span * 0.96f, 2.f), 0.3f, 6);
+				for (int32 sg = -1; sg <= 1; sg += 2)
+				{
+					SB(SDark, FVector(xc + 3.f, sg * span * 0.5f, zb + 12.f), FVector(3.f, 3.f, 4.f), 0.3f, 6);
+					B.Torus(SAccent, FVector(xc - 7.5f, sg * span * 0.68f, zb + 17.f), FVector(1, 0, 0), 3.2f, 0.9f, 12, 6);
+				}
+				if (Setup.RearBumper == 3)
+				{
+					for (int32 sg = -1; sg <= 1; sg += 2) SB(SMetal, FVector(xc - 7.f, sg * span * 0.8f, zb + 22.5f), FVector(7.f, span * 0.18f, 1.1f), 0.3f, 6);
+					B.Tube(SMetal, { FVector(xc - 5.f, 0.f, zb + 8.f), FVector(xc - 16.f, 0.f, zb + 8.f) }, 2.6f, 8);
+					B.Cylinder(SMetal, FVector(xc - 16.f, 0.f, zb + 8.f), FVector(0, 0, 1), 2.2f, 5.f, 10, true);
+					B.Torus(SMetal, FVector(xc - 16.f, 0.f, zb + 14.5f), FVector(0, 0, 1), 2.f, 1.4f, 10, 6);
+				}
+				break;
+			}
+		}
+		// ---- capó (solo carrocerías con capó delantero)
+		if (Setup.Hood > 0 && !bTub)
+		{
+			float zMx = -1e9f; for (const FVector2D& p : D.Top) zMx = FMath::Max(zMx, (float)p.Y);
+			float xr1h = 0.f; for (const FVector2D& p : D.Top) if (p.Y >= zMx - 3.f) xr1h = FMath::Max(xr1h, (float)p.X);
+			float xW = xr1h; while (xW < L - 5.f && PL(D.Top, xW) > PL(D.Sh, xW) + 1.f) xW += 1.f;
+			const float x0 = xW + 8.f, x1 = L - 16.f, lh = x1 - x0;
+			if (lh >= 28.f)
+			{
+				const float xm = 0.5f * (x0 + x1), w = FMath::Max(10.f, WAt(xm) - D.Rs);
+				const float pitch = FMath::RadiansToDegrees(FMath::Atan2(HoodZ(xm + 10.f, 0.f) - HoodZ(xm - 10.f, 0.f), 20.f));
+				auto OnHood = [&](float dx, float y) { At(FVector(XB(xm) + dx, y, HoodZ(xm + dx, y)), FRotator(pitch, 0.f, 0.f)); };
+				const float hl = FMath::Min(lh * 0.34f, 18.f);
+				switch (Setup.Hood)
+				{
+				case 1:   // toma de aire central
+					OnHood(0.f, 0.f);
+					SB(SPaint, FVector(0.f, 0.f, 2.6f), FVector(hl, FMath::Min(13.f, w * 0.3f), 3.f), 0.5f, 8);
+					SB(SDark, FVector(hl - 0.6f, 0.f, 2.2f), FVector(1.f, FMath::Min(10.f, w * 0.24f), 2.2f), 0.2f, 6);
+					Reset(); break;
+				case 2:   // rejillas de ventilación
+					for (int32 sg = -1; sg <= 1; sg += 2)
+						for (int32 k = 0; k < 5; ++k)
+						{
+							OnHood(FMath::Lerp(-lh * 0.22f, lh * 0.22f, k / 4.f), sg * w * 0.5f);
+							SB(SDark, FVector(0.f, 0.f, 0.5f), FVector(1.1f, FMath::Min(9.f, w * 0.17f), 0.6f), 0.2f, 6);
+						}
+					Reset(); break;
+				case 3:   // cubierta mate con pasadores
+					OnHood(0.f, 0.f);
+					SB(SRubber, FVector(0.f, 0.f, 0.5f), FVector(lh * 0.42f, w * 0.78f, 0.55f), 0.2f, 6);
+					Reset();
+					for (int32 sx = -1; sx <= 1; sx += 2) for (int32 sy = -1; sy <= 1; sy += 2)
+					{
+						OnHood(sx * lh * 0.4f, sy * w * 0.72f);
+						B.Cylinder(SMetal, FVector(0.f, 0.f, 0.f), FVector(0, 0, 1), 1.1f, 1.4f, 8, true);
+						Reset();
+					}
+					break;
+				default:   // 4: doble toma
+					for (int32 sg = -1; sg <= 1; sg += 2)
+					{
+						OnHood(0.f, sg * w * 0.34f);
+						SB(SPaint, FVector(0.f, 0.f, 2.2f), FVector(hl, FMath::Min(8.f, w * 0.2f), 2.6f), 0.5f, 8);
+						SB(SDark, FVector(hl - 0.6f, 0.f, 1.9f), FVector(1.f, FMath::Min(6.2f, w * 0.15f), 1.9f), 0.2f, 6);
+						Reset();
+					}
+					break;
+				}
+			}
+		}
+		// ---- luces de techo
+		if (Setup.RoofLights > 0 && !bTub)
+		{
+			float zMx = -1e9f; for (const FVector2D& p : D.Top) zMx = FMath::Max(zMx, (float)p.Y);
+			float xr0l = L, xr1l = 0.f; for (const FVector2D& p : D.Top) if (p.Y >= zMx - 3.f) { xr0l = FMath::Min(xr0l, (float)p.X); xr1l = FMath::Max(xr1l, (float)p.X); }
+			const float hwr = D.Half * D.RoofIn - 8.f;
+			const float zr = Z(zMx) + D.CrownH + (Setup.bRack && St != 3 ? 16.f : 1.f), xl = XB(xr1l - 4.f);
+			auto Foot = [&](float x, float y) { SB(SDark, FVector(x, y, zr + 0.5f), FVector(2.5f, 2.5f, 1.2f), 0.3f, 6); };
+			auto Lamp = [&](float x, float y, float z, float Rl) { B.Cylinder(SDark, FVector(x, y, z), FVector(1, 0, 0), Rl + 0.8f, 3.5f, 14, true); B.Cylinder(SLight, FVector(x + 3.4f, y, z), FVector(1, 0, 0), Rl, 0.5f, 14, true); };
+			auto Bar = [&](float x, float z, float hy) { SB(SDark, FVector(x, 0.f, z), FVector(2.2f, hy, 2.4f), 0.4f, 8); SB(SLight, FVector(x + 2.2f, 0.f, z), FVector(0.4f, hy - 2.5f, 1.5f), 0.3f, 6); };
+			switch (Setup.RoofLights)
+			{
+			case 1:   // dos focos grandes
+				for (int32 sg = -1; sg <= 1; sg += 2) { Foot(xl, sg * hwr * 0.45f); Lamp(xl, sg * hwr * 0.45f, zr + 6.f, 5.5f); }
+				break;
+			case 2:   // cuatro faros redondos
+				for (int32 k = 0; k < 4; ++k) { const float y = (k - 1.5f) * hwr * 0.42f; Foot(xl, y); Lamp(xl, y, zr + 5.f, 4.2f); }
+				break;
+			case 3:   // barra LED
+				for (int32 sg = -1; sg <= 1; sg += 2) Foot(xl, sg * hwr * 0.78f);
+				Bar(xl, zr + 4.f, hwr * 0.9f);
+				break;
+			default:   // 4: barra doble y focos laterales
+				for (int32 sg = -1; sg <= 1; sg += 2) { Foot(xl, sg * hwr * 0.78f); Foot(xl - 14.f, sg * hwr * 0.78f); Lamp(xl, sg * hwr * 0.96f, zr + 5.f, 3.4f); }
+				Bar(xl, zr + 4.f, hwr * 0.9f); Bar(xl - 14.f, zr + 4.f, hwr * 0.7f);
+				break;
+			}
+		}
+		Reset();
+	}
 	// ------------------------------------------------------------------ cabrestante delantero (lo usa la tecla F): caja del tambor, guía de cable y grilletes
 	if (St != 4)
 	{

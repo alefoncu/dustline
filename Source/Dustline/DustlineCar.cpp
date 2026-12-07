@@ -217,7 +217,7 @@ void ADustlineCar::Rebuild()
 		const FDustlineModel& M = GetModel(Setup.Model);
 		const float gc = GroundClearance();
 		// centro de masas realista (bajo: chasis, motor y ejes) en vez del centro geométrico de la carrocería
-		ZCom = gc + 0.31f * (BodyH() - gc) + (Setup.bRack ? 3.f : 0.f);   // la baca sube un poco el centro de masas
+		ZCom = gc + 0.31f * (BodyH() - gc) + (Setup.bRack ? 3.f : 0.f) + DustlineAccZCom(Setup);   // la baca sube un poco el centro de masas
 		ComX = (EffFrontW() - 0.5f) * (FrontX() - RearX()) / 100.f;   // centro de masas desplazado hacia el lado pesado
 		Visual->SetRelativeLocation(FVector(-ComX * 100.f, 0, -ZCom));
 		// la caja de barrido (árboles/rocas) cubre la parte media; el suelo lo tocan los puntos de contacto de la carrocería
