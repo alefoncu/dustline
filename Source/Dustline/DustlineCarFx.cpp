@@ -206,9 +206,9 @@ void ADustlineCar::EmitFx(float Dt)
 		}
 		if (W.WSnow > 0.3f && (Speed > 2.f || SlipV > 1.5f))
 		{
-			const int32 n = Count(10.f * (FMath::Min(Speed, 12.f) + 2.f * SlipV) * W.WSnow);
+			const int32 n = Count(7.f * (FMath::Min(Speed, 12.f) + FMath::Min(2.f * SlipV, 14.f)) * W.WSnow);   // tope al patinar parado: si no, las partículas se apilan en una mancha opaca
 			for (int32 k = 0; k < n; ++k)
-				Spawn(Base + Jit(15.f), VelCm * 0.4f - Fwd * SlipV * 40.f * FMath::Sign(W.Omega) + FVector(0, 0, 80.f + SlipV * 30.f) + Jit(60.f), 1.3f, 18.f, 110.f, 1.5f, 2.f, FLinearColor(0.86f, 0.89f, 0.93f, 0.5f));
+				Spawn(Base + Jit(15.f), VelCm * 0.4f - Fwd * SlipV * 40.f * FMath::Sign(W.Omega) + FVector(0, 0, 80.f + SlipV * 30.f) + Jit(60.f), 1.1f, 9.f, 55.f, 1.5f, 2.f, FLinearColor(0.88f, 0.91f, 0.95f, 0.28f));
 		}
 		// patinaje: humo de goma sobre suelo duro, nube de polvo sobre tierra/arena/grava secas (también con el coche parado)
 		if (SlipVis[i] > 0.15f)
