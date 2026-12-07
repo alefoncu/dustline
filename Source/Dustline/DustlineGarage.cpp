@@ -819,7 +819,7 @@ void ADustlineCar::UpdateGarageCamera(float Dt)
 			// la columna de botones del menú tapaba el coche: se desplaza la vista para que quede en el tercio derecho de la pantalla
 			const FVector Right = FVector::CrossProduct(FVector::UpVector, (Tgt - Pos).GetSafeNormal()).GetSafeNormal();
 			const float Shift = 0.30f * d * FMath::Tan(FMath::DegreesToRadians(FDustlineSettings::Get().Fov * 0.5f));
-			Pos += Right * Shift; Tgt += Right * Shift;
+			Pos -= Right * Shift; Tgt -= Right * Shift;
 		}
 		break;
 	}
