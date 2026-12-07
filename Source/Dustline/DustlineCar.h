@@ -64,7 +64,9 @@ inline float DustlineTopFactor(const FDustlineModel& M, float CC, float Turbo, b
 {
 	const float Style = M.Style == 2 ? 0.8f : (M.Style == 6 ? 0.36f : (M.Style == 7 ? 0.4f : 1.f));
 	const float Stock = DustlinePeakHp(M.CC, M.Turbo, M.Electric), Now = DustlinePeakHp(CC, Turbo, bElectric);
-	const float Power = FMath::Clamp(FMath::Pow(FMath::Max(Now, 1.f) / FMath::Max(Stock, 1.f), 1.f / 3.f), 1.f, 1.7f);
+	// el crawler y el carrito conservan sus reductoras: más potencia da par, no velocidad punta (un crawler a 107 km/h no es creíble)
+	const float PowerCap = (M.Style == 6 || M.Style == 7) ? 1.2f : 1.7f;
+	const float Power = FMath::Clamp(FMath::Pow(FMath::Max(Now, 1.f) / FMath::Max(Stock, 1.f), 1.f / 3.f), 1.f, PowerCap);
 	return Style * Power;
 }
 
