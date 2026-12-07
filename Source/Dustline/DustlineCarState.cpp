@@ -12,7 +12,7 @@ using namespace DustlineWorld;
  */
 void ADustlineCar::UpdateState(float Dt)
 {
-	if (bGarage || bShowcase) { DriveState = EDrive::Quieto; for (float& G : GripUse) G = 0.f; GripAll = 0.f; StateText = TEXT(""); SurfaceText = TEXT(""); return; }
+	if (bGarage || bShowcase) { DriveState = EDrive::Quieto; for (float& G : GripUse) G = 0.f; GripAll = 0.f; StateText = TEXT(""); SurfaceText = TEXT(""); TerrainWarn = EWarn::Ninguno; WarnLevel = 0; WarnText = WarnSub = TEXT(""); return; }
 	const FVector Fwd = GetActorForwardVector(), Right = GetActorRightVector();
 	const float Speed = (float)Vel.Size();
 	const float vLong = (float)FVector::DotProduct(Vel, Fwd), vLat = (float)FVector::DotProduct(Vel, Right);
@@ -55,7 +55,8 @@ void ADustlineCar::UpdateState(float Dt)
 	if (Nc)
 	{
 		const FVector N = (Nsum / Nc).GetSafeNormal();
-		const float Sl = FMath::RadiansToDegrees(FMath::Atan2(-(float)FVector::DotProduct(N, Fwd), FMath::Max((float)FVector::DotProduct(N, GetActorUpVector()), 0.05f)));
+		const FVector Fh = FVector(Fwd.X, Fwd.Y, 0.f).GetSafeNormal();   // pendiente respecto a la vertical del mundo (no a la del coche, que ya va inclinada con el suelo)
+		const float Sl = FMath::RadiansToDegrees(FMath::Atan2(-(float)FVector::DotProduct(N, Fh), FMath::Max((float)N.Z, 0.05f)));
 		SlopeDeg += (Sl - SlopeDeg) * FMath::Min(1.f, Dt * 6.f);
 	}
 
@@ -89,6 +90,42 @@ void ADustlineCar::UpdateState(float Dt)
 		SurfaceText = S;
 	}
 	if (WaterDepthM > 0.05f) SurfaceText = FString::Printf(TEXT("Agua · %d cm%s"), FMath::RoundToInt(WaterDepthM * 100.f), CurrentMs > 0.3f ? TEXT(" · corriente") : TEXT(""));
+
+	// ---- avisos de terreno ----
+	{
+		const FDustlineModel& Md = GetModel(Setup.Model);
+		// vuelco: la escora real (más la deriva a velocidad) frente al ángulo en que el centro de masas pasa sobre la huella de las ruedas
+		const float RollLim = FMath::RadiansToDegrees(FMath::Atan2(Md.W * 0.5f + 8.f, FMath::Max(ZCom, 30.f)));
+		const float Dyn = Speed > 6.f ? FMath::Min(FMath::Abs(SideslipDeg), 25.f) * FMath::Clamp(Speed / 25.f, 0.f, 1.f) * 0.35f : 0.f;
+		const float RollRisk = (FMath::Abs(BodyRollDeg) + Dyn) / RollLim;
+		// agarre del suelo -> pendiente máxima que se puede subir/bajar
+		const float Mu = (Wsum[SRock] * 0.9f + Wsum[SDirt] * 0.7f + Wsum[SGrass] * 0.6f + Wsum[SGravel] * 0.6f + Wsum[STallGrass] * 0.55f + Wsum[SSand] * 0.5f + Wsum[SMud] * 0.4f + Wsum[SSnow] * 0.35f) * (1.f - 0.25f * FMath::Clamp(Wet, 0.f, 1.f));
+		const float SlopeLim = FMath::Clamp(FMath::RadiansToDegrees(FMath::Atan(FMath::Max(Mu, 0.3f))), 17.f, 40.f);
+		// caída por delante: cada 0.15 s se mira el suelo donde estará el coche en ~1.6 s
+		AheadTimer -= Dt;
+		if (AheadTimer <= 0.f && Speed > 3.f && vLong > 2.f && GetWorld())
+		{
+			AheadTimer = 0.15f;
+			const float Dist = FMath::Clamp(vLong * 1.6f, 12.f, 45.f) * 100.f;
+			const FVector P = GetActorLocation() + FVector(Fwd.X, Fwd.Y, 0.f).GetSafeNormal() * Dist;
+			FHitResult H; FCollisionQueryParams Q; Q.AddIgnoredActor(this);
+			const bool bHit = GetWorld()->LineTraceSingleByChannel(H, FVector(P.X, P.Y, GetActorLocation().Z + 1500.f), FVector(P.X, P.Y, GetActorLocation().Z - 6000.f), ECC_Visibility, Q);
+			WarnAhead = bHit ? FMath::Max(0.f, (GetActorLocation().Z - H.ImpactPoint.Z) / 100.f) : 60.f;   // metros de desnivel hacia abajo
+		}
+		else if (Speed <= 3.f || vLong <= 2.f) WarnAhead = 0.f;
+		EWarn W = EWarn::Ninguno; int32 Lv = 0; FString T, Sub;
+		if (!bOverturned && !bAir)
+		{
+			if (RollRisk > 0.55f) { W = EWarn::Vuelco; Lv = RollRisk > 0.8f ? 2 : 1; T = TEXT("RIESGO DE VUELCO"); Sub = FString::Printf(TEXT("Escora %d° de %d° · endereza la trayectoria"), FMath::RoundToInt(FMath::Abs(BodyRollDeg)), FMath::RoundToInt(RollLim)); }
+			else if (WarnAhead > 5.f) { W = EWarn::Caida; Lv = WarnAhead > 12.f ? 2 : 1; T = TEXT("CAÍDA POR DELANTE"); Sub = FString::Printf(TEXT("Desnivel de unos %d m · frena"), FMath::RoundToInt(WarnAhead)); }
+			else if (WaterDepthM > 0.2f) { W = EWarn::Agua; Lv = WaterDepthM > (Setup.bSnorkel ? 1.0f : 0.55f) ? 2 : 1; T = TEXT("VADEO"); Sub = FString::Printf(TEXT("Agua a %d cm · entra despacio y sin soltar el acelerador"), FMath::RoundToInt(WaterDepthM * 100.f)); }
+			else if (MaxSinkM() > 0.06f || (Wsum[SMud] > 0.55f && Speed > 1.f)) { W = EWarn::Barro; Lv = MaxSinkM() > 0.16f ? 2 : 1; T = MaxSinkM() > 0.16f ? TEXT("BARRO PROFUNDO") : TEXT("ZONA DE BARRO"); Sub = TEXT("Mantén el ritmo y baja la presión de los neumáticos (T)"); }
+			else if (FMath::Abs(SlopeDeg) > SlopeLim * 0.7f) { const bool bUp = SlopeDeg > 0.f; W = bUp ? EWarn::Pendiente : EWarn::Descenso; Lv = FMath::Abs(SlopeDeg) > SlopeLim * 0.92f ? 2 : 1; T = bUp ? TEXT("PENDIENTE FUERTE") : TEXT("DESCENSO FUERTE"); Sub = FString::Printf(TEXT("%d° · el suelo agarra hasta unos %d°%s"), FMath::RoundToInt(FMath::Abs(SlopeDeg)), FMath::RoundToInt(SlopeLim), bUp ? TEXT("") : TEXT(" · usa el control de descenso")); }
+		}
+		{ static EWarn LastW = EWarn::Ninguno; static int32 LastL = 0; if (W != LastW || Lv != LastL) { LastW = W; LastL = Lv; if (FParse::Param(FCommandLine::Get(), TEXT("abslog"))) UE_LOG(LogTemp, Display, TEXT("AT WARN %d nivel %d  %s | %s (pend %.0f lim %.0f, escora %.0f/%.0f)"), (int32)W, Lv, *T, *Sub, SlopeDeg, SlopeLim, BodyRollDeg, RollLim); } }
+		if (W != EWarn::Ninguno) { WarnHold = 0.7f; TerrainWarn = W; WarnLevel = Lv; WarnText = T; WarnSub = Sub; }
+		else if ((WarnHold -= Dt) <= 0.f) { TerrainWarn = EWarn::Ninguno; WarnLevel = 0; WarnText = WarnSub = TEXT(""); }
+	}
 
 	// vibración del mando: grave por la aspereza del suelo, aguda por el deslizamiento
 	if (APlayerController* PC = Cast<APlayerController>(GetController()))

@@ -586,6 +586,10 @@ TSharedRef<SWidget> FDustlineMenu::BuildHud()
 					return FText::FromString(T);
 				}) ], 30.f, FMargin(24, 16, 28, 16)) ];
 
+	TSharedRef<SWidget> WarnW = SNew(SBox).Visibility_Lambda([C]() { return C && C->WarnLevel > 0 ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; })
+		[ Glass(SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[ SNew(STextBlock).Font(Font(34.f, 1)).ColorAndOpacity_Lambda([C]() { return C && C->WarnLevel >= 2 ? FLinearColor(1.f, 0.27f, 0.23f) : FLinearColor(1.f, 0.78f, 0.22f); }).Text_Lambda([C]() { return FText::FromString(C ? C->WarnText : FString()); }) ]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 4, 0, 0)[ SNew(STextBlock).Font(Font(20.f)).ColorAndOpacity(Label2()).Text_Lambda([C]() { return FText::FromString(C ? C->WarnSub : FString()); }) ], 28.f, FMargin(30, 14)) ];
 	TSharedRef<SWidget> CompassW = Glass(SNew(SCompass).Heading_Lambda([C]() { return Heading(C); }).Goal_Lambda([C]() { FString K; float D, B; return C && C->ObjectiveInfo(K, D, B) ? B : -1.f; }), 74.f, FMargin(8));
 
 	TSharedRef<SWidget> ObjectiveW = SNew(SBox).Visibility_Lambda([C]() { FString K; float D, B; return C && C->ObjectiveInfo(K, D, B) ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; })
@@ -641,6 +645,7 @@ TSharedRef<SWidget> FDustlineMenu::BuildHud()
 			+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(48, 44, 0, 0)[ Chip ]
 			+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(48, 104, 0, 0)[ ObjectiveW ]
 			+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(48, 0, 0, 48)[ StateW ]
+			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Top).Padding(0, 36, 0, 0)[ WarnW ]
 			+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(0, 36, 48, 0)[ CompassW ]
 			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Top).Padding(0, 44, 0, 0)[ Alert ]
 			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Top).Padding(0, 120, 0, 0)[ ToastW ]

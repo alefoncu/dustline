@@ -205,6 +205,10 @@ public:
 	float RoughNow = 0.f;         // aspereza del suelo que se nota (0..1)
 	bool bAbsActive = false; float AbsT = 0.f;
 	FString StateText, SurfaceText;
+	// ---- avisos de terreno (calculados con la física: pendiente frente al agarre, escora frente al umbral de vuelco, fondo de barro/agua, caída por delante) ----
+	enum class EWarn : uint8 { Ninguno, Barro, Pendiente, Descenso, Vuelco, Caida, Agua };
+	EWarn TerrainWarn = EWarn::Ninguno; int32 WarnLevel = 0;   // nivel 1 = precaución, 2 = peligro
+	FString WarnText, WarnSub; float WarnHold = 0.f, WarnAhead = 0.f, AheadTimer = 0.f;
 	void UpdateState(float Dt);
 	float DamageTotal() const { return FMath::Clamp((Damage[0] + Damage[1] + Damage[2] + Damage[3]) * 0.5f, 0.f, 1.f); }
 	void Repair() { for (float& D : Damage) D = 0.f; SteerPull = 0.f; bHydrolock = false; bStalled = false; WetBrakes = 0.f; for (FWheelPhys& W : Wh) W.Clog = 0.f; RestoreBody(); }
