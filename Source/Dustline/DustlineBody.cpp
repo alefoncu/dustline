@@ -290,7 +290,7 @@ void ADustlineCar::BuildWheels()
 	for (int32 i = 0; i < 4; ++i)
 	{
 		FDustlineMeshBuilder B;
-		DustlineAddWheel(B, R, Wd, Setup.TireType, (i % 2) == 0 ? -1.f : 1.f);
+		DustlineAddWheel(B, R, Wd, Setup.TireType, (i % 2) == 0 ? -1.f : 1.f, true, 0.f, Setup.WheelStyle);
 		B.Build(Wheels[i], Mats, false);
 		Wheels[i]->SetRelativeLocation(WheelPos(i));
 	}

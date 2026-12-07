@@ -31,6 +31,8 @@ struct FDustlineSetup
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 RearBumper = 0;      // 0 serie,1 barra tubular,2 defensa de acero,3 defensa con escalón y bola de remolque
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 Hood = 0;            // 0 serie,1 toma de aire,2 rejillas,3 cubierta mate con pasadores,4 doble toma
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 RoofLights = 0;      // 0 ninguna,1 dos focos,2 cuatro faros,3 barra LED,4 barra doble con focos laterales
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 Finish = 0;          // acabado de la pintura: 0 brillante,1 mate,2 metalizado,3 polvo de pista (barro seco)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 WheelStyle = 0;      // diseño de llanta: 0 de serie (según neumático),1 acero,2 beadlock,3 multirradio,4 cinco radios negros
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bElectric = false;    // motor eléctrico (EngineCC pasa a ser la potencia equivalente: hp = cc * 0,065; sin turbo)
 };
 

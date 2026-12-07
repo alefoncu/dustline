@@ -176,7 +176,16 @@ void ADustlineCar::RefreshMaterials()
 	const float Fade = bXRay ? 0.12f : 1.f;
 	static const bool bNoCC = FParse::Param(FCommandLine::Get(), TEXT("dnocc"));   // pruebas A/B del barniz
 	auto Set = [&](int32 id, UMaterialInstanceDynamic* M) { if (M) { if (bNoCC) M->SetScalarParameterValue(TEXT("ClearCoat"), 0.f); Mats.Add(id, M); } };
-	UMaterialInstanceDynamic* Paint = MakeMat(G, FLinearColor(FMath::Min(Setup.Paint.R * 1.6f + 0.02f, 1.f), FMath::Min(Setup.Paint.G * 1.6f + 0.02f, 1.f), FMath::Min(Setup.Paint.B * 1.6f + 0.02f, 1.f)), 0.10f, 0.30f); if (Paint) { Paint->SetScalarParameterValue(TEXT("Fade"), Fade); Paint->SetScalarParameterValue(TEXT("ClearCoat"), 0.f); Paint->SetScalarParameterValue(TEXT("ClearCoatRoughness"), 0.3f); }
+	FLinearColor PaintC(FMath::Min(Setup.Paint.R * 1.6f + 0.02f, 1.f), FMath::Min(Setup.Paint.G * 1.6f + 0.02f, 1.f), FMath::Min(Setup.Paint.B * 1.6f + 0.02f, 1.f));
+	float PaintMet = 0.10f, PaintRough = 0.30f, PaintCC = 0.f;
+	switch (Setup.Finish)
+	{
+	case 1: PaintMet = 0.f; PaintRough = 0.80f; break;                                                      // mate
+	case 2: PaintMet = 0.88f; PaintRough = 0.20f; PaintCC = 1.f; break;                                      // metalizado
+	case 3: PaintC = FMath::Lerp(PaintC, FLinearColor(0.36f, 0.26f, 0.15f), 0.75f); PaintMet = 0.f; PaintRough = 0.96f; break;   // polvo de pista
+	default: break;
+	}
+	UMaterialInstanceDynamic* Paint = MakeMat(G, PaintC, PaintMet, PaintRough); if (Paint) { Paint->SetScalarParameterValue(TEXT("Fade"), Fade); Paint->SetScalarParameterValue(TEXT("ClearCoat"), PaintCC); Paint->SetScalarParameterValue(TEXT("ClearCoatRoughness"), 0.3f); }
 	UMaterialInstanceDynamic* Glass = MakeMat(G, FLinearColor(0.006f, 0.008f, 0.011f), 0.0f, 0.07f); if (Glass) { const bool bOpenGlass = !bKen && GetModel(Setup.Model).Style == 7; Glass->SetScalarParameterValue(TEXT("Fade"), bXRay ? 0.08f : (bOpenGlass ? 0.18f : 1.f)); Glass->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.030f, 0.042f, 0.058f)); Glass->SetScalarParameterValue(TEXT("Emissive"), (bXRay || bOpenGlass) ? 0.f : 1.f); Glass->SetScalarParameterValue(TEXT("ClearCoat"), 1.f); Glass->SetScalarParameterValue(TEXT("ClearCoatRoughness"), 0.02f); }
 	UMaterialInstanceDynamic* Dark = MakeMat(G, FLinearColor(0.014f, 0.014f, 0.016f), 0.15f, 0.62f); if (Dark && bXRay) Dark->SetScalarParameterValue(TEXT("Fade"), 0.3f);
 	Set(SPaint, Paint); Set(SGlass, Glass); Set(SDark, Dark);
@@ -199,7 +208,15 @@ void ADustlineCar::RefreshMaterials()
 	if (UMaterialInterface* KB = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Cars/M_KenneyBody.M_KenneyBody")))
 	{
 		UMaterialInstanceDynamic* KM = UMaterialInstanceDynamic::Create(KB, this);
-		KM->SetVectorParameterValue(TEXT("Paint"), Setup.Paint); KM->SetScalarParameterValue(TEXT("Fade"), Fade);
+		FLinearColor KPaint = Setup.Paint; float KMet = 0.35f, KRough = 0.38f;
+		switch (Setup.Finish)
+		{
+		case 1: KMet = 0.f; KRough = 0.80f; break;
+		case 2: KMet = 0.88f; KRough = 0.20f; break;
+		case 3: KPaint = FMath::Lerp(KPaint, FLinearColor(0.20f, 0.14f, 0.08f), 0.8f); KMet = 0.f; KRough = 0.96f; break;
+		default: break;
+		}
+		KM->SetVectorParameterValue(TEXT("Paint"), KPaint); KM->SetScalarParameterValue(TEXT("Metallic"), KMet); KM->SetScalarParameterValue(TEXT("Roughness"), KRough); KM->SetScalarParameterValue(TEXT("Fade"), Fade);
 		KBody->SetMaterial(0, KM);
 	}
 	auto Apply = [&](UProceduralMeshComponent* P) { for (int32 i = 0; i < P->GetNumSections(); ++i) if (UMaterialInterface** M = Mats.Find(i)) P->SetMaterial(i, *M); };

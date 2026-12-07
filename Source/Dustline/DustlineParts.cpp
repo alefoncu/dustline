@@ -6,7 +6,7 @@
 static FVector2D P2(float a, float r) { return FVector2D(a, r); }
 
 // ---------------------------------------------------------------- rueda completa
-void DustlineAddWheel(FDustlineMeshBuilder& B, float R, float Wd, int32 Type, float Side, bool bBrake, float RimK)
+void DustlineAddWheel(FDustlineMeshBuilder& B, float R, float Wd, int32 Type, float Side, bool bBrake, float RimK, int32 RimStyle)
 {
 	const FVector Ax(0, 1, 0);
 	const FTransform Keep = B.Xf;
@@ -56,22 +56,24 @@ void DustlineAddWheel(FDustlineMeshBuilder& B, float R, float Wd, int32 Type, fl
 	// fondo oscuro tras los radios
 	TArray<FVector2D> Dish = { P2(Face - Side * 0.5f, Rr * 0.30f), P2(Face - Side * 0.5f, Rr * 0.94f) };
 	B.Lathe(SDark, FVector::ZeroVector, Ax, Dish, 40);
-	const int32 Spokes = Type == 2 ? 6 : (Type == 4 ? 8 : (Type == 1 ? 6 : 5));
-	const float tw = Type == 4 ? 0.20f : 0.13f;
-	if (Type == 2 || Type == 4)   // acero embutido con agujeros
+	const int32 Spokes = RimStyle == 3 ? 10 : (RimStyle == 4 ? 5 : (Type == 2 ? 6 : (Type == 4 ? 8 : (Type == 1 ? 6 : 5))));
+	const float tw = RimStyle == 3 ? 0.065f : (RimStyle == 4 ? 0.21f : (Type == 4 ? 0.20f : 0.13f));
+	const int32 SpokeMat = RimStyle == 4 ? SDark : SRim;
+	const bool bDisc = RimStyle == 1 || RimStyle == 2 || (RimStyle == 0 && (Type == 2 || Type == 4));
+	if (bDisc)   // acero embutido con agujeros
 	{
 		TArray<FVector2D> Disc = { P2(Face, Rr * 0.22f), P2(Face - Side * 0.5f, Rr * 0.30f), P2(Face - Side * 0.5f, Rr * 0.94f) };
 		B.Lathe(SMetal, FVector::ZeroVector, Ax, Disc, 40);
 		for (int32 i = 0; i < 8; ++i) { B.Xf = FTransform(FQuat(Ax, 2 * PI * i / 8)) * Keep; B.Cylinder(SDark, FVector(0, Face + Side * 0.15f, Rr * 0.62f), Ax * Side, Rr * 0.12f, 0.4f, 10, true); }
 		B.Xf = Keep;
-		if (Type == 2) { for (int32 i = 0; i < 24; ++i) { B.Xf = FTransform(FQuat(Ax, 2 * PI * i / 24)) * Keep; B.Cylinder(SChrome, FVector(0, Side * 0.43f * Wd, Rr * 1.04f), Ax * Side, 0.9f, 1.4f, 6, true); } B.Xf = Keep; B.Torus(SChrome, FVector(0, Side * 0.43f * Wd, 0), Ax, Rr * 1.04f, 1.3f, 48, 6); }
+		if ((Type == 2 && RimStyle == 0) || RimStyle == 2) { for (int32 i = 0; i < 24; ++i) { B.Xf = FTransform(FQuat(Ax, 2 * PI * i / 24)) * Keep; B.Cylinder(SChrome, FVector(0, Side * 0.43f * Wd, Rr * 1.04f), Ax * Side, 0.9f, 1.4f, 6, true); } B.Xf = Keep; B.Torus(SChrome, FVector(0, Side * 0.43f * Wd, 0), Ax, Rr * 1.04f, 1.3f, 48, 6); }
 	}
 	else for (int32 i = 0; i < Spokes; ++i)
 	{
 		B.Xf = FTransform(FQuat(Ax, 2 * PI * i / Spokes)) * Keep;
 		const float r0 = Rr * 0.22f, r1 = Rr * 0.95f;
-		B.SuperBox(SRim, FVector(0, Face - Side * 0.4f, 0.5f * (r0 + r1)), FVector(Rr * tw * (Type == 0 ? 0.60f : 0.8f), 1.3f, 0.5f * (r1 - r0)), 0.30f, 6);
-		if (Type == 0) { B.Xf = FTransform(FQuat(Ax, 2 * PI * i / Spokes + 0.12f)) * Keep; B.SuperBox(SRim, FVector(0, Face - Side * 0.4f, 0.5f * (r0 + r1)), FVector(Rr * 0.08f, 1.3f, 0.5f * (r1 - r0)), 0.30f, 6); }
+		B.SuperBox(SpokeMat, FVector(0, Face - Side * 0.4f, 0.5f * (r0 + r1)), FVector(Rr * tw * (Type == 0 ? 0.60f : 0.8f), 1.3f, 0.5f * (r1 - r0)), 0.30f, 6);
+		if (Type == 0 && RimStyle == 0) { B.Xf = FTransform(FQuat(Ax, 2 * PI * i / Spokes + 0.12f)) * Keep; B.SuperBox(SRim, FVector(0, Face - Side * 0.4f, 0.5f * (r0 + r1)), FVector(Rr * 0.08f, 1.3f, 0.5f * (r1 - r0)), 0.30f, 6); }
 	}
 	B.Xf = Keep;
 	// tapa central y tuercas
