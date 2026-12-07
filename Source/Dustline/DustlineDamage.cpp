@@ -34,7 +34,7 @@ static UMaterialInstanceDynamic* DebrisMaterial(ADustlineCar* Car, TMap<int32, U
 	case DDark: C = FLinearColor(0.03f, 0.03f, 0.035f); break;
 	case DGlass: C = FLinearColor(0.55f, 0.65f, 0.7f); break;
 	case DWood: C = FLinearColor(0.16f, 0.09f, 0.04f); break;
-	default: C = FLinearColor(FMath::Max(Paint.R, 0.02f), FMath::Max(Paint.G, 0.02f), FMath::Max(Paint.B, 0.02f)); break;
+	default: C = FLinearColor(FMath::Max(Paint.R * 0.75f, 0.02f), FMath::Max(Paint.G * 0.75f, 0.02f), FMath::Max(Paint.B * 0.75f, 0.02f)); break;   // chapa con la pintura del coche, algo más oscura (a pleno sol los trozos salían blancos)
 	}
 	M->SetVectorParameterValue(TEXT("Color"), C);
 	Cache.Add(Kind, M);
