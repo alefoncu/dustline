@@ -888,11 +888,11 @@ void ADustlineCar::UpdateGarageCamera(float Dt)
 	{
 	case 1: Tgt = W(FVector(FrontX() - 45.f, 0, gc + 45.f)); Pos = W(FVector(FrontX() + 230.f, -270.f, gc + 290.f)); break;
 	case 2: { const FVector WP = WheelPos(0); Tgt = W(WP + FVector(0.f, 0.f, 15.f)); Pos = W(WP + FVector(200.f, -330.f - Setup.TireRadiusM * 90.f, 140.f + Setup.TireRadiusM * 60.f)); break; }
-	case 3: { const FVector WP = WheelPos(0); Tgt = W(FVector(WP.X, WP.Y * 0.6f, gc * 0.8f)); Pos = W(FVector(WP.X + 150.f, -390.f, gc + 45.f)); break; }
+	case 3: { const FVector WP = WheelPos(0); Tgt = W(FVector(WP.X - 40.f, WP.Y * 0.6f, gc * 0.9f)); Pos = W(FVector(WP.X + 170.f, -430.f, gc + 130.f)); break; }
 	case 4: { const float Bf = BodyFront(); Tgt = W(FVector(Bf - 5.f, 0, gc + 35.f)); Pos = W(FVector(Bf + 190.f, -140.f, gc + 80.f)); break; }
 	case 5: { const float Br = BodyFront() - M.L; Tgt = W(FVector(Br + 5.f, 0, gc + 35.f)); Pos = W(FVector(Br - 190.f, 140.f, gc + 80.f)); break; }
 	case 6: { const float Bf = BodyFront(); Tgt = W(FVector(Bf - 60.f, 0, gc + BodyH() * 0.6f)); Pos = W(FVector(Bf + 170.f, -190.f, gc + BodyH() + 110.f)); break; }
-	case 7: { const float Bf = BodyFront(); Tgt = W(FVector(Bf - M.L * 0.45f, 0, gc + BodyH() * 0.95f)); Pos = W(FVector(Bf + 240.f, -220.f, gc + BodyH() + 110.f)); break; }
+	case 7: { const float Bf = BodyFront(); Tgt = W(FVector(Bf - M.L * 0.45f, 0, gc + BodyH() * 0.95f)); Pos = W(FVector(Bf + 250.f, -230.f, gc + BodyH() + 60.f)); break; }
 	default:
 	{
 		// la órbita automática se detiene mientras el jugador toca la cámara y vuelve a arrancar suave tras unos segundos
