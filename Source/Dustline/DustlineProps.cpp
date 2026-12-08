@@ -176,3 +176,35 @@ bool ADustlineCar::TryPushLight(const FHitResult& Hit)
 	if (Snd > ImpactSnd) { ImpactSnd = Snd; ImpactKindSnd = C->GetOwner()->GetName().Len() > 0 && m > 50.f ? 1 : 3; }
 	return true;
 }
+
+void ADustlineCar::RunScanTest(const FString& ScanK, float& Throttle, float& Steer)
+{
+	if (ScanK == TEXT("go")) { Throttle = 0.5f; Steer = 0.f; return; }   // solo avanzar (combinado con -dford)
+		// prueba de avisos: busca en el mapa un desnivel (cliff) o una ladera transversal (side), pone el coche delante y arranca
+		static bool bPlaced = false; static float TgtYaw = 0.f;
+		if (!bPlaced && Clock > 3.f)
+		{
+			bPlaced = true; UWorld* Wd = GetWorld(); float Best = 0.f; FVector2D BP(0, 0); float BYaw = 0.f;
+			auto H = [&](float X, float Y) { return UDustlineTerrainLibrary::GetTerrainHeight(Wd, X, Y); };
+			for (float X = -150000.f; X <= 150000.f; X += 2500.f) for (float Y = -150000.f; Y <= 150000.f; Y += 2500.f)
+			{
+				const float h0 = H(X, Y); if (h0 < -1e8f) continue;
+				float Lvl; FVector2D Fl; if (WaterAt(X, Y, Lvl, Fl)) continue;
+				if (ScanK == TEXT("cliff"))
+				{
+					const float h1 = H(X + 3000.f, Y), h2 = H(X - 3000.f, Y), h3 = H(X - 6000.f, Y); if (h1 < -1e8f || h2 < -1e8f || h3 < -1e8f) continue;
+					const float Drop = h0 - h1; if (Drop > Best && FMath::Abs(h2 - h0) < 300.f && FMath::Abs(h3 - h2) < 300.f) { Best = Drop; BP = FVector2D(X, Y); BYaw = 0.f; }
+				}
+				else
+				{
+					const float gx = (H(X + 300.f, Y) - H(X - 300.f, Y)) / 600.f, gy = (H(X, Y + 300.f) - H(X, Y - 300.f)) / 600.f; const float Sl = FMath::RadiansToDegrees(FMath::Atan(FMath::Sqrt(gx * gx + gy * gy)));
+					if (Sl > Best && Sl < 42.f) { Best = Sl; BP = FVector2D(X, Y); BYaw = FMath::RadiansToDegrees(FMath::Atan2(gx, -gy)); }   // a lo largo de la curva de nivel
+				}
+			}
+			TgtYaw = BYaw; FVector St(BP.X, BP.Y, 0.f); if (ScanK == TEXT("cliff")) St.X -= 3500.f;
+			const float Gz = H(St.X, St.Y);
+			SetActorLocationAndRotation(FVector(St.X, St.Y, Gz + ZCom + 80.f), FRotator(0.f, TgtYaw, 0.f), false, nullptr, ETeleportType::TeleportPhysics); Vel = FVector::ZeroVector; AngVel = FVector::ZeroVector;
+			UE_LOG(LogTemp, Display, TEXT("SCAN %s: mejor %.1f en (%.0f, %.0f) yaw %.0f"), *ScanK, Best, St.X, St.Y, TgtYaw);
+		}
+		if (bPlaced) { Throttle = ScanK == TEXT("cliff") ? 1.f : 0.45f; Steer = FMath::Clamp(-FMath::FindDeltaAngleDegrees(GetActorRotation().Yaw, TgtYaw) / 25.f, -1.f, 1.f); }
+}

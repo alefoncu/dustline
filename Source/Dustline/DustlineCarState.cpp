@@ -111,7 +111,9 @@ void ADustlineCar::UpdateState(float Dt)
 			const FVector P = GetActorLocation() + FVector(Fwd.X, Fwd.Y, 0.f).GetSafeNormal() * Dist;
 			FHitResult H; FCollisionQueryParams Q; Q.AddIgnoredActor(this);
 			const bool bHit = GetWorld()->LineTraceSingleByChannel(H, FVector(P.X, P.Y, GetActorLocation().Z + 1500.f), FVector(P.X, P.Y, GetActorLocation().Z - 6000.f), ECC_Visibility, Q);
-			WarnAhead = bHit ? FMath::Max(0.f, (GetActorLocation().Z - H.ImpactPoint.Z) / 100.f) : 60.f;   // metros de desnivel hacia abajo
+			const float Expected = Dist / 100.f * FMath::Tan(FMath::DegreesToRadians(FMath::Clamp(-SlopeDeg, 0.f, 40.f)));   // lo que baja una ladera continua: eso no es una caída
+			WarnAhead = bHit ? FMath::Max(0.f, (GetActorLocation().Z - H.ImpactPoint.Z) / 100.f - Expected - 1.f) : 60.f;   // metros de desnivel hacia abajo, más allá de la pendiente
+			if (FParse::Param(FCommandLine::Get(), TEXT("abslog")) && (WarnAhead > 2.f)) UE_LOG(LogTemp, Display, TEXT("AT AHEAD %.1f m (hit %d, dist %.0f m, v %.1f)"), WarnAhead, bHit ? 1 : 0, Dist / 100.f, vLong);
 		}
 		else if (Speed <= 3.f || vLong <= 2.f) WarnAhead = 0.f;
 		EWarn W = EWarn::Ninguno; int32 Lv = 0; FString T, Sub;

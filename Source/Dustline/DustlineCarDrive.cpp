@@ -1363,6 +1363,7 @@ void ADustlineCar::Tick(float DeltaTime)
 		}
 		if (bPlaced) { const float W = FMath::RadiansToDegrees(FMath::Atan2(Tgt.Y - GetActorLocation().Y, Tgt.X - GetActorLocation().X)); Steer = FMath::Clamp(-FMath::FindDeltaAngleDegrees(GetActorRotation().Yaw, W) / 20.f, -1.f, 1.f); Throttle = 1.f; }
 	}
+	else if (FString ScanK; FParse::Value(FCommandLine::Get(), TEXT("dscan="), ScanK)) RunScanTest(ScanK, Throttle, Steer);
 	else if (int32 PropK = -1; FParse::Value(FCommandLine::Get(), TEXT("dproptest="), PropK))
 	{
 		// prueba de obstáculos: el coche se pone a 30 m del obstáculo más cercano (0 ligero, 1 sólido) y acelera contra él

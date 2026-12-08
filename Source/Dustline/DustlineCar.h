@@ -213,6 +213,7 @@ public:
 	// ---- obstáculos del mundo (DustlineProps.cpp): ligeros con física que se empujan y sólidos que paran el coche ----
 	void UpdateProps(float Dt);
 	bool TryPushLight(const FHitResult& Hit);
+	void RunScanTest(const FString& ScanK, float& Throttle, float& Steer);   // solo pruebas (-dscan=cliff|side)
 	TMap<int64, TArray<TWeakObjectPtr<AActor>>> PropCells; float PropTimer = 0.f;
 	float DamageTotal() const { return FMath::Clamp((Damage[0] + Damage[1] + Damage[2] + Damage[3]) * 0.5f, 0.f, 1.f); }
 	void Repair() { for (float& D : Damage) D = 0.f; SteerPull = 0.f; bHydrolock = false; bStalled = false; WetBrakes = 0.f; for (FWheelPhys& W : Wh) W.Clog = 0.f; RestoreBody(); }
