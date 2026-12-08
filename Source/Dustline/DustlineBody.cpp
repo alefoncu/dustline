@@ -191,7 +191,7 @@ void ADustlineCar::BuildBuggyBody(FDustlineMeshBuilder& B)
 	B.Cylinder(SDark, FVector(xRe - 5.f, 28.f, gc + 20.f), FVector(-1.f, 0.f, 0.f), 3.4f, 1.f, 12, true);
 	B.Box(SDark, FVector(xRe + 0.3f, 0.f, gc + 26.f), FVector(0.4f, 15.f, 7.f));                                             // matrícula
 	// baca opcional sobre el techo plano: barandilla baja, dos bidones y una bolsa estanca
-	if (Setup.bRack)
+	if (DustlineRackKind(Setup) > 0)
 	{
 		const float zk = zT + 2.f, hw = 48.f, xa = -56.f, xb = 2.f;
 		for (int32 s = -1; s <= 1; s += 2)
@@ -272,7 +272,7 @@ void ADustlineCar::BuildGolfBody(FDustlineMeshBuilder& B)
 	B.Box(SDark, FVector(xRe + 0.3f, 0.f, gc + 28.f), FVector(0.4f, 10.f, 4.f));                                                  // matrícula
 
 	// --- opcional: portaequipajes sobre el techo con dos bidones ---
-	if (Setup.bRack)
+	if (DustlineRackKind(Setup) > 0)
 	{
 		const float zk = zT + 2.f, ha = hw - 10.f, xa = xB + 4.f, xb = xF - 6.f;
 		for (int32 s = -1; s <= 1; s += 2)

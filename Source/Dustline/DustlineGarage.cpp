@@ -59,7 +59,7 @@ ADustlineCar::FGarageStats ADustlineCar::StatsFor(const FDustlineSetup& S) const
 	const float TurboEff = S.bElectric ? 0.f : S.Turbo;
 	R.HP = S.EngineCC * 0.065f * DustlinePowerScale(S.EngineCC, S.Turbo, S.bElectric); R.PeakHP = DustlinePeakHp(S.EngineCC, S.Turbo, S.bElectric);
 	const float wheelMass = S.TireRadiusM * S.TireRadiusM * S.TireWidthM * 520.f, stock = M.Radius * M.Radius * M.Width * 520.f;
-	R.Mass = FMath::Max(450.f, M.Mass + DustlineEngineMassDelta(M, S.EngineCC, S.Turbo, S.bElectric) + (wheelMass - stock) + S.Ballast + (S.TravelM - M.Travel) * 60.f + (S.bRack ? 45.f : 0.f) + (S.bSnorkel ? 6.f : 0.f) + DustlineAccMass(S));
+	R.Mass = FMath::Max(450.f, M.Mass + DustlineEngineMassDelta(M, S.EngineCC, S.Turbo, S.bElectric) + (wheelMass - stock) + S.Ballast + (S.TravelM - M.Travel) * 60.f + DustlineRackMass(S) + (S.bSnorkel ? 6.f : 0.f) + DustlineAccMass(S));
 	R.VMaxKmh = 34.f * (S.TireRadiusM / 0.46f) * (1.f + 0.12f * TurboEff) * DustlineTopFactor(M, S.EngineCC, S.Turbo, S.bElectric) * 3.6f;
 	R.PowerToWeight = R.PeakHP / R.Mass * 1000.f;
 	R.Clearance = GroundClearance(S);
@@ -162,8 +162,12 @@ TArray<FPart> MakeParts(int32 Cat, const FDustlineModel& M)
 			Add(TEXT("Sin snorkel"), TEXT("Toma de aire de serie, a media altura del vano motor"), [](FDustlineSetup& S) { S.bSnorkel = false; }, [](const FDustlineSetup& S) { return !S.bSnorkel; });
 			Add(TEXT("Snorkel"), TEXT("Lleva la toma de aire a la altura del techo: vadea mucho más hondo sin ahogar el motor"), [](FDustlineSetup& S) { S.bSnorkel = true; }, [](const FDustlineSetup& S) { return S.bSnorkel; });
 		}
-		if (M.Style != 6) Add(TEXT("Sin baca"), TEXT("Techo despejado"), [](FDustlineSetup& S) { S.bRack = false; }, [](const FDustlineSetup& S) { return !S.bRack; });
-		if (M.Style != 6) Add(TEXT("Baca de expedición"), TEXT("Baca tubular con bidones, rueda de repuesto y barra de luz  ·  +45 kg y algo más de balanceo"), [](FDustlineSetup& S) { S.bRack = true; }, [](const FDustlineSetup& S) { return S.bRack; });
+		const bool bRackV = M.Style != 4 && M.Style != 7;   // el buggy y el carrito solo tienen la baca de expedición
+		if (M.Style != 6) Add(TEXT("Sin baca"), TEXT("Techo despejado"), [](FDustlineSetup& S) { S.Rack = 0; S.bRack = false; }, [](const FDustlineSetup& S) { return DustlineRackKind(S) == 0; });
+		if (M.Style != 6 && bRackV) Add(TEXT("Barras transversales"), TEXT("Dos barras ligeras y una bolsa estanca  ·  +12 kg  ·  casi sin resistencia al aire"), [](FDustlineSetup& S) { S.Rack = 3; S.bRack = false; }, [](const FDustlineSetup& S) { return DustlineRackKind(S) == 3; });
+		if (M.Style != 6 && bRackV) Add(TEXT("Plataforma"), TEXT("Cesta plana con borde de rejilla para cargar lo que quieras  ·  +30 kg"), [](FDustlineSetup& S) { S.Rack = 2; S.bRack = false; }, [](const FDustlineSetup& S) { return DustlineRackKind(S) == 2; });
+		if (M.Style != 6 && bRackV) Add(TEXT("Equipo de acampada"), TEXT("Tienda enrollada, palas de arena, pala y un bidón  ·  +38 kg"), [](FDustlineSetup& S) { S.Rack = 4; S.bRack = false; }, [](const FDustlineSetup& S) { return DustlineRackKind(S) == 4; });
+		if (M.Style != 6) Add(TEXT("Baca de expedición"), TEXT("Baca tubular con bidones, rueda de repuesto y barra de luz  ·  +45 kg y algo más de balanceo"), [](FDustlineSetup& S) { S.Rack = 1; S.bRack = false; }, [](const FDustlineSetup& S) { return DustlineRackKind(S) == 1; });
 	}
 	if (Cat == 8)
 	{
@@ -539,6 +543,7 @@ bool ADustlineCar::NoteSetupChange()
 		if (A.RearBumper != B.RearBumper) { if (bGarage) GarageFocus = 5; bRebuildPending = true; }
 		if (A.Hood != B.Hood) { if (bGarage) GarageFocus = 6; bRebuildPending = true; }
 		if (A.Finish != B.Finish) bRebuildPending = true;
+		if (DustlineRackKind(A) != DustlineRackKind(B)) { if (bGarage) GarageFocus = 7; bRebuildPending = true; }
 		if (A.RoofLights != B.RoofLights) { if (bGarage) GarageFocus = 7; bRebuildPending = true; }
 	}
 	if (!A.Paint.Equals(B.Paint, 0.002f)) { PaintFrom = PaintShown; AnimPaint = 0.f; FovKick = -2.f; }
@@ -635,7 +640,7 @@ void ADustlineCar::BodyTest()
 	if (Phase != Mi * 10 + Step)
 	{
 		Phase = Mi * 10 + Step;
-		if (Step == 0) { SelectModel(Mi); Setup = StockSetup(Mi); { int32 V = 0; if (FParse::Value(FCommandLine::Get(), TEXT("dfin="), V)) Setup.Finish = V; if (FParse::Value(FCommandLine::Get(), TEXT("dwheel="), V)) Setup.WheelStyle = V; } if (FParse::Param(FCommandLine::Get(), TEXT("dequip"))) Setup.bSnorkel = Setup.bRack = true; { FString Acc; if (FParse::Value(FCommandLine::Get(), TEXT("dacc="), Acc, false)) { TArray<FString> P; Acc.ParseIntoArray(P, TEXT(",")); if (P.Num() > 0) Setup.FrontBumper = FCString::Atoi(*P[0]); if (P.Num() > 1) Setup.RearBumper = FCString::Atoi(*P[1]); if (P.Num() > 2) Setup.Hood = FCString::Atoi(*P[2]); if (P.Num() > 3) Setup.RoofLights = FCString::Atoi(*P[3]); } } bSetupDirty = true; if (!bShowcase) EnterShowcase(); OrbitSpeed = 0.f; }
+		if (Step == 0) { SelectModel(Mi); Setup = StockSetup(Mi); { int32 V = 0; if (FParse::Value(FCommandLine::Get(), TEXT("dfin="), V)) Setup.Finish = V; if (FParse::Value(FCommandLine::Get(), TEXT("dwheel="), V)) Setup.WheelStyle = V; if (FParse::Value(FCommandLine::Get(), TEXT("drack="), V)) Setup.Rack = V; } if (FParse::Param(FCommandLine::Get(), TEXT("dequip"))) Setup.bSnorkel = Setup.bRack = true; { FString Acc; if (FParse::Value(FCommandLine::Get(), TEXT("dacc="), Acc, false)) { TArray<FString> P; Acc.ParseIntoArray(P, TEXT(",")); if (P.Num() > 0) Setup.FrontBumper = FCString::Atoi(*P[0]); if (P.Num() > 1) Setup.RearBumper = FCString::Atoi(*P[1]); if (P.Num() > 2) Setup.Hood = FCString::Atoi(*P[2]); if (P.Num() > 3) Setup.RoofLights = FCString::Atoi(*P[3]); } } bSetupDirty = true; if (!bShowcase) EnterShowcase(); OrbitSpeed = 0.f; }
 		GarageOrbit = Ang[Step];
 	}
 	{ static int32 Smashed = -1; if (Step == 0 && St > 1.8f && Smashed != Mi && FParse::Param(FCommandLine::Get(), TEXT("bodysmash"))) { Smashed = Mi; SmashTest(); } }

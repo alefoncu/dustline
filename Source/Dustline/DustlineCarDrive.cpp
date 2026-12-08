@@ -95,7 +95,7 @@ void ADustlineCar::ComputeSpec()
 	Sp.bElectric = bEl;
 	const float R = Setup.TireRadiusM, W = Setup.TireWidthM;
 	const float wheelMass = R * R * W * 520.f, stock = M.Radius * M.Radius * M.Width * 520.f;
-	Sp.Mass = FMath::Max(450.f, M.Mass + DustlineEngineMassDelta(M, Setup.EngineCC, Setup.Turbo, bEl) + (wheelMass - stock) + Setup.Ballast + (Setup.TravelM - M.Travel) * 60.f + (Setup.bRack ? 45.f : 0.f) + (Setup.bSnorkel ? 6.f : 0.f) + DustlineAccMass(Setup) + ((M.Drive == 0) != (Setup.Drive == 0) ? (Setup.Drive == 0 ? 65.f : -65.f) : 0.f));
+	Sp.Mass = FMath::Max(450.f, M.Mass + DustlineEngineMassDelta(M, Setup.EngineCC, Setup.Turbo, bEl) + (wheelMass - stock) + Setup.Ballast + (Setup.TravelM - M.Travel) * 60.f + DustlineRackMass(Setup) + (Setup.bSnorkel ? 6.f : 0.f) + DustlineAccMass(Setup) + ((M.Drive == 0) != (Setup.Drive == 0) ? (Setup.Drive == 0 ? 65.f : -65.f) : 0.f));
 	Sp.HP = Setup.EngineCC * 0.065f * DustlinePowerScale(Setup.EngineCC, Setup.Turbo, bEl);   // con el tope suave de potencia
 	const float peak = Sp.HP * (1.f + 0.5f * TurboEff);
 	Sp.R = R; Sp.Width = W;
@@ -135,7 +135,7 @@ void ADustlineCar::ComputeSpec()
 	Sp.BrakeT = 1.15f * Sp.Mass * Gr * R * Hh.Brake;          // par total de freno (reparto 64/36)
 	Sp.HandT = 0.35f * Sp.Mass * Gr * R;           // por rueda trasera
 	const float CdA[8] = { 1.65f, 1.6f, 0.9f, 1.6f, 1.0f, 1.5f, 1.8f, 1.1f };
-	Sp.CdA = CdA[FMath::Clamp(St, 0, 7)] + (Setup.bRack ? 0.12f : 0.f) + DustlineAccCdA(Setup);
+	Sp.CdA = CdA[FMath::Clamp(St, 0, 7)] + DustlineRackCdA(Setup) + DustlineAccCdA(Setup);
 	// caja de la carrocería en coordenadas locales (origen = centro de masas)
 	const float gc = GroundClearance();
 	Sp.BodyBot = (gc - ZCom) / 100.f; Sp.BodyTop = (BodyH() - ZCom) / 100.f; Sp.BodyL = L; Sp.BodyW = Wd;

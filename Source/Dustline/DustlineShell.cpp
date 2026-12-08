@@ -846,11 +846,12 @@ void ADustlineCar::BuildShellV2(FDustlineMeshBuilder& B)
 			SB(SMetal, Hd + FVector(7.2f, 0.f, 0.f), FVector(0.6f, 4.5f, 3.5f), 0.4f, 6);                 // rejilla de entrada
 			for (float zs : { zSh + 20.f, zMax - 16.f }) SB(SMetal, FVector(XB(FMath::Lerp(xW - 2.f, xr1 + 4.f, (zs - zSh) / FMath::Max(1.f, zMax - zSh))), Pth.Last().Y - 4.f, Z(zs)), FVector(2.f, 3.f, 1.f), 0.4f, 6);   // abrazaderas
 		}
-		if (Setup.bRack && !bTub)
+		const int32 RK = DustlineRackKind(Setup);
+		if (RK > 0 && !bTub)
 		{
 			const float hw = D.Half * D.RoofIn - 6.f, zr = Z(zMax) + D.CrownH + 7.f;
 			const float xa = XB(xr0 + 10.f), xb = XB(xr1 - 8.f);
-			if (St != 3)   // el Defender ya trae baca de serie: solo se le añade la carga
+			if (St != 3 && RK != 3)   // el Defender ya trae baca de serie: solo se le añade la carga
 			{
 				for (int32 s = -1; s <= 1; s += 2)
 				{
@@ -858,10 +859,27 @@ void ADustlineCar::BuildShellV2(FDustlineMeshBuilder& B)
 					B.Tube(SDark, { FVector(xa, s * hw, zr + 9.f), FVector(xb, s * hw, zr + 9.f) }, 1.2f, 6);
 					const int32 NF = 4; for (int32 q = 0; q < NF; ++q) { const float x = FMath::Lerp(xa + 4.f, xb - 4.f, (float)q / (NF - 1)); SB(SDark, FVector(x, s * hw, zr - 4.f), FVector(2.5f, 2.5f, 4.5f), 0.4f, 6); B.Tube(SDark, { FVector(x, s * hw, zr), FVector(x, s * hw, zr + 9.f) }, 1.0f, 6); }
 				}
-				const int32 NC = FMath::Max(4, FMath::RoundToInt((xb - xa) / 30.f));
+				const int32 NC = FMath::Max(4, FMath::RoundToInt((xb - xa) / (RK == 2 ? 11.f : 30.f)));
 				for (int32 q = 0; q <= NC; ++q) { const float x = FMath::Lerp(xa, xb, (float)q / NC); B.Tube(SDark, { FVector(x, -hw, zr), FVector(x, hw, zr) }, 1.1f, 6); }
 			}
+			if (RK == 3 && St != 3)   // dos barras transversales ligeras sobre patas
+			{
+				for (float f : { 0.28f, 0.72f })
+				{
+					const float x = FMath::Lerp(xa, xb, f);
+					B.Tube(SDark, { FVector(x, -hw, zr + 2.f), FVector(x, hw, zr + 2.f) }, 1.4f, 8);
+					for (int32 sg = -1; sg <= 1; sg += 2) SB(SDark, FVector(x, sg * hw, zr - 1.f), FVector(2.8f, 2.4f, 3.f), 0.4f, 6);
+				}
+			}
+			if (RK == 2 && St != 3)   // plataforma: suelo de chapa y borde de rejilla alrededor
+			{
+				SB(SDark, FVector(0.5f * (xa + xb), 0.f, zr - 1.f), FVector(0.5f * (xb - xa), hw, 0.7f), 0.2f, 6);
+				for (float xe : { xa, xb }) { B.Tube(SDark, { FVector(xe, -hw, zr), FVector(xe, -hw, zr + 9.f), FVector(xe, hw, zr + 9.f), FVector(xe, hw, zr) }, 1.2f, 6); B.Tube(SDark, { FVector(xe, -hw, zr + 4.5f), FVector(xe, hw, zr + 4.5f) }, 0.8f, 6); }
+				for (int32 sg = -1; sg <= 1; sg += 2) B.Tube(SDark, { FVector(xa, sg * hw, zr + 4.5f), FVector(xb, sg * hw, zr + 4.5f) }, 0.8f, 6);
+			}
 			const float zc = (St == 3 ? Z(198.f) : zr) + 1.f;
+			if (RK == 1)
+			{
 			// rueda de repuesto tumbada, dos bidones y una caja estanca
 			B.Xf = FTransform(FRotator(0.f, 0.f, 90.f), FVector(FMath::Lerp(xa, xb, 0.35f), 0.f, zc + FMath::Min(Wd, 26.f) * 0.5f)) * Keep0;
 			DustlineAddWheel(B, FMath::Min(R, 40.f), FMath::Min(Wd, 26.f), 1, 1.f, false);
@@ -874,10 +892,29 @@ void ADustlineCar::BuildShellV2(FDustlineMeshBuilder& B)
 				for (int32 k = -1; k <= 1; k += 2) B.Box(SAccent, J + FVector(0.f, s * 8.3f, k * 9.f), FVector(9.f, 0.4f, 1.2f));
 			}
 			SB(SInterior, FVector(FMath::Lerp(xa, xb, 0.72f), 0.f, zc + 13.f), FVector(22.f, hw - 12.f, 13.f), 0.15f, 6);
+			}
+			else if (RK == 3)   // bolsa estanca sujeta entre las barras
+			{
+				const float zb = zc + (St == 3 ? 12.f : 7.f);
+				SB(SDark, FVector(FMath::Lerp(xa, xb, 0.5f), 0.f, zb), FVector(0.22f * (xb - xa), hw - 14.f, 8.f), 0.45f, 8);
+				for (float f : { 0.3f, 0.7f }) B.Box(SDark, FVector(FMath::Lerp(xa, xb, f), 0.f, zb), FVector(1.1f, hw - 12.f, 10.f));
+			}
+			else if (RK == 4)   // acampada: tienda enrollada, palas de arena, pala y bidón
+			{
+				const float zz = zc + (St == 3 ? 0.f : 4.f), xt = FMath::Lerp(xa, xb, 0.30f), wy = hw - 8.f;
+				B.Cylinder(SDark, FVector(xt, -wy, zz + 11.f), FVector(0.f, 1.f, 0.f), 10.5f, 2.f * wy, 18, true);
+				for (float yy : { -0.8f, -0.3f, 0.3f, 0.8f }) B.Cylinder(SAccent, FVector(xt, yy * wy, zz + 11.f), FVector(0.f, 1.f, 0.f), 10.9f, 1.6f, 18, true);
+				for (int32 sg = -1; sg <= 1; sg += 2) { B.SuperBox(SMetal, FVector(FMath::Lerp(xa, xb, 0.66f), sg * (hw - 10.f), zz + 3.f), FVector(0.26f * (xb - xa), 10.f, 1.2f), 0.2f, 6); for (float xh = 0.f; xh <= 1.f; xh += 0.25f) B.Box(SDark, FVector(FMath::Lerp(xa + 14.f, xb - 14.f, xh), sg * (hw - 10.f), zz + 4.3f), FVector(1.1f, 10.f, 0.5f)); }
+				B.Tube(SMetal, { FVector(xb - 14.f, 0.f, zz + 4.f), FVector(xb - 40.f, 0.f, zz + 4.f) }, 1.0f, 6); SB(SMetal, FVector(xb - 10.f, 0.f, zz + 4.f), FVector(6.f, 6.f, 0.8f), 0.3f, 6);   // pala
+				SB(SAccent, FVector(xa + 12.f, hw - 14.f, zz + 20.f), FVector(11.f, 7.f, 19.f), 0.18f, 6);   // bidón
+			}
+			if (RK == 1 || RK == 2)
+			{
 			// barra de luz al frente de la baca
 			const FVector Lb(xb + 4.f, 0.f, zr + 11.f);
 			SB(SDark, Lb, FVector(4.f, hw - 6.f, 4.5f), 0.4f, 8);
 			SB(SLight, Lb + FVector(3.2f, 0.f, 0.f), FVector(1.2f, hw - 9.f, 2.6f), 0.5f, 6);
+			}
 		}
 	}
 	// ------------------------------------------------------------------ accesorios del taller (gratuitos): defensas, capó y luces de techo
@@ -1042,7 +1079,7 @@ void ADustlineCar::BuildShellV2(FDustlineMeshBuilder& B)
 			float zMx = -1e9f; for (const FVector2D& p : D.Top) zMx = FMath::Max(zMx, (float)p.Y);
 			float xr0l = L, xr1l = 0.f; for (const FVector2D& p : D.Top) if (p.Y >= zMx - 3.f) { xr0l = FMath::Min(xr0l, (float)p.X); xr1l = FMath::Max(xr1l, (float)p.X); }
 			const float hwr = D.Half * D.RoofIn - 8.f;
-			const float zr = Z(zMx) + D.CrownH + (Setup.bRack && St != 3 ? 16.f : 1.f), xl = XB(xr1l - 4.f);
+			const float zr = Z(zMx) + D.CrownH + (DustlineRackKind(Setup) == 3 && St != 3 ? 5.f : (DustlineRackKind(Setup) > 0 && St != 3 ? 16.f : 1.f)), xl = XB(xr1l - 4.f);
 			auto Foot = [&](float x, float y) { SB(SDark, FVector(x, y, zr + 0.5f), FVector(2.5f, 2.5f, 1.2f), 0.3f, 6); };
 			auto Lamp = [&](float x, float y, float z, float Rl) { B.Cylinder(SDark, FVector(x, y, z), FVector(1, 0, 0), Rl + 0.8f, 3.5f, 14, true); B.Cylinder(SLight, FVector(x + 3.4f, y, z), FVector(1, 0, 0), Rl, 0.5f, 14, true); };
 			auto Bar = [&](float x, float z, float hy) { SB(SDark, FVector(x, 0.f, z), FVector(2.2f, hy, 2.4f), 0.4f, 8); SB(SLight, FVector(x + 2.2f, 0.f, z), FVector(0.4f, hy - 2.5f, 1.5f), 0.3f, 6); };

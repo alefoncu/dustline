@@ -27,6 +27,7 @@ struct FDustlineSetup
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Ballast = 0.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bSnorkel = false;     // toma de aire a la altura del techo
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bRack = false;        // baca con bidones, rueda y barra de luz
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 Rack = 0;            // baca: 0 ninguna (o bRack antiguo),1 expedición,2 plataforma,3 barras transversales,4 equipo de acampada
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 FrontBumper = 0;     // 0 serie,1 barra tubular,2 defensa de acero con cabrestante,3 rampa de ataque,4 jaula de roca
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 RearBumper = 0;      // 0 serie,1 barra tubular,2 defensa de acero,3 defensa con escalón y bola de remolque
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 Hood = 0;            // 0 serie,1 toma de aire,2 rejillas,3 cubierta mate con pasadores,4 doble toma
@@ -35,6 +36,12 @@ struct FDustlineSetup
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 WheelStyle = 0;      // diseño de llanta: 0 de serie (según neumático),1 acero,2 beadlock,3 multirradio,4 cinco radios negros
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bElectric = false;    // motor eléctrico (EngineCC pasa a ser la potencia equivalente: hp = cc * 0,065; sin turbo)
 };
+
+// Baca efectiva (compatible con partidas guardadas que solo tenían el interruptor bRack)
+inline int32 DustlineRackKind(const FDustlineSetup& S) { return S.Rack > 0 ? FMath::Min(S.Rack, 4) : (S.bRack ? 1 : 0); }
+inline float DustlineRackMass(const FDustlineSetup& S) { static const float M[] = { 0.f, 45.f, 30.f, 12.f, 38.f }; return M[DustlineRackKind(S)]; }
+inline float DustlineRackCdA(const FDustlineSetup& S) { static const float C[] = { 0.f, 0.12f, 0.10f, 0.05f, 0.10f }; return C[DustlineRackKind(S)]; }
+inline float DustlineRackZCom(const FDustlineSetup& S) { static const float Z[] = { 0.f, 3.f, 2.f, 1.f, 2.5f }; return Z[DustlineRackKind(S)]; }
 
 // Efecto físico de los accesorios del taller (todos gratuitos): masa (kg), área aerodinámica extra (m²) y subida del centro de masas (cm)
 inline float DustlineAccMass(const FDustlineSetup& S)
