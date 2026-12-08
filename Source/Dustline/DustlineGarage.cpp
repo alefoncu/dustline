@@ -886,7 +886,7 @@ void ADustlineCar::UpdateGarageCamera(float Dt)
 	const float gc = GroundClearance();
 	switch (GarageFocus)
 	{
-	case 1: Tgt = W(FVector(FrontX() - 10.f, 0, gc + 60.f)); Pos = W(FVector(FrontX() + 150.f, -170.f, gc + 190.f)); break;
+	case 1: Tgt = W(FVector(FrontX() - 45.f, 0, gc + 45.f)); Pos = W(FVector(FrontX() + 230.f, -270.f, gc + 290.f)); break;
 	case 2: { const FVector WP = WheelPos(0); Tgt = W(WP); Pos = W(WP + FVector(110.f, -190.f - Setup.TireRadiusM * 80.f, 40.f + Setup.TireRadiusM * 60.f)); break; }
 	case 3: { const FVector WP = WheelPos(0); Tgt = W(FVector(WP.X, WP.Y * 0.6f, gc * 0.5f)); Pos = W(FVector(WP.X + 70.f, -330.f, gc * 0.5f + 20.f)); break; }
 	case 4: { const float Bf = BodyFront(); Tgt = W(FVector(Bf - 5.f, 0, gc + 35.f)); Pos = W(FVector(Bf + 190.f, -140.f, gc + 80.f)); break; }
