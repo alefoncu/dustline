@@ -847,7 +847,7 @@ void ADustlineCar::SetGarageDof(float A)
 	const bool bOn = A > 0.002f;
 	P.bOverride_DepthOfFieldFstop = P.bOverride_DepthOfFieldFocalDistance = P.bOverride_DepthOfFieldSensorWidth = P.bOverride_DepthOfFieldMinFstop = P.bOverride_VignetteIntensity = bOn;
 	if (!bOn) return;
-	static const float Fst = [] { float f = 0.4f; FParse::Value(FCommandLine::Get(), TEXT("gdof="), f); return f; }();
+	static const float Fst = [] { float f = 0.9f; FParse::Value(FCommandLine::Get(), TEXT("gdof="), f); return f; }();
 	P.DepthOfFieldMinFstop = 0.1f; P.DepthOfFieldSensorWidth = 24.576f;
 	P.DepthOfFieldFstop = FMath::Lerp(48.f, Fst, A);
 	P.DepthOfFieldFocalDistance = FMath::Max(50.f, FVector::Dist(GarageCamPos, GarageCamTgt));
@@ -888,7 +888,7 @@ void ADustlineCar::UpdateGarageCamera(float Dt)
 	{
 	case 1: Tgt = W(FVector(FrontX() - 45.f, 0, gc + 45.f)); Pos = W(FVector(FrontX() + 230.f, -270.f, gc + 290.f)); break;
 	case 2: { const FVector WP = WheelPos(0); Tgt = W(WP + FVector(0.f, 0.f, 15.f)); Pos = W(WP + FVector(200.f, -330.f - Setup.TireRadiusM * 90.f, 140.f + Setup.TireRadiusM * 60.f)); break; }
-	case 3: { const FVector WP = WheelPos(0); Tgt = W(FVector(WP.X, WP.Y * 0.6f, gc * 0.5f)); Pos = W(FVector(WP.X + 120.f, -400.f, gc + 100.f)); break; }
+	case 3: { const FVector WP = WheelPos(0); Tgt = W(FVector(WP.X, WP.Y * 0.6f, gc * 0.8f)); Pos = W(FVector(WP.X + 150.f, -390.f, gc + 45.f)); break; }
 	case 4: { const float Bf = BodyFront(); Tgt = W(FVector(Bf - 5.f, 0, gc + 35.f)); Pos = W(FVector(Bf + 190.f, -140.f, gc + 80.f)); break; }
 	case 5: { const float Br = BodyFront() - M.L; Tgt = W(FVector(Br + 5.f, 0, gc + 35.f)); Pos = W(FVector(Br - 190.f, 140.f, gc + 80.f)); break; }
 	case 6: { const float Bf = BodyFront(); Tgt = W(FVector(Bf - 60.f, 0, gc + BodyH() * 0.6f)); Pos = W(FVector(Bf + 170.f, -190.f, gc + BodyH() + 110.f)); break; }
