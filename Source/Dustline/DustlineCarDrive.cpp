@@ -992,6 +992,7 @@ void ADustlineCar::StepPhysics(float dt, float Throttle, float Steer, bool bHand
 	// árbol joven contra un coche rápido: el tronco cede, el árbol cae empujado y el coche solo pierde parte de su velocidad
 	if (bTNoImp) Blocked = FHitResult();
 	if (Blocked.bBlockingHit && TryBreakTree(Blocked)) Blocked = FHitResult();
+	if (Blocked.bBlockingHit && TryPushLight(Blocked)) Blocked = FHitResult();
 	if (Blocked.bBlockingHit)
 	{
 		// choque como impulso en el punto de contacto: el coche rebota poco, gira si golpea con una esquina y se raspa
@@ -1361,6 +1362,32 @@ void ADustlineCar::Tick(float DeltaTime)
 			UE_LOG(LogDustlineDrive, Display, TEXT("TREETEST objetivo a %.0f m"), FMath::Sqrt(Bd) / 100.f);
 		}
 		if (bPlaced) { const float W = FMath::RadiansToDegrees(FMath::Atan2(Tgt.Y - GetActorLocation().Y, Tgt.X - GetActorLocation().X)); Steer = FMath::Clamp(-FMath::FindDeltaAngleDegrees(GetActorRotation().Yaw, W) / 20.f, -1.f, 1.f); Throttle = 1.f; }
+	}
+	else if (int32 PropK = -1; FParse::Value(FCommandLine::Get(), TEXT("dproptest="), PropK))
+	{
+		// prueba de obstáculos: el coche se pone a 30 m del obstáculo más cercano (0 ligero, 1 sólido) y acelera contra él
+		static AActor* Tg = nullptr; static FVector P0 = FVector::ZeroVector; static float LastLog = 0.f, T0 = 0.f;
+		if (!Tg && Clock > 4.f)
+		{
+			float Bd = 1e12f;
+			for (TObjectIterator<AStaticMeshActor> It; It; ++It)
+			{
+				if (It->GetWorld() != GetWorld() || !It->ActorHasTag(PropK == 0 ? TEXT("DLight") : TEXT("DSolid"))) continue;
+				const float D = FVector::DistSquared2D(It->GetActorLocation(), GetActorLocation()); if (D < Bd) { Bd = D; Tg = *It; }
+			}
+			if (Tg)
+			{
+				P0 = Tg->GetActorLocation(); const FVector Dir = (P0 - GetActorLocation()).GetSafeNormal2D(), St = P0 - Dir * 3000.f;
+				FHitResult Gh; if (GetWorld()->LineTraceSingleByChannel(Gh, St + FVector(0, 0, 5000), St - FVector(0, 0, 5000), ECC_Visibility))
+				{ SetActorLocationAndRotation(Gh.ImpactPoint + FVector(0, 0, ZCom + 40.f), Dir.Rotation(), false, nullptr, ETeleportType::TeleportPhysics); Vel = FVector::ZeroVector; AngVel = FVector::ZeroVector; }
+				T0 = Clock; UE_LOG(LogDustlineDrive, Display, TEXT("PROPTEST objetivo %s a %.0f m"), *Tg->GetName(), FMath::Sqrt(Bd) / 100.f);
+			}
+		}
+		if (Tg)
+		{
+			const float W = FMath::RadiansToDegrees(FMath::Atan2(P0.Y - GetActorLocation().Y, P0.X - GetActorLocation().X)); Steer = FMath::Clamp(-FMath::FindDeltaAngleDegrees(GetActorRotation().Yaw, W) / 20.f, -1.f, 1.f); Throttle = 1.f;
+			if (Clock - LastLog > 0.5f && Clock - T0 < 14.f) { LastLog = Clock; UE_LOG(LogDustlineDrive, Display, TEXT("PROPTEST t=%.1f v=%.1f km/h dist=%.1f m prop movido %.1f m, dano %.2f/%.2f"), Clock - T0, SpeedKmh, FVector::Dist2D(Tg->GetActorLocation(), GetActorLocation()) / 100.f, FVector::Dist(Tg->GetActorLocation(), P0) / 100.f, Damage[0], Damage[1]); }
+		}
 	}
 	else if (float CrashV = 0.f; FParse::Value(FCommandLine::Get(), TEXT("dcrash="), CrashV))
 	{

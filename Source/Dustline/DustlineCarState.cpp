@@ -13,6 +13,7 @@ using namespace DustlineWorld;
 void ADustlineCar::UpdateState(float Dt)
 {
 	if (bGarage || bShowcase) { DriveState = EDrive::Quieto; for (float& G : GripUse) G = 0.f; GripAll = 0.f; StateText = TEXT(""); SurfaceText = TEXT(""); TerrainWarn = EWarn::Ninguno; WarnLevel = 0; WarnText = WarnSub = TEXT(""); return; }
+	UpdateProps(Dt);
 	const FVector Fwd = GetActorForwardVector(), Right = GetActorRightVector();
 	const float Speed = (float)Vel.Size();
 	const float vLong = (float)FVector::DotProduct(Vel, Fwd), vLat = (float)FVector::DotProduct(Vel, Right);

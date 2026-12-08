@@ -1,0 +1,177 @@
+#include "DustlineCar.h"
+#include "DustlineWorld.h"
+#include "DustlineTerrainLibrary.h"
+#include "Engine/World.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/StaticMeshActor.h"
+#include "Components/StaticMeshComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Math/RandomStream.h"
+
+using namespace DustlineWorld;
+
+/*
+ * Obstáculos del mundo abierto, generados por celdas alrededor del coche (se crean al acercarse y se borran al alejarse):
+ *  - LIGEROS (física real, etiqueta DLight): conos en fila, barriles, cajas y troncos cortos. El coche no choca contra ellos como
+ *    contra una pared: TryPushLight les da un impulso con el momento que lleva el coche, el coche pierde algo de velocidad y salen volando.
+ *  - SÓLIDOS (estáticos): bloques de hormigón y troncos caídos. Se tratan como cualquier otro choque (abollan, dañan, paran);
+ *    un tronco bajo se puede intentar subir, un bloque o un tronco grueso hay que rodearlos.
+ * Salen más cerca de las pistas de grava, donde sería normal encontrarlos.
+ */
+namespace
+{
+	constexpr float CellCm = 8000.f, SpawnR = 30000.f, KeepR = 50000.f;
+	enum EProp { PCone, PBarrel, PCrate, PLog, PBlock, PTrunk };
+}
+
+static AStaticMeshActor* SpawnProp(UWorld* W, const TCHAR* Shape, const FVector& Loc, const FRotator& Rot, const FVector& Scale, const FLinearColor& Col, float Rough, float MassKg, bool bLight)
+{
+	UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, Shape);
+	if (!Mesh) return nullptr;
+	FActorSpawnParameters P; P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	AStaticMeshActor* A = W->SpawnActor<AStaticMeshActor>(Loc, Rot, P);
+	if (!A) return nullptr;
+	UStaticMeshComponent* Mc = A->GetStaticMeshComponent();
+	Mc->SetMobility(EComponentMobility::Movable);
+	Mc->SetStaticMesh(Mesh); Mc->SetWorldScale3D(Scale);
+	if (UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Cars/M_CarGeneric.M_CarGeneric")))
+	{
+		UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Base, A);
+		M->SetVectorParameterValue(TEXT("Color"), Col); M->SetScalarParameterValue(TEXT("Metallic"), 0.f); M->SetScalarParameterValue(TEXT("Roughness"), Rough);
+		Mc->SetMaterial(0, M);
+	}
+	if (bLight)
+	{
+		Mc->SetCollisionProfileName(TEXT("PhysicsActor"));
+		Mc->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);   // las ruedas no se suben a ellos: los empuja la carrocería
+		Mc->SetSimulatePhysics(true);
+		Mc->SetMassOverrideInKg(NAME_None, MassKg, true);
+		A->Tags.Add(TEXT("DLight"));
+	}
+	else { Mc->SetCollisionProfileName(TEXT("BlockAll")); A->Tags.Add(TEXT("DSolid")); }
+	A->SetActorEnableCollision(true);
+	return A;
+}
+
+void ADustlineCar::UpdateProps(float Dt)
+{
+	static const bool bOff = FParse::Param(FCommandLine::Get(), TEXT("noprops")) || FParse::Param(FCommandLine::Get(), TEXT("arena")) || FParse::Param(FCommandLine::Get(), TEXT("bodytest"));
+	UWorld* W = GetWorld();
+	if (bOff || !W || bGarage || bShowcase || !HasData()) return;
+	PropTimer -= Dt; if (PropTimer > 0.f) return;
+	PropTimer = 0.4f;
+	const FVector Pc = GetActorLocation();
+	// borrar lo lejano
+	for (auto It = PropCells.CreateIterator(); It; ++It)
+	{
+		const int32 Cx = (int32)(It.Key() >> 32), Cy = (int32)(It.Key() & 0xffffffff);
+		const float Dx = (Cx + 0.5f) * CellCm - Pc.X, Dy = (Cy + 0.5f) * CellCm - Pc.Y;
+		if (Dx * Dx + Dy * Dy > KeepR * KeepR) { for (TWeakObjectPtr<AActor>& A : It.Value()) if (A.IsValid()) A->Destroy(); It.RemoveCurrent(); }
+	}
+	// crear lo cercano (pocas celdas por pasada para no dar tirones)
+	int32 Made = 0;
+	const int32 C0x = FMath::FloorToInt((Pc.X - SpawnR) / CellCm), C1x = FMath::FloorToInt((Pc.X + SpawnR) / CellCm), C0y = FMath::FloorToInt((Pc.Y - SpawnR) / CellCm), C1y = FMath::FloorToInt((Pc.Y + SpawnR) / CellCm);
+	for (int32 Cy = C0y; Cy <= C1y && Made < 2; ++Cy) for (int32 Cx = C0x; Cx <= C1x && Made < 2; ++Cx)
+	{
+		const int64 Key = ((int64)Cx << 32) | (uint32)Cy;
+		if (PropCells.Contains(Key)) continue;
+		const float Mx = (Cx + 0.5f) * CellCm, My = (Cy + 0.5f) * CellCm;
+		if ((Mx - Pc.X) * (Mx - Pc.X) + (My - Pc.Y) * (My - Pc.Y) > SpawnR * SpawnR) continue;
+		TArray<TWeakObjectPtr<AActor>>& List = PropCells.Add(Key); ++Made;
+		FRandomStream R((int32)(Cx * 73856093 ^ Cy * 19349663 ^ 0x5bd1e995));
+		// posición del grupo: dentro de la celda; más probable junto a pistas de grava
+		const float X = (Cx + 0.15f + 0.7f * R.FRand()) * CellCm, Y = (Cy + 0.15f + 0.7f * R.FRand()) * CellCm;
+		const float Gravel = SampleMask(X, Y).Gravel;
+		static const bool bAll = FParse::Param(FCommandLine::Get(), TEXT("propsall"));   // pruebas: una agrupación en cada celda
+		if (!bAll && R.FRand() > 0.22f + 0.55f * FMath::Clamp(Gravel * 2.f, 0.f, 1.f)) continue;
+		if (!bAll && FVector2D(X, Y).Size() < 4000.f) { if (R.FRand() < 0.6f) continue; }
+		// terreno plano y seco
+		const float Z = UDustlineTerrainLibrary::GetTerrainHeight(W, X, Y);
+		if (Z < -1e8f) continue;
+		const float Zs[4] = { UDustlineTerrainLibrary::GetTerrainHeight(W, X + 250.f, Y), UDustlineTerrainLibrary::GetTerrainHeight(W, X - 250.f, Y), UDustlineTerrainLibrary::GetTerrainHeight(W, X, Y + 250.f), UDustlineTerrainLibrary::GetTerrainHeight(W, X, Y - 250.f) };
+		bool bFlat = true; for (float Zz : Zs) bFlat &= Zz > -1e8f && FMath::Abs(Zz - Z) < 70.f;
+		float Lvl; FVector2D Flow; if (!bFlat || (WaterAt(X, Y, Lvl, Flow) && Lvl > Z - 20.f)) continue;
+		auto Add = [&](AStaticMeshActor* A) { if (A) List.Add(A); };
+		auto ZAt = [&](float Xp, float Yp) { const float G = UDustlineTerrainLibrary::GetTerrainHeight(W, Xp, Yp); return G > -1e8f ? G : Z; };
+		const float Yaw = R.FRand() * 360.f; const FVector Dir(FMath::Cos(FMath::DegreesToRadians(Yaw)), FMath::Sin(FMath::DegreesToRadians(Yaw)), 0.f), Side(-Dir.Y, Dir.X, 0.f);
+		const float Roll = R.FRand();
+		const EProp K = Roll < 0.22f ? PCone : (Roll < 0.42f ? PBarrel : (Roll < 0.60f ? PCrate : (Roll < 0.72f ? PLog : (Roll < 0.88f ? PBlock : PTrunk))));
+		switch (K)
+		{
+		case PCone:   // fila de 4 a 7 conos en zigzag suave, como un eslalon
+		{
+			const int32 N = 4 + R.RandRange(0, 3);
+			for (int32 i = 0; i < N; ++i)
+			{
+				const float Xp = X + Dir.X * i * 450.f + Side.X * ((i & 1) ? 90.f : -90.f), Yp = Y + Dir.Y * i * 450.f + Side.Y * ((i & 1) ? 90.f : -90.f);
+				Add(SpawnProp(W, TEXT("/Engine/BasicShapes/Cone.Cone"), FVector(Xp, Yp, ZAt(Xp, Yp) + 36.f), FRotator::ZeroRotator, FVector(0.38f, 0.38f, 0.72f), FLinearColor(0.9f, 0.20f, 0.02f), 0.7f, 3.f, true));
+			}
+			break;
+		}
+		case PBarrel:
+		{
+			const int32 N = 2 + R.RandRange(0, 2); const FLinearColor Cols[3] = { FLinearColor(0.55f, 0.03f, 0.02f), FLinearColor(0.02f, 0.10f, 0.45f), FLinearColor(0.70f, 0.50f, 0.02f) };
+			const FLinearColor Cc = Cols[R.RandRange(0, 2)];
+			for (int32 i = 0; i < N; ++i)
+			{
+				const float Xp = X + R.FRandRange(-120.f, 120.f), Yp = Y + R.FRandRange(-120.f, 120.f);
+				Add(SpawnProp(W, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"), FVector(Xp, Yp, ZAt(Xp, Yp) + 46.f), FRotator::ZeroRotator, FVector(0.58f, 0.58f, 0.90f), Cc, 0.55f, 22.f, true));
+			}
+			break;
+		}
+		case PCrate:
+		{
+			const int32 N = 2 + R.RandRange(0, 2);
+			for (int32 i = 0; i < N; ++i)
+			{
+				const float Xp = X + (i % 2) * 85.f + R.FRandRange(-8.f, 8.f), Yp = Y + R.FRandRange(-10.f, 10.f), Zb = ZAt(Xp, Yp);
+				Add(SpawnProp(W, TEXT("/Engine/BasicShapes/Cube.Cube"), FVector(Xp, Yp, Zb + 40.f + (i == 2 ? 82.f : 0.f)), FRotator(0.f, Yaw + R.FRandRange(-10.f, 10.f), 0.f), FVector(0.8f), FLinearColor(0.30f, 0.17f, 0.07f), 0.9f, 16.f, true));
+			}
+			break;
+		}
+		case PLog:    // dos o tres troncos cortos sueltos
+		{
+			const int32 N = 2 + R.RandRange(0, 1);
+			for (int32 i = 0; i < N; ++i)
+			{
+				const float Xp = X + Side.X * i * 70.f, Yp = Y + Side.Y * i * 70.f;
+				Add(SpawnProp(W, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"), FVector(Xp, Yp, ZAt(Xp, Yp) + 17.f), FRotator(90.f, Yaw, 0.f), FVector(0.34f, 0.34f, 2.2f), FLinearColor(0.18f, 0.10f, 0.05f), 0.95f, 75.f, true));
+			}
+			break;
+		}
+		case PBlock:  // dos bloques de hormigón en línea, con un hueco para pasar
+		{
+			for (int32 i = 0; i < 2; ++i)
+			{
+				const float Xp = X + Dir.X * (i ? 430.f : 0.f), Yp = Y + Dir.Y * (i ? 430.f : 0.f);
+				Add(SpawnProp(W, TEXT("/Engine/BasicShapes/Cube.Cube"), FVector(Xp, Yp, ZAt(Xp, Yp) + 45.f), FRotator(0.f, Yaw + 90.f, 0.f), FVector(1.0f, 2.4f, 0.95f), FLinearColor(0.34f, 0.34f, 0.33f), 0.95f, 0.f, false));
+			}
+			break;
+		}
+		default:      // tronco caído atravesado (grueso: no se sube)
+		{
+			const float Th = R.FRandRange(0.5f, 0.9f);
+			Add(SpawnProp(W, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"), FVector(X, Y, Z + Th * 50.f - 4.f), FRotator(90.f, Yaw, 0.f), FVector(Th, Th, R.FRandRange(5.f, 8.f)), FLinearColor(0.12f, 0.07f, 0.035f), 0.97f, 0.f, false));
+			break;
+		}
+		}
+	}
+}
+
+bool ADustlineCar::TryPushLight(const FHitResult& Hit)
+{
+	UPrimitiveComponent* C = Hit.GetComponent();
+	if (!C || !C->IsSimulatingPhysics() || !C->GetOwner() || !C->GetOwner()->ActorHasTag(TEXT("DLight"))) return false;
+	const float m = FMath::Max(C->GetMass(), 1.f);
+	const FVector n = Hit.ImpactNormal;
+	const float Vrel = FMath::Max(-(float)FVector::DotProduct(Vel, n), 1.2f);                // velocidad de aproximación (m/s)
+	const FVector H = FVector((float)Vel.X, (float)Vel.Y, 0.f).GetSafeNormal();
+	const FVector Push = (H * 0.75f - n * 0.25f).GetSafeNormal();
+	const float J = m * 1.35f * Vrel;                                                          // N·s: pasa al objeto
+	C->AddImpulseAtLocation(Push * J * 100.f + FVector(0.f, 0.f, m * FMath::Min(Vrel, 12.f) * 28.f), Hit.ImpactPoint);   // UE usa cm: *100; y un poco hacia arriba para que vuelen/vuelquen
+	Vel -= FVector(Push.X, Push.Y, 0.f) * (J / FMath::Max(Sp.Mass, 500.f)) * 0.9f;           // el coche cede algo del momento
+	CamShake = FMath::Max(CamShake, FMath::Clamp(m / 120.f * Vrel / 12.f, 0.05f, 0.35f));
+	const float Snd = FMath::Clamp(Vrel / 12.f, 0.15f, 0.6f);
+	if (Snd > ImpactSnd) { ImpactSnd = Snd; ImpactKindSnd = C->GetOwner()->GetName().Len() > 0 && m > 50.f ? 1 : 3; }
+	return true;
+}
