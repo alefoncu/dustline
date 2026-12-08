@@ -1620,6 +1620,13 @@ void ADustlineCar::Tick(float DeltaTime)
 			FPlatformMisc::RequestExit(false);
 		}
 	}
+	if (FParse::Param(FCommandLine::Get(), TEXT("gtabs")))
+	{
+		// banco: abre el taller y pasa por las 14 pestañas, una cada 5 s
+		static int32 Last = -1;
+		if (!bGarage && Clock > 4.f && Last < 0) { ToggleGarage(); Last = -2; }
+		if (bGarage && Clock > 8.f) { const int32 I = FMath::Min(13, (int32)((Clock - 8.f) / 5.f)); if (I != Last) { Last = I; GarageTabKey(I, 0); } }
+	}
 	if (FParse::Param(FCommandLine::Get(), TEXT("garagedemo")))
 	{
 		static int32 Step = 0;
