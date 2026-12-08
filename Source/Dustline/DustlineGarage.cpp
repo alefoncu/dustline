@@ -236,7 +236,7 @@ TSharedRef<SWidget> ADustlineCar::BuildGarageWidget()
 		TSharedRef<FTileState> S = MakeShared<FTileState>();
 		auto FlashColor = [S](const FLinearColor& Base) { const float F = S->Flash; return FMath::Lerp(Base, F > 0.f ? Green() : Orange(), FMath::Clamp(FMath::Abs(F), 0.f, 1.f)); };
 		auto Val = [Car, Norm](bool bStock) { const FGarageStats G = bStock ? Car->StatsFor(StockSetup(Car->Setup.Model)) : Car->GarageStats(); return Norm(G); };
-		return SNew(SBorder).BorderImage(Box(Card(), 18.f, Hair(), 1.f)).Padding(FMargin(18, 12, 18, 14))
+		return SNew(SBorder).BorderImage(Box(Card(), 4.f, Hair(), 1.f)).Padding(FMargin(18, 12, 18, 14))
 			[ SNew(SVerticalBox)
 				+ SVerticalBox::Slot().AutoHeight()[ Text(Caption, 15.f, Label2()) ]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 1, 0, 0)[ SNew(STextBlock).Font(Font(30.f, 1))
@@ -280,7 +280,7 @@ TSharedRef<SWidget> ADustlineCar::BuildGarageWidget()
 			.Visibility_Lambda([=]() { return (P.Match(Car->Setup) || DeltaShown(P, 0) || DeltaShown(P, 1) || DeltaShown(P, 2)) ? EVisibility::Visible : EVisibility::Collapsed; })
 			+ SHorizontalBox::Slot().AutoWidth()[ DeltaChip(P, 0) ] + SHorizontalBox::Slot().AutoWidth()[ DeltaChip(P, 1) ] + SHorizontalBox::Slot().AutoWidth()[ DeltaChip(P, 2) ]
 			+ SHorizontalBox::Slot().AutoWidth()[ SNew(SBox).Visibility_Lambda([=]() { return P.Match(Car->Setup) ? EVisibility::Visible : EVisibility::Collapsed; })
-				[ Chip(FText::FromString(TEXT("Instalado")), []() { return Accent(); }, []() { return Col(10, 132, 255, 0.20f); }, 16.f) ] ];
+				[ Chip(FText::FromString(TEXT("Instalado")), []() { return Accent(); }, []() { return Col(255, 112, 16, 0.20f); }, 16.f) ] ];
 		SAssignNew(Btn, SButton).ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder")).ContentPadding(FMargin(0))
 			.OnClicked(FOnClicked::CreateLambda([Car, P]()
 			{
@@ -291,7 +291,7 @@ TSharedRef<SWidget> ADustlineCar::BuildGarageWidget()
 			}))
 			[ SNew(SOverlay)
 				+ SOverlay::Slot()
-				[ SNew(SBorder).BorderImage_Lambda([Car, P, W = TWeakPtr<SButton>(Btn)]() { TSharedPtr<SButton> B = W.Pin(); return (B.IsValid() && B->IsHovered() && !P.Match(Car->Setup)) ? Box(Col(255, 255, 255, 0.12f), 18.f, Col(255, 255, 255, 0.20f), 1.f) : Box(Card(), 18.f, Hair(), 1.f); }).Padding(FMargin(20, 15, 16, 15))
+				[ SNew(SBorder).BorderImage_Lambda([Car, P, W = TWeakPtr<SButton>(Btn)]() { TSharedPtr<SButton> B = W.Pin(); return (B.IsValid() && B->IsHovered() && !P.Match(Car->Setup)) ? Box(Col(255, 255, 255, 0.12f), 4.f, Col(255, 255, 255, 0.20f), 1.f) : Box(Card(), 4.f, Hair(), 1.f); }).Padding(FMargin(20, 15, 16, 15))
 					[ SNew(SHorizontalBox)
 						+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
 						[ SNew(SVerticalBox)
@@ -301,14 +301,14 @@ TSharedRef<SWidget> ADustlineCar::BuildGarageWidget()
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(14, 0, 0, 0)
 						[ SNew(SBox).WidthOverride(28.f).HeightOverride(28.f)
 							[ SNew(SOverlay)
-								+ SOverlay::Slot()[ SNew(SBorder).BorderImage(Box(DUI::Clear(), 14.f, Label3(), 2.f)) ]
+								+ SOverlay::Slot()[ SNew(SBorder).BorderImage(Box(DUI::Clear(), 4.f, Label3(), 2.f)) ]
 								+ SOverlay::Slot()[ SNew(SFader).Pop(true).Target_Lambda([Car, P]() { return P.Match(Car->Setup) ? 1.f : 0.f; })
 									[ SNew(SOverlay)
-										+ SOverlay::Slot()[ SNew(SBorder).BorderImage(Box(Accent(), 14.f)) ]
+										+ SOverlay::Slot()[ SNew(SBorder).BorderImage(Box(Accent(), 4.f)) ]
 										+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)[ SNew(SBox).WidthOverride(10.f).HeightOverride(10.f)[ SNew(SBorder).BorderImage(Box(FLinearColor::White, 5.f)) ] ] ] ] ] ] ] ]
 				+ SOverlay::Slot()
 				[ SNew(SFader).Pop(true).PopFrom(1.f).Out(Sel).Target_Lambda([Car, P]() { return P.Match(Car->Setup) ? 1.f : 0.f; })
-					[ SNew(SBorder).Visibility(EVisibility::HitTestInvisible).BorderImage_Lambda([Sel]() { const float A = FMath::RoundToFloat(FMath::Clamp(*Sel, 0.f, 1.f) * 10.f) / 10.f; return A <= 0.f ? Box(DUI::Clear(), 18.f) : Box(Col(10, 132, 255, 0.16f * A), 18.f, Col(10, 132, 255, A), 2.f); }) ] ] ];
+					[ SNew(SBorder).Visibility(EVisibility::HitTestInvisible).BorderImage_Lambda([Sel]() { const float A = FMath::RoundToFloat(FMath::Clamp(*Sel, 0.f, 1.f) * 10.f) / 10.f; return A <= 0.f ? Box(DUI::Clear(), 4.f) : Box(Col(255, 112, 16, 0.16f * A), 4.f, Col(255, 112, 16, A), 2.f); }) ] ] ];
 		return SNew(SLift)[ Btn.ToSharedRef() ];
 	};
 
@@ -356,9 +356,9 @@ TSharedRef<SWidget> ADustlineCar::BuildGarageWidget()
 							}))
 							[ SNew(SBox).WidthOverride(46.f).HeightOverride(46.f)
 								[ SNew(SOverlay)
-									+ SOverlay::Slot().Padding(4)[ SNew(SBorder).BorderImage(Box(Opaque, 19.f, Col(255, 255, 255, 0.22f), 1.f)) ]
+									+ SOverlay::Slot().Padding(4)[ SNew(SBorder).BorderImage(Box(Opaque, 4.f, Col(255, 255, 255, 0.22f), 1.f)) ]
 									+ SOverlay::Slot()[ SNew(SFader).Pop(true).PopFrom(0.85f).Out(Ring).Target_Lambda([Car, C]() { return FLinearColor::Dist(Car->Setup.Paint, C) < 0.02f ? 1.f : 0.f; })
-										[ SNew(SBorder).Visibility(EVisibility::HitTestInvisible).BorderImage_Lambda([Ring]() { const float A = FMath::RoundToFloat(FMath::Clamp(*Ring, 0.f, 1.f) * 10.f) / 10.f; return A <= 0.f ? Box(DUI::Clear(), 23.f) : Box(DUI::Clear(), 23.f, Col(255, 255, 255, A), 3.f); }) ] ] ] ] ] ] ];
+										[ SNew(SBorder).Visibility(EVisibility::HitTestInvisible).BorderImage_Lambda([Ring]() { const float A = FMath::RoundToFloat(FMath::Clamp(*Ring, 0.f, 1.f) * 10.f) / 10.f; return A <= 0.f ? Box(DUI::Clear(), 4.f) : Box(DUI::Clear(), 4.f, Col(255, 255, 255, A), 3.f); }) ] ] ] ] ] ] ];
 			}
 			V->AddSlot().AutoHeight().Padding(4, 8, 0, 0)[ Text(TEXT("Color de la carrocería"), 16.f, Label2(), 0, true) ];
 			V->AddSlot().AutoHeight().Padding(0, 14, 0, 0)[ Paints ];
@@ -400,11 +400,11 @@ TSharedRef<SWidget> ADustlineCar::BuildGarageWidget()
 		SAssignNew(Btn, SButton).ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder")).ContentPadding(FMargin(0))
 			.OnHovered(FSimpleDelegate::CreateLambda([]() { DustlineUiSfx(EDustlineUi::Hover); }))
 			.OnClicked(FOnClicked::CreateLambda([SetTab, i]() { SetTab(i); return FReply::Handled(); }))
-			[ SNew(SBorder).BorderImage_Lambda([Tab, i, W = TWeakPtr<SButton>(Btn)]() { TSharedPtr<SButton> B = W.Pin(); return (*Tab != i && B.IsValid() && B->IsHovered()) ? Box(Col(255, 255, 255, 0.12f), 14.f) : Box(DUI::Clear(), 14.f); }).Padding(FMargin(0, 9)).HAlign(HAlign_Center)
+			[ SNew(SBorder).BorderImage_Lambda([Tab, i, W = TWeakPtr<SButton>(Btn)]() { TSharedPtr<SButton> B = W.Pin(); return (*Tab != i && B.IsValid() && B->IsHovered()) ? Box(Col(255, 255, 255, 0.12f), 4.f) : Box(DUI::Clear(), 4.f); }).Padding(FMargin(0, 9)).HAlign(HAlign_Center)
 				[ SNew(STextBlock).Font(Font(17.f)).Text(FText::FromString(TabNames[i])).ColorAndOpacity_Lambda([Tab, i]() { return *Tab == i ? Label() : Label2(); }) ] ];
 		TabGrid->AddSlot(i % TabCols, i / TabCols)[ Btn.ToSharedRef() ];
 	}
-	TSharedRef<SWidget> Tabs = SNew(SBorder).BorderImage(Box(FillSoft(), 19.f)).Padding(FMargin(3))
+	TSharedRef<SWidget> Tabs = SNew(SBorder).BorderImage(Box(FillSoft(), 4.f)).Padding(FMargin(3))
 		[ SNew(SOverlay)
 			+ SOverlay::Slot()[ SNew(SSlideHighlight).Cols(TabCols).Rows(5).Inset(2.5f).Radius(15.f).Index_Lambda([Tab]() { return *Tab; }) ]
 			+ SOverlay::Slot()[ TabGrid ] ];

@@ -1629,6 +1629,13 @@ void ADustlineCar::Tick(float DeltaTime)
 		else if (Pressed(EKeys::Escape, EKeys::Gamepad_Special_Right)) Menu->OnEscape();
 		else if ((PC->WasInputKeyJustPressed(EKeys::G) || PC->WasInputKeyJustPressed(EKeys::Gamepad_DPad_Right)) && !Menu->IsOpen()) ToggleGarage();
 		if (Menu->IsOpen() || bGarage) bMapOpen = false;
+		if (!bGarage && Menu->Screen == FDustlineMenu::EScreen::Main)   // teclado y mando en el menú principal
+		{
+			if (Pressed(EKeys::Enter, EKeys::Gamepad_FaceButton_Bottom)) Menu->StartDriving();
+			else if (Pressed(EKeys::Left, EKeys::Gamepad_DPad_Left)) Menu->StepCar(-1);
+			else if (Pressed(EKeys::Right, EKeys::Gamepad_DPad_Right)) Menu->StepCar(1);
+		}
+		else if (!bGarage && Menu->Screen == FDustlineMenu::EScreen::Pause && Pressed(EKeys::Enter, EKeys::Gamepad_FaceButton_Bottom)) Menu->Resume();
 	}
 	else if (PC && PC->WasInputKeyJustPressed(EKeys::G)) ToggleGarage();
 	if (FParse::Param(FCommandLine::Get(), TEXT("uidemo"))) UiDemo();

@@ -21,6 +21,7 @@ public:
 	void StartDriving();     // desde el menú principal
 	void Resume();           // desde la pausa
 	void OnEscape();
+	void StepCar(int32 D);   // cambia de vehículo en el menú principal
 	void RestartHintTimer();
 	bool IsOpen() const { return Screen != EScreen::None; }
 

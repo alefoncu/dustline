@@ -12,22 +12,30 @@ namespace DUI
 	// ---- paleta (colores sRGB 0-255 -> lineal; alfa directo) ----
 	FLinearColor Col(int32 R, int32 G, int32 B, float A = 1.f);
 	inline FLinearColor Label()    { return Col(255, 255, 255, 1.f); }
-	inline FLinearColor Label2()   { return Col(235, 235, 245, 0.62f); }
-	inline FLinearColor Label3()   { return Col(235, 235, 245, 0.32f); }
-	inline FLinearColor Accent()   { return Col(10, 132, 255, 1.f); }
-	inline FLinearColor Green()    { return Col(48, 209, 88, 1.f); }
-	inline FLinearColor Red()      { return Col(255, 69, 58, 1.f); }
+	inline FLinearColor Label2()   { return Col(205, 210, 220, 0.74f); }
+	inline FLinearColor Label3()   { return Col(205, 210, 220, 0.38f); }
+	inline FLinearColor Accent()   { return Col(255, 112, 16, 1.f); }     // naranja Dustline
+	inline FLinearColor Accent2()  { return Col(255, 196, 40, 1.f); }     // ámbar (objetivos, avisos)
+	inline FLinearColor Cyan()     { return Col(52, 208, 255, 1.f); }
+	inline FLinearColor Green()    { return Col(60, 224, 120, 1.f); }
+	inline FLinearColor Red()      { return Col(255, 62, 56, 1.f); }
 	inline FLinearColor Orange()   { return Col(255, 159, 10, 1.f); }
-	inline FLinearColor Fill()     { return Col(120, 120, 128, 0.36f); }
-	inline FLinearColor FillSoft() { return Col(118, 118, 128, 0.24f); }
-	inline FLinearColor Card()     { return Col(255, 255, 255, 0.075f); }
+	inline FLinearColor Ink()      { return Col(12, 13, 16, 0.80f); }     // panel oscuro
+	inline FLinearColor Fill()     { return Col(255, 255, 255, 0.16f); }
+	inline FLinearColor FillSoft() { return Col(255, 255, 255, 0.08f); }
+	inline FLinearColor Card()     { return Col(255, 255, 255, 0.055f); }
 	inline FLinearColor Hair()     { return Col(255, 255, 255, 0.10f); }
 	inline FLinearColor Clear()    { return Col(0, 0, 0, 0.f); }
+	/** Inclinación de los elementos "de carreras" (cizalla horizontal; negativa = sube hacia la derecha). */
+	constexpr float kSkew = -0.20f;
+
+	/** Mayúsculas que también cubren á é í ó ú ñ ü (FString::ToUpper solo hace ASCII). */
+	FString Up(const FString& S);
 
 	/** Rectángulo redondeado (cacheado). Radio >= alto/2 => cápsula. */
 	const FSlateBrush* Box(const FLinearColor& Fill, float Radius, const FLinearColor& Outline = FLinearColor(0, 0, 0, 0), float OutlineW = 0.f);
 
-	/** Tipografía: SF del sistema si existe; Peso 0 = regular, 1 = seminegrita (solo >= 28 pt). */
+	/** Tipografía del sistema: Peso 0 = texto (SF), 1 = rótulo condensado grueso (DIN Condensed), 2 = etiqueta en negrita (DIN Alternate). */
 	FSlateFontInfo Font(float Size, int32 Weight = 0);
 	TSharedRef<class STextBlock> Text(const FString& S, float Size = 20.f, const FLinearColor& C = FLinearColor(1, 1, 1, 1), int32 Weight = 0, bool bWrap = false);
 
@@ -176,6 +184,31 @@ namespace DUI
 		FLinearColor Color; TAttribute<float> Value, Marker; TAttribute<FLinearColor> Tint; mutable float Shown = 0.f; mutable bool bInit = false;
 	};
 
+	/** Inclina (cizalla) su contenido: da el aire de "carreras" a botones, rótulos y paneles. */
+	class SSkew : public SCompoundWidget
+	{
+	public:
+		SLATE_BEGIN_ARGS(SSkew) : _Amount(kSkew) {}
+			SLATE_DEFAULT_SLOT(FArguments, Content) SLATE_ARGUMENT(float, Amount)
+		SLATE_END_ARGS()
+		void Construct(const FArguments& InArgs);
+	};
+
+	/** Barra de segmentos inclinados que se encienden con el valor (potencia, velocidad...). Anima hacia el valor. */
+	class SSegBar : public SLeafWidget
+	{
+	public:
+		SLATE_BEGIN_ARGS(SSegBar) : _Segments(14), _Color(FLinearColor::White) {}
+			SLATE_ARGUMENT(int32, Segments) SLATE_ARGUMENT(FLinearColor, Color)
+			SLATE_ATTRIBUTE(float, Value)
+		SLATE_END_ARGS()
+		void Construct(const FArguments& A) { Segs = A._Segments; Color = A._Color; Value = A._Value; }
+		virtual int32 OnPaint(const FPaintArgs& Args, const FGeometry& G, const FSlateRect& Cull, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle& Style, bool bParentEnabled) const override;
+		virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D(260.0, 16.0); }
+	private:
+		int32 Segs = 14; FLinearColor Color; TAttribute<float> Value; mutable float Shown = 0.f; mutable bool bInit = false;
+	};
+
 	// ---- constructores de alto nivel ----
 	enum class EBtn : uint8 { Primary, Secondary, Plain, Danger, Round };
 	/** Cápsula de color con texto (etiquetas de variación, "Instalado"...). */
@@ -191,4 +224,10 @@ namespace DUI
 	TSharedRef<SWidget> Section(const FString& Title);
 	TSharedRef<SWidget> KeyCap(const FString& K, float Size = 16.f);
 	TSharedRef<SWidget> Spacer(float H);
+	/** Rótulo inclinado (etiqueta): texto sobre cápsula recta de color. */
+	TSharedRef<SWidget> Tag(const FString& S, const FLinearColor& Bg, const FLinearColor& Fg, float Size = 20.f);
+	/** Entrada grande de menú (inclinada, con número, resalte naranja al pasar el ratón). Primary = naranja fija. */
+	TSharedRef<SWidget> MenuItem(const FString& Index, const FString& Caption, TFunction<void()> OnClick, bool bPrimary, float Width = 560.f, float Size = 46.f);
+	/** Barra de estadística: título, segmentos y valor. */
+	TSharedRef<SWidget> StatBar(const FString& Title, TFunction<float()> Frac, TFunction<FString()> Val, float Width = 420.f);
 }

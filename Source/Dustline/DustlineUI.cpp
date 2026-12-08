@@ -1,5 +1,6 @@
 #include "DustlineUI.h"
 #include "Widgets/SBoxPanel.h"
+#include "Widgets/SOverlay.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Text/STextBlock.h"
 #include "Widgets/Layout/SBorder.h"
@@ -21,6 +22,14 @@ FLinearColor Col(int32 R, int32 G, int32 B, float A)
 	FLinearColor C = FLinearColor::FromSRGBColor(FColor((uint8)R, (uint8)G, (uint8)B, 255)); C.A = A; return C;
 }
 
+FString Up(const FString& S)
+{
+	FString R = S.ToUpper();
+	const TCHAR* From = TEXT("\u00E1\u00E9\u00ED\u00F3\u00FA\u00F1\u00FC"); const TCHAR* To = TEXT("\u00C1\u00C9\u00CD\u00D3\u00DA\u00D1\u00DC");
+	for (int32 i = 0; i < 7; ++i) R.ReplaceCharInline(From[i], To[i]);
+	return R;
+}
+
 const FSlateBrush* Box(const FLinearColor& F, float Radius, const FLinearColor& O, float OW)
 {
 	static TMap<FString, TSharedPtr<FSlateRoundedBoxBrush>> Cache;
@@ -31,29 +40,31 @@ const FSlateBrush* Box(const FLinearColor& F, float Radius, const FLinearColor& 
 	return B.Get();
 }
 
+static TSharedPtr<FStandaloneCompositeFont> MakeFace(std::initializer_list<const TCHAR*> Paths, const TCHAR* Fallback)
+{
+	for (const TCHAR* P : Paths)
+		if (IFileManager::Get().FileExists(P))
+		{
+			TSharedPtr<FStandaloneCompositeFont> F = MakeShared<FStandaloneCompositeFont>();
+			F->DefaultTypeface.AppendFont(TEXT("Regular"), P, EFontHinting::Default, EFontLoadingPolicy::LazyLoad);
+			if (Fallback && IFileManager::Get().FileExists(Fallback))   // glifos que el rótulo no trae (flechas, símbolos): del SF
+				F->FallbackTypeface.Typeface.AppendFont(TEXT("Regular"), Fallback, EFontHinting::Default, EFontLoadingPolicy::LazyLoad);
+			return F;
+		}
+	return nullptr;
+}
+
 FSlateFontInfo Font(float Size, int32 Weight)
 {
-	static TSharedPtr<FStandaloneCompositeFont> SF; static bool bTried = false;
-	if (!bTried)
-	{
-		bTried = true;
-		const TCHAR* Paths[] = { TEXT("/System/Library/Fonts/SFNS.ttf"), TEXT("/System/Library/Fonts/SFNSRounded.ttf"), TEXT("/System/Library/Fonts/Helvetica.ttc") };
-		for (const TCHAR* P : Paths)
-			if (IFileManager::Get().FileExists(P))
-			{
-				SF = MakeShared<FStandaloneCompositeFont>();
-				SF->DefaultTypeface.AppendFont(TEXT("Regular"), P, EFontHinting::Default, EFontLoadingPolicy::LazyLoad);
-				break;
-			}
-	}
+	static const TCHAR* SFPath = TEXT("/System/Library/Fonts/SFNS.ttf");
+	static TSharedPtr<FStandaloneCompositeFont> Body = MakeFace({ SFPath, TEXT("/System/Library/Fonts/SFNSRounded.ttf"), TEXT("/System/Library/Fonts/Helvetica.ttc") }, nullptr);
+	static TSharedPtr<FStandaloneCompositeFont> Display = MakeFace({ TEXT("/System/Library/Fonts/Supplemental/DIN Condensed Bold.ttf"), TEXT("/System/Library/Fonts/Supplemental/Impact.ttf"), TEXT("/System/Library/Fonts/Supplemental/Arial Narrow Bold.ttf") }, SFPath);
+	static TSharedPtr<FStandaloneCompositeFont> Label = MakeFace({ TEXT("/System/Library/Fonts/Supplemental/DIN Alternate Bold.ttf"), TEXT("/System/Library/Fonts/Supplemental/Trebuchet MS Bold.ttf") }, SFPath);
 	Size = FMath::Max(Size, 17.f);
-	FSlateFontInfo F = SF.IsValid() ? FSlateFontInfo(SF, (int32)Size, TEXT("Regular")) : FCoreStyle::GetDefaultFontStyle(Weight ? "Bold" : "Regular", (int32)Size);
-	if (Weight > 0 && SF.IsValid() && Size >= 28.f)
-	{
-		F.OutlineSettings.OutlineSize = Size >= 64.f ? 3 : 1;
-		F.OutlineSettings.OutlineColor = FLinearColor::White;
-	}
-	return F;
+	TSharedPtr<FStandaloneCompositeFont> Face = Weight == 1 ? Display : (Weight >= 2 ? Label : Body);
+	if (Weight == 1 && Display.IsValid()) Size *= 1.12f;   // el condensado tiene el ojo pequeño: se compensa
+	if (!Face.IsValid()) Face = Body;
+	return Face.IsValid() ? FSlateFontInfo(Face, (int32)Size, TEXT("Regular")) : FCoreStyle::GetDefaultFontStyle(Weight ? "Bold" : "Regular", (int32)Size);
 }
 
 TSharedRef<STextBlock> Text(const FString& S, float Size, const FLinearColor& C, int32 Weight, bool bWrap)
@@ -69,18 +80,19 @@ static void DrawBox(FSlateWindowElementList& Out, int32 Layer, const FGeometry& 
 void SSlider2::Construct(const FArguments& A)
 {
 	Min = A._Min; Max = A._Max; Step = A._Step; Value = A._Value; OnChanged = A._OnValueChanged; OnBegin = A._OnCaptureBegin; OnEnd = A._OnCaptureEnd;
+	SetRenderTransformPivot(FVector2D(0.5, 0.5)); SetRenderTransform(FSlateRenderTransform(FTransform2f(FShear2f(kSkew * 0.6f, 0.f))));
 }
-static const float GThumb = 28.f, GTrack = 6.f;
+static const float GThumb = 28.f, GTrack = 8.f;
 int32 SSlider2::OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRect&, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle& Style, bool) const
 {
 	const float W = G.GetLocalSize().X, H = G.GetLocalSize().Y, Pad = GThumb * 0.5f + 2.f;
 	const float T = FMath::Clamp((Value.Get() - Min) / FMath::Max(Max - Min, 0.0001f), 0.f, 1.f);
 	const float X = Pad + T * (W - 2.f * Pad);
-	DrawBox(Out, Layer, G, FVector2f(W - 2.f * Pad, GTrack), FVector2f(Pad, H * 0.5f - GTrack * 0.5f), Box(Fill(), GTrack * 0.5f), Style);
-	DrawBox(Out, Layer + 1, G, FVector2f(FMath::Max(X - Pad, 1.f), GTrack), FVector2f(Pad, H * 0.5f - GTrack * 0.5f), Box(Accent(), GTrack * 0.5f), Style);
-	const float D = bDrag ? GThumb + 3.f : GThumb;
-	DrawBox(Out, Layer + 2, G, FVector2f(D + 4.f, D + 4.f), FVector2f(X - D * 0.5f - 2.f, H * 0.5f - D * 0.5f - 1.f), Box(Col(0, 0, 0, 0.22f), (D + 4.f) * 0.5f), Style);
-	DrawBox(Out, Layer + 3, G, FVector2f(D, D), FVector2f(X - D * 0.5f, H * 0.5f - D * 0.5f), Box(Col(255, 255, 255, 1.f), D * 0.5f, Col(0, 0, 0, 0.12f), 0.5f), Style);
+	DrawBox(Out, Layer, G, FVector2f(W - 2.f * Pad, GTrack), FVector2f(Pad, H * 0.5f - GTrack * 0.5f), Box(Fill(), 2.f), Style);
+	DrawBox(Out, Layer + 1, G, FVector2f(FMath::Max(X - Pad, 1.f), GTrack), FVector2f(Pad, H * 0.5f - GTrack * 0.5f), Box(Accent(), 2.f), Style);
+	const float TW = bDrag ? 20.f : 17.f, TH = bDrag ? 36.f : 32.f;
+	DrawBox(Out, Layer + 2, G, FVector2f(TW + 4.f, TH + 4.f), FVector2f(X - TW * 0.5f - 2.f, H * 0.5f - TH * 0.5f - 1.f), Box(Col(0, 0, 0, 0.30f), 4.f), Style);
+	DrawBox(Out, Layer + 3, G, FVector2f(TW, TH), FVector2f(X - TW * 0.5f, H * 0.5f - TH * 0.5f), Box(bDrag || bHover ? Accent2() : Col(255, 255, 255, 1.f), 3.f), Style);
 	return Layer + 4;
 }
 void SSlider2::SetFromPointer(const FGeometry& G, const FPointerEvent& E)
@@ -115,6 +127,7 @@ FReply SSlider2::OnMouseMove(const FGeometry& G, const FPointerEvent& E)
 void SToggle::Construct(const FArguments& A)
 {
 	IsOn = A._IsOn; OnToggled = A._OnToggled; Anim = IsOn.Get(false) ? 1.f : 0.f;
+	SetRenderTransformPivot(FVector2D(0.5, 0.5)); SetRenderTransform(FSlateRenderTransform(FTransform2f(FShear2f(kSkew, 0.f))));
 	RegisterActiveTimer(0.f, FWidgetActiveTimerDelegate::CreateSP(this, &SToggle::AnimTick));
 }
 EActiveTimerReturnType SToggle::AnimTick(double, float Dt)
@@ -125,12 +138,12 @@ EActiveTimerReturnType SToggle::AnimTick(double, float Dt)
 }
 int32 SToggle::OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRect&, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle& Style, bool) const
 {
-	const float TW = 52.f, TH = 32.f, X0 = (G.GetLocalSize().X - TW) * 0.5f, Y0 = (G.GetLocalSize().Y - TH) * 0.5f;
-	DrawBox(Out, Layer, G, FVector2f(TW, TH), FVector2f(X0, Y0), Box(Fill(), TH * 0.5f), Style);
-	DrawBox(Out, Layer + 1, G, FVector2f(TW, TH), FVector2f(X0, Y0), Box(Green(), TH * 0.5f), Style, Anim);
-	const float D = 28.f, KX = X0 + 2.f + Anim * (TW - 4.f - D);
-	DrawBox(Out, Layer + 2, G, FVector2f(D + 4.f, D + 4.f), FVector2f(KX - 2.f, Y0 + 1.f), Box(Col(0, 0, 0, 0.20f), (D + 4.f) * 0.5f), Style);
-	DrawBox(Out, Layer + 3, G, FVector2f(D, D), FVector2f(KX, Y0 + 2.f), Box(Col(255, 255, 255, 1.f), D * 0.5f), Style);
+	const float TW = 58.f, TH = 30.f, X0 = (G.GetLocalSize().X - TW) * 0.5f, Y0 = (G.GetLocalSize().Y - TH) * 0.5f;
+	DrawBox(Out, Layer, G, FVector2f(TW, TH), FVector2f(X0, Y0), Box(Fill(), 3.f), Style);
+	DrawBox(Out, Layer + 1, G, FVector2f(TW, TH), FVector2f(X0, Y0), Box(Accent(), 3.f), Style, Anim);
+	const float KW = 24.f, KH = 24.f, KX = X0 + 3.f + Anim * (TW - 6.f - KW);
+	DrawBox(Out, Layer + 2, G, FVector2f(KW + 4.f, KH + 4.f), FVector2f(KX - 2.f, Y0 + 1.f), Box(Col(0, 0, 0, 0.28f), 4.f), Style);
+	DrawBox(Out, Layer + 3, G, FVector2f(KW, KH), FVector2f(KX, Y0 + 3.f), Box(Col(255, 255, 255, 1.f), 2.f), Style);
 	return Layer + 4;
 }
 FReply SToggle::OnMouseButtonDown(const FGeometry&, const FPointerEvent& E)
@@ -288,47 +301,76 @@ int32 SMeter::OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRect&, 
 
 TSharedRef<SWidget> Chip(TAttribute<FText> Caption, TFunction<FLinearColor()> Fg, TFunction<FLinearColor()> Bg, float Size)
 {
-	return SNew(SBorder).BorderImage(Box(FLinearColor::White, 13.f)).BorderBackgroundColor_Lambda([Bg]() { return FSlateColor(Bg()); }).Padding(FMargin(11, 3, 11, 4))
+	return SNew(SBorder).BorderImage(Box(FLinearColor::White, 3.f)).BorderBackgroundColor_Lambda([Bg]() { return FSlateColor(Bg()); }).Padding(FMargin(11, 3, 11, 4))
 		[ SNew(STextBlock).Font(Font(Size)).ColorAndOpacity_Lambda([Fg]() { return FSlateColor(Fg()); }).Text(Caption) ];
 }
 
 // ------------------------------------------------------------------ builders
+void SSkew::Construct(const FArguments& A)
+{
+	ChildSlot[ A._Content.Widget ];
+	SetRenderTransformPivot(FVector2D(0.5, 0.5));
+	SetRenderTransform(FSlateRenderTransform(FTransform2f(FShear2f(A._Amount, 0.f))));
+}
+
+int32 SSegBar::OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRect&, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle& Style, bool) const
+{
+	const float T = FMath::Clamp(Value.Get(0.f), 0.f, 1.f);
+	if (!bInit) { Shown = 0.f; bInit = true; }
+	Shown += (T - Shown) * (1.f - FMath::Exp(-7.f * FApp::GetDeltaTime()));
+	const FVector2f S = G.GetLocalSize(); const float Gap = 4.f, W = (S.X - Gap * (Segs - 1)) / (float)Segs;
+	for (int32 i = 0; i < Segs; ++i)
+	{
+		const float F = FMath::Clamp(Shown * Segs - (float)i, 0.f, 1.f);   // el último segmento se llena a medias
+		const FVector2f P((W + Gap) * i, 0.f);
+		DrawBox(Out, Layer, G, FVector2f(W, S.Y), P, Box(Col(255, 255, 255, 0.13f), 1.5f), Style);
+		if (F > 0.01f) DrawBox(Out, Layer + 1, G, FVector2f(W * F, S.Y), P, Box(Color, 1.5f), Style);
+	}
+	return Layer + 2;
+}
+
 static const FButtonStyle& StyleFor(EBtn K)
 {
-	auto Make = [](const FLinearColor& N, const FLinearColor& H, const FLinearColor& P, float R)
+	auto Make = [](const FLinearColor& N, const FLinearColor& H, const FLinearColor& P, float R, const FLinearColor& No, const FLinearColor& Ho)
 	{
-		FButtonStyle S; S.SetNormal(*Box(N, R)).SetHovered(*Box(H, R)).SetPressed(*Box(P, R)).SetDisabled(*Box(N, R)).SetNormalPadding(FMargin(0)).SetPressedPadding(FMargin(0, 1, 0, -1));
+		FButtonStyle S; S.SetNormal(*Box(N, R, No, No.A > 0.f ? 1.f : 0.f)).SetHovered(*Box(H, R, Ho, Ho.A > 0.f ? 1.5f : 0.f)).SetPressed(*Box(P, R, Ho, Ho.A > 0.f ? 1.5f : 0.f)).SetDisabled(*Box(N, R)).SetNormalPadding(FMargin(0)).SetPressedPadding(FMargin(0, 1, 0, -1));
 		return S;
 	};
-	static FButtonStyle Primary = Make(Col(255, 255, 255, 0.96f), Col(255, 255, 255, 1.f), Col(255, 255, 255, 0.70f), 30.f);
-	static FButtonStyle Secondary = Make(Col(255, 255, 255, 0.14f), Col(255, 255, 255, 0.22f), Col(255, 255, 255, 0.08f), 30.f);
-	static FButtonStyle Plain = Make(Clear(), Col(255, 255, 255, 0.09f), Col(255, 255, 255, 0.15f), 14.f);
-	static FButtonStyle Round = Make(Col(255, 255, 255, 0.16f), Col(255, 255, 255, 0.26f), Col(255, 255, 255, 0.09f), 24.f);
-	switch (K) { case EBtn::Primary: return Primary; case EBtn::Plain: return Plain; case EBtn::Round: return Round; default: return Secondary; }
+	static FButtonStyle Primary = Make(Accent(), Accent2(), Col(214, 84, 0, 1.f), 4.f, Clear(), Clear());
+	static FButtonStyle Secondary = Make(Col(18, 19, 23, 0.86f), Col(255, 255, 255, 0.16f), Col(255, 255, 255, 0.08f), 4.f, Col(255, 255, 255, 0.16f), Accent());
+	static FButtonStyle Plain = Make(Clear(), Col(255, 255, 255, 0.09f), Col(255, 255, 255, 0.15f), 4.f, Clear(), Clear());
+	static FButtonStyle Danger = Make(Col(255, 62, 56, 0.14f), Col(255, 62, 56, 0.30f), Col(255, 62, 56, 0.18f), 4.f, Col(255, 62, 56, 0.5f), Red());
+	static FButtonStyle Round = Make(Col(18, 19, 23, 0.86f), Accent(), Col(214, 84, 0, 1.f), 4.f, Col(255, 255, 255, 0.16f), Clear());
+	switch (K) { case EBtn::Primary: return Primary; case EBtn::Plain: return Plain; case EBtn::Round: return Round; case EBtn::Danger: return Danger; default: return Secondary; }
 }
 
 TSharedRef<SWidget> Button(const FString& Caption, TFunction<void()> OnClick, EBtn Kind, float Width, float Size)
 {
-	FLinearColor Fg = FLinearColor::White; FMargin Pad(30, 16);
+	FLinearColor Fg = FLinearColor::White; FMargin Pad(34, 13);
 	if (Kind == EBtn::Primary) Fg = FLinearColor(0.f, 0.f, 0.f, 1.f);
 	else if (Kind == EBtn::Danger) Fg = Red();
-	else if (Kind == EBtn::Plain) Pad = FMargin(18, 9);
+	else if (Kind == EBtn::Plain) Pad = FMargin(20, 8);
 	else if (Kind == EBtn::Round) Pad = FMargin(0, 0);
+	const FString Shown = Kind == EBtn::Round ? Caption : Up(Caption);
 	TSharedRef<SWidget> B = SNew(SButton).ButtonStyle(&StyleFor(Kind)).ContentPadding(Pad).HAlign(HAlign_Center).VAlign(VAlign_Center)
 		.OnHovered(FSimpleDelegate::CreateLambda([]() { DustlineUiSfx(EDustlineUi::Hover); }))
 		.OnClicked(FOnClicked::CreateLambda([OnClick]() { DustlineUiSfx(EDustlineUi::Click); OnClick(); return FReply::Handled(); }))
-		[ Text(Caption, Size, Fg, 0) ];
+		[ Text(Shown, Kind == EBtn::Round ? Size : Size + 3.f, Fg, Kind == EBtn::Round ? 2 : 1) ];
 	B->SetAccessibleBehavior(EAccessibleBehavior::Summary, FText::FromString(Caption), EAccessibleType::Main);   // VoiceOver lee el rótulo y las pruebas automáticas ven el botón
-	if (Kind == EBtn::Round) return SNew(SBox).WidthOverride(48.f).HeightOverride(48.f)[B];
-	if (Width > 0.f) return SNew(SBox).WidthOverride(Width)[B];
-	return B;
+	TSharedRef<SWidget> Lifted = SNew(SLift).Amount(0.04f)[ SNew(SSkew)[ B ] ];
+	if (Kind == EBtn::Round) return SNew(SBox).WidthOverride(56.f).HeightOverride(52.f)[ Lifted ];
+	if (Width > 0.f) return SNew(SBox).WidthOverride(Width)[ Lifted ];
+	return Lifted;
 }
 
 TSharedRef<SWidget> Glass(TSharedRef<SWidget> Content, float R, const FMargin& Pad, const FLinearColor& Tint)
 {
-	const FLinearColor T = Tint.A > 0.f ? Tint : Col(34, 34, 38, 0.56f);
-	return SNew(SBackgroundBlur).BlurStrength(26.f).CornerRadius(FVector4(R, R, R, R)).Padding(FMargin(0)).LowQualityFallbackBrush(Box(Col(24, 24, 28, 0.92f), R))
-		[ SNew(SBorder).BorderImage(Box(T, R, Col(255, 255, 255, 0.17f), 1.f)).Padding(Pad)[ Content ] ];
+	const FLinearColor T = Tint.A > 0.f ? Tint : Ink();
+	R = FMath::Min(R * 0.2f, 8.f);   // las esquinas son rectas: el radio de antes solo suaviza un poco
+	return SNew(SBackgroundBlur).BlurStrength(16.f).CornerRadius(FVector4(R, R, R, R)).Padding(FMargin(0)).LowQualityFallbackBrush(Box(Col(14, 15, 18, 0.94f), R))
+		[ SNew(SOverlay)
+			+ SOverlay::Slot()[ SNew(SBorder).BorderImage(Box(T, R, Col(255, 255, 255, 0.11f), 1.f)).Padding(Pad)[ Content ] ]
+			+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top)[ SNew(SBox).WidthOverride(46.f).HeightOverride(4.f)[ SNew(SBorder).BorderImage(Box(Accent(), 1.f)) ] ] ];
 }
 
 static const FButtonStyle& InvisibleStyle()
@@ -341,25 +383,33 @@ TSharedRef<SWidget> Segmented(const TArray<FString>& Items, TFunction<int32()> G
 {
 	TSharedRef<SHorizontalBox> H = SNew(SHorizontalBox);
 	for (int32 i = 0; i < Items.Num(); ++i)
-		H->AddSlot().AutoWidth()
+	{
+		TSharedRef<bool> Hov = MakeShared<bool>(false);
+		H->AddSlot().AutoWidth().Padding(i ? 4.f : 0.f, 0.f, 0.f, 0.f)
 		[ SNew(SButton).ButtonStyle(&InvisibleStyle()).ContentPadding(FMargin(0))
-			.OnHovered(FSimpleDelegate::CreateLambda([]() { DustlineUiSfx(EDustlineUi::Hover); }))
+			.OnHovered(FSimpleDelegate::CreateLambda([Hov]() { *Hov = true; DustlineUiSfx(EDustlineUi::Hover); }))
+			.OnUnhovered(FSimpleDelegate::CreateLambda([Hov]() { *Hov = false; }))
 			.OnClicked(FOnClicked::CreateLambda([Set, i]() { DustlineUiSfx(EDustlineUi::Tick); Set(i); return FReply::Handled(); }))
-			[ SNew(SBorder).BorderImage_Lambda([Get, i]() { return Get() == i ? Box(Col(108, 108, 114, 1.f), 10.f) : Box(Clear(), 10.f); }).Padding(FMargin(20, 8))
-				[ Text(Items[i], Size, Label(), 0) ] ] ];
-	return SNew(SBorder).BorderImage(Box(FillSoft(), 13.f)).Padding(FMargin(3))[ H ];
+			[ SNew(SBorder).BorderImage_Lambda([Get, i, Hov]() { return Get() == i ? Box(Accent(), 3.f) : (*Hov ? Box(Col(255, 255, 255, 0.20f), 3.f) : Box(Col(255, 255, 255, 0.09f), 3.f)); }).Padding(FMargin(20, 8))
+				[ SNew(STextBlock).Font(Font(Size, 2)).ColorAndOpacity_Lambda([Get, i]() { return Get() == i ? FSlateColor(FLinearColor::Black) : FSlateColor(Label()); }).Text(FText::FromString(Items[i])) ] ] ];
+	}
+	return SNew(SSkew)[ H ];
 }
 
 TSharedRef<SWidget> Pills(const TArray<FString>& Items, TFunction<int32()> Get, TFunction<void(int32)> Set, float Size)
 {
 	TSharedRef<SWrapBox> W = SNew(SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(8, 8));
 	for (int32 i = 0; i < Items.Num(); ++i)
+	{
+		TSharedRef<bool> Hov = MakeShared<bool>(false);
 		W->AddSlot()
-		[ SNew(SButton).ButtonStyle(&InvisibleStyle()).ContentPadding(FMargin(0))
-			.OnHovered(FSimpleDelegate::CreateLambda([]() { DustlineUiSfx(EDustlineUi::Hover); }))
+		[ SNew(SSkew)[ SNew(SButton).ButtonStyle(&InvisibleStyle()).ContentPadding(FMargin(0))
+			.OnHovered(FSimpleDelegate::CreateLambda([Hov]() { *Hov = true; DustlineUiSfx(EDustlineUi::Hover); }))
+			.OnUnhovered(FSimpleDelegate::CreateLambda([Hov]() { *Hov = false; }))
 			.OnClicked(FOnClicked::CreateLambda([Set, i]() { DustlineUiSfx(EDustlineUi::Tick); Set(i); return FReply::Handled(); }))
-			[ SNew(SBorder).BorderImage_Lambda([Get, i]() { return Get() == i ? Box(Accent(), 17.f) : Box(Col(255, 255, 255, 0.12f), 17.f); }).Padding(FMargin(16, 8))
-				[ Text(Items[i], Size, Label(), 0) ] ] ];
+			[ SNew(SBorder).BorderImage_Lambda([Get, i, Hov]() { return Get() == i ? Box(Accent(), 3.f) : (*Hov ? Box(Col(255, 255, 255, 0.20f), 3.f) : Box(Col(255, 255, 255, 0.10f), 3.f)); }).Padding(FMargin(16, 7))
+				[ SNew(STextBlock).Font(Font(Size, 2)).ColorAndOpacity_Lambda([Get, i]() { return Get() == i ? FSlateColor(FLinearColor::Black) : FSlateColor(Label()); }).Text(FText::FromString(Items[i])) ] ] ] ];
+	}
 	return W;
 }
 
@@ -371,28 +421,30 @@ TSharedRef<SWidget> Group(const TArray<TSharedRef<SWidget>>& Rows)
 		if (i > 0) V->AddSlot().AutoHeight().Padding(20, 0, 0, 0)[ SNew(SBox).HeightOverride(1.f)[ SNew(SBorder).BorderImage(Box(Hair(), 0.f)) ] ];
 		V->AddSlot().AutoHeight()[ Rows[i] ];
 	}
-	return SNew(SBorder).BorderImage(Box(Card(), 18.f, Hair(), 1.f)).Padding(0)[ V ];
+	return SNew(SOverlay)
+		+ SOverlay::Slot()[ SNew(SBorder).BorderImage(Box(Col(12, 13, 16, 0.62f), 4.f, Hair(), 1.f)).Padding(0)[ V ] ]
+		+ SOverlay::Slot().HAlign(HAlign_Left)[ SNew(SBox).WidthOverride(4.f)[ SNew(SBorder).BorderImage(Box(Accent(), 1.f)) ] ];
 }
 
 TSharedRef<SWidget> Row(const FString& Title, TSharedRef<SWidget> Control, const FString& Sub)
 {
 	TSharedRef<SVerticalBox> L = SNew(SVerticalBox);
-	L->AddSlot().AutoHeight()[ Text(Title, 21.f, Label()) ];
+	L->AddSlot().AutoHeight()[ Text(Title, 22.f, Label(), 2) ];
 	if (!Sub.IsEmpty()) L->AddSlot().AutoHeight().Padding(0, 3, 0, 0)[ Text(Sub, 15.f, Label2(), 0, true) ];
-	return SNew(SBox).MinDesiredHeight(62.f)
+	return SNew(SBox).MinDesiredHeight(64.f)
 		[ SNew(SHorizontalBox)
-			+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center).Padding(20, 12, 12, 12)[ L ]
-			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 10, 18, 10)[ Control ] ];
+			+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center).Padding(24, 12, 12, 12)[ L ]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 10, 22, 10)[ Control ] ];
 }
 
 TSharedRef<SWidget> SliderRow(const FString& Title, float Min, float Max, TFunction<float()> Get, TFunction<void(float)> Set, TFunction<FString(float)> Fmt, FSimpleDelegate OnBegin, FSimpleDelegate OnEnd, float Step)
 {
 	return SNew(SVerticalBox)
-		+ SVerticalBox::Slot().AutoHeight().Padding(20, 14, 20, 0)
+		+ SVerticalBox::Slot().AutoHeight().Padding(24, 14, 24, 0)
 		[ SNew(SHorizontalBox)
-			+ SHorizontalBox::Slot().FillWidth(1.f)[ Text(Title, 21.f, Label()) ]
-			+ SHorizontalBox::Slot().AutoWidth()[ SNew(STextBlock).Font(Font(18.f)).ColorAndOpacity(Label2()).Text_Lambda([Get, Fmt]() { return FText::FromString(Fmt(Get())); }) ] ]
-		+ SVerticalBox::Slot().AutoHeight().Padding(12, 4, 12, 12)
+			+ SHorizontalBox::Slot().FillWidth(1.f)[ Text(Title, 22.f, Label(), 2) ]
+			+ SHorizontalBox::Slot().AutoWidth()[ SNew(STextBlock).Font(Font(30.f, 1)).ColorAndOpacity(Accent()).Text_Lambda([Get, Fmt]() { return FText::FromString(Fmt(Get())); }) ] ]
+		+ SVerticalBox::Slot().AutoHeight().Padding(14, 2, 14, 12)
 		[ SNew(SSlider2).Min(Min).Max(Max).Step(Step).Value_Lambda([Get]() { return Get(); })
 			.OnValueChanged(FOnFloatValueChanged::CreateLambda([Set](float V) { Set(V); }))
 			.OnCaptureBegin(OnBegin).OnCaptureEnd(OnEnd) ];
@@ -400,12 +452,52 @@ TSharedRef<SWidget> SliderRow(const FString& Title, float Min, float Max, TFunct
 
 TSharedRef<SWidget> Section(const FString& Title)
 {
-	return SNew(SBox).Padding(FMargin(20, 26, 0, 9))[ Text(Title, 16.f, Label2()) ];
+	return SNew(SBox).Padding(FMargin(0, 26, 0, 10))
+		[ SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[ SNew(SSkew)[ SNew(SBox).WidthOverride(8.f).HeightOverride(22.f)[ SNew(SBorder).BorderImage(Box(Accent(), 1.f)) ] ] ]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(12, 0, 0, 0)[ Text(Up(Title), 24.f, Label(), 1) ] ];
 }
 
 TSharedRef<SWidget> KeyCap(const FString& K, float Size)
 {
-	return SNew(SBorder).BorderImage(Box(Col(255, 255, 255, 0.14f), 9.f, Col(255, 255, 255, 0.14f), 1.f)).Padding(FMargin(11, 5))[ Text(K, Size, Label(), 0) ];
+	return SNew(SBorder).BorderImage(Box(Col(255, 255, 255, 0.10f), 3.f, Col(255, 255, 255, 0.30f), 1.f)).Padding(FMargin(11, 4))[ Text(K, Size, Label(), 2) ];
+}
+
+TSharedRef<SWidget> Tag(const FString& S, const FLinearColor& Bg, const FLinearColor& Fg, float Size)
+{
+	return SNew(SSkew)[ SNew(SBorder).BorderImage(Box(Bg, 2.f)).Padding(FMargin(16, 3, 16, 4))[ Text(S, Size, Fg, 2) ] ];
+}
+
+TSharedRef<SWidget> MenuItem(const FString& Index, const FString& Caption, TFunction<void()> OnClick, bool bPrimary, float Width, float Size)
+{
+	TSharedRef<bool> Hov = MakeShared<bool>(false);
+	auto IsLit = [Hov, bPrimary]() { return bPrimary || *Hov; };
+	TSharedRef<SWidget> B = SNew(SButton).ButtonStyle(&InvisibleStyle()).ContentPadding(FMargin(0))
+		.OnHovered(FSimpleDelegate::CreateLambda([Hov]() { *Hov = true; DustlineUiSfx(EDustlineUi::Hover); }))
+		.OnUnhovered(FSimpleDelegate::CreateLambda([Hov]() { *Hov = false; }))
+		.OnClicked(FOnClicked::CreateLambda([OnClick]() { DustlineUiSfx(EDustlineUi::Click); OnClick(); return FReply::Handled(); }))
+		[ SNew(SBox).WidthOverride(Width)
+			[ SNew(SOverlay)
+				+ SOverlay::Slot()[ SNew(SBorder).BorderImage_Lambda([Hov, bPrimary]() { return bPrimary ? (*Hov ? Box(Accent2(), 3.f) : Box(Accent(), 3.f)) : (*Hov ? Box(Accent(), 3.f) : Box(Col(12, 13, 16, 0.74f), 3.f, Col(255, 255, 255, 0.10f), 1.f)); }).Padding(FMargin(26, 8, 22, 10))
+					[ SNew(SHorizontalBox)
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 20, 0)[ SNew(STextBlock).Font(Font(Size * 0.5f, 1)).ColorAndOpacity_Lambda([IsLit]() { return IsLit() ? FSlateColor(Col(0, 0, 0, 0.55f)) : FSlateColor(Accent()); }).Text(FText::FromString(Index)) ]
+						+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)[ SNew(STextBlock).Font(Font(Size, 1)).ColorAndOpacity_Lambda([IsLit]() { return IsLit() ? FSlateColor(FLinearColor::Black) : FSlateColor(Label()); }).Text(FText::FromString(Up(Caption))) ]
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[ SNew(STextBlock).Font(Font(Size * 0.7f, 2)).ColorAndOpacity_Lambda([IsLit]() { return IsLit() ? FSlateColor(FLinearColor::Black) : FSlateColor(Label3()); }).Text(FText::FromString(TEXT("›"))) ] ] ]
+				+ SOverlay::Slot().HAlign(HAlign_Left)[ SNew(SBox).WidthOverride(7.f).Visibility_Lambda([bPrimary]() { return bPrimary ? EVisibility::Collapsed : EVisibility::HitTestInvisible; })[ SNew(SBorder).BorderImage(Box(Accent(), 1.f)) ] ] ] ];
+	B->SetAccessibleBehavior(EAccessibleBehavior::Summary, FText::FromString(Caption), EAccessibleType::Main);
+	return SNew(SLift).Amount(0.03f)[ SNew(SSkew)[ B ] ];
+}
+
+TSharedRef<SWidget> StatBar(const FString& Title, TFunction<float()> Frac, TFunction<FString()> Val, float Width)
+{
+	return SNew(SBox).WidthOverride(Width)
+		[ SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight()
+			[ SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().FillWidth(1.f)[ Text(Up(Title), 18.f, Label2(), 2) ]
+				+ SHorizontalBox::Slot().AutoWidth()[ SNew(STextBlock).Font(Font(24.f, 1)).ColorAndOpacity(Label()).Text_Lambda([Val]() { return FText::FromString(Val()); }) ] ]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 4, 0, 0)
+			[ SNew(SSkew)[ SNew(SBox).HeightOverride(13.f)[ SNew(SSegBar).Segments(16).Color(Accent()).Value_Lambda([Frac]() { return Frac(); }) ] ] ] ];
 }
 
 TSharedRef<SWidget> Spacer(float H) { return SNew(SBox).HeightOverride(H); }
