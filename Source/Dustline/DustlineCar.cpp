@@ -187,18 +187,18 @@ void ADustlineCar::RefreshMaterials()
 	}
 	UMaterialInstanceDynamic* Paint = MakeMat(G, PaintC, PaintMet, PaintRough); if (Paint) { Paint->SetScalarParameterValue(TEXT("Fade"), Fade); Paint->SetScalarParameterValue(TEXT("ClearCoat"), PaintCC); Paint->SetScalarParameterValue(TEXT("ClearCoatRoughness"), 0.3f); }
 	UMaterialInstanceDynamic* Glass = MakeMat(G, FLinearColor(0.006f, 0.008f, 0.011f), 0.0f, 0.07f); if (Glass) { const bool bOpenGlass = !bKen && GetModel(Setup.Model).Style == 7; Glass->SetScalarParameterValue(TEXT("Fade"), bXRay ? 0.08f : (bOpenGlass ? 0.18f : 1.f)); Glass->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.030f, 0.042f, 0.058f)); Glass->SetScalarParameterValue(TEXT("Emissive"), (bXRay || bOpenGlass) ? 0.f : 1.f); Glass->SetScalarParameterValue(TEXT("ClearCoat"), 1.f); Glass->SetScalarParameterValue(TEXT("ClearCoatRoughness"), 0.02f); }
-	UMaterialInstanceDynamic* Dark = MakeMat(G, FLinearColor(0.014f, 0.014f, 0.016f), 0.15f, 0.62f); if (Dark && bXRay) Dark->SetScalarParameterValue(TEXT("Fade"), 0.3f);
+	UMaterialInstanceDynamic* Dark = MakeMat(G, FLinearColor(0.014f, 0.014f, 0.016f), 0.15f, 0.62f); if (Dark && bXRay) { Dark->SetScalarParameterValue(TEXT("Fade"), 0.3f); Dark->SetScalarParameterValue(TEXT("Emissive"), 0.35f); }
 	Set(SPaint, Paint); Set(SGlass, Glass); Set(SDark, Dark);
-	if (UMaterialInstanceDynamic* Mt = MakeMat(G, FLinearColor(0.30f, 0.30f, 0.32f), 1.0f, 0.34f)) { Mt->SetScalarParameterValue(TEXT("Emissive"), bXRay ? 0.07f : 0.f); Set(SMetal, Mt); }
+	if (UMaterialInstanceDynamic* Mt = MakeMat(G, FLinearColor(0.30f, 0.30f, 0.32f), 1.0f, 0.34f)) { Mt->SetScalarParameterValue(TEXT("Emissive"), bXRay ? 0.22f : 0.f); Set(SMetal, Mt); }
 	Set(SRubber, MakeMat(G, FLinearColor(0.010f, 0.010f, 0.011f), 0.0f, 0.90f));
 	Set(SRim, MakeMat(G, FLinearColor(0.62f, 0.63f, 0.66f), 1.0f, 0.22f));
-	if (UMaterialInstanceDynamic* Bk = MakeMat(G, FLinearColor(0.23f, 0.24f, 0.26f), 0.85f, 0.42f)) { Bk->SetScalarParameterValue(TEXT("Emissive"), bXRay ? 0.10f : 0.f); Set(SBlock, Bk); }
+	if (UMaterialInstanceDynamic* Bk = MakeMat(G, FLinearColor(0.23f, 0.24f, 0.26f), 0.85f, 0.42f)) { Bk->SetScalarParameterValue(TEXT("Emissive"), bXRay ? 0.28f : 0.f); Set(SBlock, Bk); }
 	if (UMaterialInstanceDynamic* Tb = MakeMat(G, FLinearColor(0.75f, 0.30f, 0.05f), 1.0f, 0.30f)) { Tb->SetScalarParameterValue(TEXT("Emissive"), bXRay ? 0.45f : 0.06f); Set(STurbo, Tb); }
 	if (UMaterialInstanceDynamic* Ac = MakeMat(G, FLinearColor(0.62f, 0.02f, 0.02f), 0.35f, 0.32f)) { Ac->SetScalarParameterValue(TEXT("Emissive"), bXRay ? 0.12f : 0.f); Ac->SetScalarParameterValue(TEXT("ClearCoat"), 1.f); Set(SAccent, Ac); }
 	if (UMaterialInstanceDynamic* L = MakeMat(G, FLinearColor(1.f, 0.95f, 0.8f), 0.f, 0.08f)) { L->SetScalarParameterValue(TEXT("Emissive"), 5.f); Set(SLight, L); }
 	if (UMaterialInstanceDynamic* T = MakeMat(G, FLinearColor(0.9f, 0.02f, 0.02f), 0.f, 0.1f)) { T->SetScalarParameterValue(TEXT("Emissive"), 3.f); Set(STail, T); }
 	Set(SChrome, MakeMat(G, FLinearColor(0.85f, 0.86f, 0.9f), 1.0f, 0.10f));
-	if (UMaterialInstanceDynamic* Al = MakeMat(G, FLinearColor(0.58f, 0.60f, 0.64f), 1.0f, 0.38f)) { Al->SetScalarParameterValue(TEXT("Emissive"), bXRay ? 0.08f : 0.f); Set(SAlu, Al); }
+	if (UMaterialInstanceDynamic* Al = MakeMat(G, FLinearColor(0.58f, 0.60f, 0.64f), 1.0f, 0.38f)) { Al->SetScalarParameterValue(TEXT("Emissive"), bXRay ? 0.2f : 0.f); Set(SAlu, Al); }
 	if (UMaterialInstanceDynamic* Hs = MakeMat(G, FLinearColor(0.02f, 0.10f, 0.55f), 0.0f, 0.35f)) { Hs->SetScalarParameterValue(TEXT("Emissive"), bXRay ? 0.15f : 0.f); Set(SHose, Hs); }
 	if (UMaterialInstanceDynamic* In = MakeMat(G, FLinearColor(0.10f, 0.09f, 0.085f), 0.0f, 0.85f)) { if (bXRay) In->SetScalarParameterValue(TEXT("Fade"), 0.3f); Set(SInterior, In); }
 	Set(SCarbon, MakeMat(G, FLinearColor(0.025f, 0.025f, 0.03f), 0.4f, 0.30f));
