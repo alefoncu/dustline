@@ -17,6 +17,7 @@ struct FDustlineSettings
 	UPROPERTY() bool bManual = false;      // cambio manual (Q/E)
 	UPROPERTY() bool bAbs = true;
 	UPROPERTY() bool bTc = true;           // control de tracción
+	UPROPERTY() bool bArcade = true;       // manejo arcade (agarre generoso, dirección directa, sin atascos ni calados); apagado = simulación
 	UPROPERTY() float Volume = 80.f;       // % volumen general
 
 	static FDustlineSettings& Get();

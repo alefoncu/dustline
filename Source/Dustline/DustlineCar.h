@@ -156,7 +156,7 @@ public:
 	void WinchDraw();
 	int32 TirePress = 0;   // 0 normal, 1 reducida, 2 baja (tecla T)
 	float ChurnNow = 0.f;  // suelo batido bajo las ruedas (0..1), solo lectura
-	bool bLowRange = false, bDiffLock = false, bStalled = false, bManual = false, bAbs = true, bTc = true;
+	bool bLowRange = false, bDiffLock = false, bStalled = false, bManual = false, bAbs = true, bTc = true, bArcade = true;
 	float TcCut = 1.f;           // recorte de par del control de tracción (1 = nada)
 	float WaterDepthM = 0.f;     // agua sobre el fondo de la carrocería
 	float Flood = 0.f;           // 0..1 agua dentro del habitáculo

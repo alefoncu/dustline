@@ -381,6 +381,7 @@ TSharedRef<SWidget> FDustlineMenu::BuildPage(int32 P)
 			Row(TEXT("Unidades de velocidad"), Segmented({ TEXT("km/h"), TEXT("mph") }, [&S]() { return S.Units; }, [&S](int32 I) { S.Units = I; S.Save(); })) }));
 		Add(Section(TEXT("Asistencias")));
 		Add(Group({
+			Row(TEXT("Manejo arcade"), SNew(SToggle).IsOn_Lambda([&S]() { return S.bArcade; }).OnToggled(FOnBooleanValueChanged::CreateLambda([&S](bool B) { S.bArcade = B; S.Save(); })), TEXT("Agarre generoso, dirección directa, más empuje en cuesta y barro, sin calados por golpe y con ayuda para no hacer trompos ni volcar en curva. Apagado: simulación completa.")),
 			Row(TEXT("Cambio"), Segmented({ TEXT("Automático"), TEXT("Manual") }, [&S]() { return S.bManual ? 1 : 0; }, [&S](int32 I) { S.bManual = I == 1; S.Save(); }), TEXT("En manual: E sube, Q baja. En punto muerto y casi parado, Q pone marcha atrás. W acelera también en R.")),
 			Row(TEXT("ABS"), SNew(SToggle).IsOn_Lambda([&S]() { return S.bAbs; }).OnToggled(FOnBooleanValueChanged::CreateLambda([&S](bool B) { S.bAbs = B; S.Save(); })), TEXT("Sin ABS las ruedas se bloquean al frenar fuerte y el coche desliza")),
 			Row(TEXT("Control de tracción y estabilidad"), SNew(SToggle).IsOn_Lambda([&S]() { return S.bTc; }).OnToggled(FOnBooleanValueChanged::CreateLambda([&S](bool B) { S.bTc = B; S.Save(); })), TEXT("Recorta el gas si patinan las ruedas y frena una rueda si el coche se cruza (ESC en los modelos que lo traen). Sin él, a fondo en barro o nieve el coche se entierra")) }));

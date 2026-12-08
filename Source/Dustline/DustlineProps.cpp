@@ -56,6 +56,7 @@ static AStaticMeshActor* SpawnProp(UWorld* W, const TCHAR* Shape, const FVector&
 void ADustlineCar::UpdateProps(float Dt)
 {
 	static const bool bOff = FParse::Param(FCommandLine::Get(), TEXT("noprops")) || FParse::Param(FCommandLine::Get(), TEXT("arena")) || FParse::Param(FCommandLine::Get(), TEXT("bodytest"));
+	{ static bool bRk = false; int32 Rk = 0; if (!bRk && FParse::Value(FCommandLine::Get(), TEXT("drack="), Rk)) { bRk = true; Setup.Rack = Rk; Rebuild(); } }   // pruebas: baca (0..4)
 	UWorld* W = GetWorld();
 	if (bOff || !W || bGarage || bShowcase || !HasData()) return;
 	PropTimer -= Dt; if (PropTimer > 0.f) return;

@@ -377,8 +377,9 @@ void ADustlineCar::StepPhysics(float dt, float Throttle, float Steer, bool bHand
 	const FVector Fwd = Q.RotateVector(FVector(1, 0, 0)), UpB = Q.RotateVector(FVector(0, 0, 1));
 	const float vLong = FVector::DotProduct(Vel, Fwd);
 	const FHandling& H = Hd();
-	const float maxSteer = H.SteerMax / (1.f + FMath::Abs(vLong) * H.SteerSens);
-	SteerAngle += (Steer * maxSteer - SteerAngle) * FMath::Min(1.f, dt * H.SteerRate * (TirePress == 2 ? 0.7f : TirePress == 1 ? 0.85f : 1.f));
+	const float Arc = bArcade ? 1.f : 0.f;
+	const float maxSteer = H.SteerMax / (1.f + FMath::Abs(vLong) * H.SteerSens * FMath::Lerp(1.f, 0.55f, Arc));   // arcade: el volante se cierra menos con la velocidad
+	SteerAngle += (Steer * maxSteer - SteerAngle) * FMath::Min(1.f, dt * H.SteerRate * FMath::Lerp(1.f, 1.7f, Arc) * (TirePress == 2 ? 0.7f : TirePress == 1 ? 0.85f : 1.f));
 	++SubStep;
 
 	// ---------------- mandos -> acelerador, freno y marcha ----------------
@@ -442,7 +443,8 @@ void ADustlineCar::StepPhysics(float dt, float Throttle, float Steer, bool bHand
 	TurboSpool = FMath::Clamp(TurboSpool + (SpoolTarget > TurboSpool ? 1.1f : -1.8f) * dt, 0.f, 1.f);
 	float Te = EngineTorque(Rpm) * thr * (1.f + 0.5f * (Sp.bElectric ? 0.f : Setup.Turbo) * TurboSpool) * (bBoost ? 1.15f : 1.f);
 	if (Rpm > Sp.Redline) Te *= FMath::Clamp(1.f - (Rpm - Sp.Redline) / 300.f, 0.f, 1.f);
-	if (ShiftT > 0.f) Te *= 0.3f;
+	if (ShiftT > 0.f) Te *= FMath::Lerp(0.3f, 0.6f, Arc);
+	Te *= 1.f + 0.18f * Arc;   // arcade: más empuje, sobre todo en cuesta y en blando
 	if (Gear < 0) Te *= FMath::Clamp(1.f - (-vLong - 5.f) / 3.f, 0.f, 1.f);   // marcha atrás: tope de ~28 km/h
 	Te *= 1.f - 0.45f * FMath::Clamp(Damage[0], 0.f, 1.f);   // radiador / admisión dañados
 	if (!Sp.bDiesel && !Sp.bElectric && EngineBayWater > 0.f)   // gasolina con el encendido mojado: tirones y menos fuerza
@@ -626,20 +628,21 @@ void ADustlineCar::StepPhysics(float dt, float Throttle, float Steer, bool bHand
 				Mu *= 1.f - 0.6f * FMath::Clamp(Aqua, 0.f, 1.f);
 			}
 			Mu *= c.Upr;
+			if (bArcade) Mu *= 1.20f + 0.16f * FMath::Clamp(DustlineWorld::SoftWeight(c.G), 0.f, 1.f) + 0.2f * Wh[i].Clog;   // agarre generoso, más aún en barro/nieve/arena; el barro no embota el dibujo
 			c.T = { FMath::Max(Mu, 0.04f * c.Upr + 0.001f), c.G.PeakSlip, c.G.PeakAlpha * H.TyreAlpha, c.G.Falloff };
 			// hundimiento: presión (carga / huella) y patinaje que excava; al rodar limpio el neumático sale hacia arriba
 			const float Press = FMath::Sqrt(FMath::Max(N, 0.f) / NRef) * FMath::Lerp(1.f, sinkWidth, Soft) * FMath::Sqrt(0.40f / Sp.R);
-			const float Target = c.G.Sink * Press;
+			const float Target = c.G.Sink * Press * FMath::Lerp(1.f, 0.4f, Arc);
 			const float Roll = FMath::Abs(c.Vl) * dt, SlipD = FMath::Abs(Wh[i].Omega * Sp.R - c.Vl) * dt;
 			Wh[i].Sink += (Target - Wh[i].Sink) * FMath::Min(1.f, Roll * 1.5f + dt * 0.5f);
-			Wh[i].Sink += c.G.Dig * SlipD * 0.12f;
+			Wh[i].Sink += c.G.Dig * SlipD * 0.12f * FMath::Lerp(1.f, 0.3f, Arc);
 			if (Wh[i].Sink > Target && FMath::Abs(Wh[i].Slip) < 0.15f) Wh[i].Sink -= Roll * 0.05f;
 			Wh[i].Sink = FMath::Clamp(Wh[i].Sink, 0.f, FMath::Min(0.55f * Sp.R, 0.4f));
 			{   // batir el suelo: cada metro rodado con carga y, sobre todo, cada metro patinado lo dejan más blando para la siguiente pasada
 				const float SoftW = DustlineWorld::SoftWeight(c.G);
 				if (SoftW > 0.08f) DustlineWorld::ChurnAdd(c.Hit.X * 100.0, c.Hit.Y * 100.0, SoftW * (Roll * 0.10f * FMath::Clamp(Press, 0.5f, 2.f) + SlipD * 0.55f) * (1.f - 0.4f * Wh[i].Churn));
 			}
-			Crr += 0.33f * Wh[i].Sink / Sp.R;   // empujar el suelo blando (efecto bulldozer)
+			Crr += FMath::Lerp(0.33f, 0.12f, Arc) * Wh[i].Sink / Sp.R;   // empujar el suelo blando (efecto bulldozer)
 			Trr[i] = 0.004f * N * Sp.R * FMath::Tanh(Wh[i].Omega * Sp.R / 0.4f);   // rodamientos
 			c.Crr = Crr;   // la resistencia del suelo (rodadura + hundimiento) frena el avance en la huella
 			float Fy, K; TireForce(c.T, N, Wh[i].Omega, Sp.R, c.Vl, c.Vs, Fx0[i], Fy, K);
@@ -728,7 +731,7 @@ void ADustlineCar::StepPhysics(float dt, float Throttle, float Steer, bool bHand
 		Wh[i].Slip = K; Wh[i].Peak = c.T.Peak;
 		// sujeción en parado (rueda frenada o bloqueada en pendiente): rozamiento estático
 		if (Wh[i].Omega == 0.f && FMath::Abs(c.Vl) < 0.3f) { const float Lim = FMath::Max(0.f, c.T.Mu * N - FMath::Abs(Fx)); Fx += FMath::Clamp(-c.Vl * (float)mass * 8.f, -Lim, Lim); }
-		Fx -= c.G.Drag * N * c.Vl;   // hierba alta / nieve profunda frenan el avance
+		Fx -= c.G.Drag * N * c.Vl * FMath::Lerp(1.f, 0.5f, Arc);   // hierba alta / nieve profunda frenan el avance
 		Fx -= c.Crr * N * FMath::Tanh(c.Vl / 0.15f);
 		Fx -= WheelBend[i] * 0.06f * N * FMath::Tanh(c.Vl / 0.15f);   // rueda torcida: frena y tira hacia un lado
 		// la fuerza vertical y la longitudinal actúan en la huella; la lateral entra por los brazos del eje a la altura del
@@ -746,6 +749,25 @@ void ADustlineCar::StepPhysics(float dt, float Throttle, float Steer, bool bHand
 	if (Drive == 2 && Ratio != 0.f && Cw[0].C && Cw[1].C)
 		T += UpB * (0.08f * WheelTorque * (1.f - Smooth(8.f, 28.f, FMath::Abs(vLong))));
 	for (int32 i = 0; i < 4; ++i) Wh[i].Spin += Wh[i].Omega * dt;
+	// ayudas arcade: (1) la guiñada que sobra respecto a la que pide el volante se amortigua (no hay trompos),
+	// (2) con 2+ ruedas en el suelo la carrocería se resiste a escorar hasta ~50° (vuelca por un accidente, no por una curva)
+	if (bArcade)
+	{
+		int32 Nc = 0; FVector Nsum = FVector::ZeroVector;
+		for (int32 i = 0; i < 4; ++i) if (Cw[i].C) { ++Nc; Nsum += Cw[i].N; }
+		if (Nc >= 2)
+		{
+			const float Gnd = Nc >= 3 ? 1.f : 0.5f;
+			const float WBase = FMath::Max((FrontX() - RearX()) / 100.f, 1.f);
+			const float RMaxA = 0.9f * Gr / FMath::Max(FMath::Abs(vLong), 3.f);
+			const float RRefA = FMath::Clamp(-vLong * FMath::Tan(SteerAngle) / WBase, -RMaxA, RMaxA);
+			const float RActA = FVector::DotProduct(AngVel, UpB);
+			T -= UpB * ((RActA - RRefA) * (float)mass * 2.2f * Gnd * Smooth(1.5f, 6.f, FMath::Abs(vLong)));
+			const FVector Tgt = (FVector::UpVector * 0.5f + Nsum.GetSafeNormal() * 0.5f).GetSafeNormal();
+			const float Tilt = FMath::Acos(FMath::Clamp((float)FVector::DotProduct(UpB, FVector::UpVector), -1.f, 1.f));
+			T += FVector::CrossProduct(UpB, Tgt) * ((float)mass * Gr * 0.5f * Gnd * (1.f - Smooth(0.7f, 1.0f, Tilt)));
+		}
+	}
 
 	// carrocería contra el suelo (vuelcos, panza, roces): puntos con muelle-amortiguador y rozamiento
 	{
@@ -1030,7 +1052,7 @@ void ADustlineCar::StepPhysics(float dt, float Throttle, float Steer, bool bHand
 				const float Hit = FMath::Clamp((Dv - 2.5f) / 22.f, 0.f, 1.f);
 				Damage[Zone] = FMath::Min(1.f, Damage[Zone] + Hit);
 				if (Zone == 0 || Zone >= 2) SteerPull = FMath::Clamp(SteerPull + Hit * 0.05f * (Zone == 2 ? -1.f : (Zone == 3 ? 1.f : (FMath::RandBool() ? 1.f : -1.f))), -0.08f, 0.08f);
-				if (Dv > 12.f && Zone == 0 && !Sp.bElectric) { bStalled = true; StallT = 0.f; }
+				if (Dv > 12.f && Zone == 0 && !Sp.bElectric && !bArcade) { bStalled = true; StallT = 0.f; }
 				UE_LOG(LogDustlineDrive, Display, TEXT("DRIVE choque dv=%.1f m/s zona=%d daños=%.2f/%.2f/%.2f/%.2f"), Dv, Zone, Damage[0], Damage[1], Damage[2], Damage[3]);
 			}
 			{
@@ -1175,6 +1197,8 @@ void ADustlineCar::Tick(float DeltaTime)
 	APlayerController* PC = Cast<APlayerController>(GetController());
 	const FDustlineSettings& Set = FDustlineSettings::Get();
 	bManual = Set.bManual; bAbs = Set.bAbs; bTc = Set.bTc;
+	{ static const int32 ArcCmd = []{ int32 V = -1; FParse::Value(FCommandLine::Get(), TEXT("arcade="), V); return V; }(); bArcade = ArcCmd >= 0 ? ArcCmd != 0 : Set.bArcade; }
+	if (bArcade) { bTc = true; bAbs = true; }
 	const bool bCanDrive = PC && !bPaused && !bShowcase && !bGarage && !(Menu.IsValid() && Menu->IsOpen());
 	auto Pressed = [PC](FKey Keyboard, FKey Pad) { return PC && (PC->WasInputKeyJustPressed(Keyboard) || PC->WasInputKeyJustPressed(Pad)); };
 	if (bCanDrive && Pressed(EKeys::M, EKeys::Gamepad_DPad_Up) && DustlineWorld::MapTexture()) bMapOpen = !bMapOpen;
@@ -1422,7 +1446,7 @@ void ADustlineCar::Tick(float DeltaTime)
 		const float KT = (PC->IsInputKeyDown(EKeys::W) || PC->IsInputKeyDown(EKeys::Up) ? 1.f : 0.f) - (PC->IsInputKeyDown(EKeys::S) || PC->IsInputKeyDown(EKeys::Down) ? 1.f : 0.f);
 		const float KS = (PC->IsInputKeyDown(EKeys::A) || PC->IsInputKeyDown(EKeys::Left) ? 1.f : 0.f) - (PC->IsInputKeyDown(EKeys::D) || PC->IsInputKeyDown(EKeys::Right) ? 1.f : 0.f);
 		auto Ramp = [dt](float& V, float Tgt, float Up, float Down) { const float R = (FMath::Abs(Tgt) > FMath::Abs(V) && Tgt * V >= 0.f) ? Up : Down; V = FMath::FInterpConstantTo(V, Tgt, dt, R); };
-		Ramp(KeyThr, KT, 2.6f, 6.f); Ramp(KeySteer, KS, 4.5f, 7.f);
+		if (bArcade) { Ramp(KeyThr, KT, 4.5f, 8.f); Ramp(KeySteer, KS, 6.f, 9.f); } else { Ramp(KeyThr, KT, 2.6f, 6.f); Ramp(KeySteer, KS, 4.5f, 7.f); }
 		// mando: gatillo derecho gas, izquierdo freno / marcha atrás, stick izquierdo volante (con zona muerta y curva suave)
 		const float RT = PC->GetInputAnalogKeyState(EKeys::Gamepad_RightTriggerAxis), LT = PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftTriggerAxis);
 		float LX = PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftX);
