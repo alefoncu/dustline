@@ -336,11 +336,11 @@ static const FButtonStyle& StyleFor(EBtn K)
 		FButtonStyle S; S.SetNormal(*Box(N, R, No, No.A > 0.f ? 1.f : 0.f)).SetHovered(*Box(H, R, Ho, Ho.A > 0.f ? 1.5f : 0.f)).SetPressed(*Box(P, R, Ho, Ho.A > 0.f ? 1.5f : 0.f)).SetDisabled(*Box(N, R)).SetNormalPadding(FMargin(0)).SetPressedPadding(FMargin(0, 1, 0, -1));
 		return S;
 	};
-	static FButtonStyle Primary = Make(Accent(), Accent2(), Col(214, 84, 0, 1.f), 4.f, Clear(), Clear());
+	static FButtonStyle Primary = Make(Accent(), Accent2(), Col(205, 165, 0, 1.f), 4.f, Clear(), Clear());
 	static FButtonStyle Secondary = Make(Col(18, 19, 23, 0.86f), Col(255, 255, 255, 0.16f), Col(255, 255, 255, 0.08f), 4.f, Col(255, 255, 255, 0.16f), Accent());
 	static FButtonStyle Plain = Make(Clear(), Col(255, 255, 255, 0.09f), Col(255, 255, 255, 0.15f), 4.f, Clear(), Clear());
 	static FButtonStyle Danger = Make(Col(255, 62, 56, 0.14f), Col(255, 62, 56, 0.30f), Col(255, 62, 56, 0.18f), 4.f, Col(255, 62, 56, 0.5f), Red());
-	static FButtonStyle Round = Make(Col(18, 19, 23, 0.86f), Accent(), Col(214, 84, 0, 1.f), 4.f, Col(255, 255, 255, 0.16f), Clear());
+	static FButtonStyle Round = Make(Col(18, 19, 23, 0.86f), Accent(), Col(205, 165, 0, 1.f), 4.f, Col(255, 255, 255, 0.16f), Clear());
 	switch (K) { case EBtn::Primary: return Primary; case EBtn::Plain: return Plain; case EBtn::Round: return Round; case EBtn::Danger: return Danger; default: return Secondary; }
 }
 
@@ -391,7 +391,7 @@ TSharedRef<SWidget> Segmented(const TArray<FString>& Items, TFunction<int32()> G
 			.OnUnhovered(FSimpleDelegate::CreateLambda([Hov]() { *Hov = false; }))
 			.OnClicked(FOnClicked::CreateLambda([Set, i]() { DustlineUiSfx(EDustlineUi::Tick); Set(i); return FReply::Handled(); }))
 			[ SNew(SBorder).BorderImage_Lambda([Get, i, Hov]() { return Get() == i ? Box(Accent(), 3.f) : (*Hov ? Box(Col(255, 255, 255, 0.20f), 3.f) : Box(Col(255, 255, 255, 0.09f), 3.f)); }).Padding(FMargin(20, 8))
-				[ SNew(STextBlock).Font(Font(Size, 2)).ColorAndOpacity_Lambda([Get, i]() { return Get() == i ? FSlateColor(FLinearColor::Black) : FSlateColor(Label()); }).Text(FText::FromString(Items[i])) ] ] ];
+				[ SNew(STextBlock).Font(Font(Size, 2)).ColorAndOpacity_Lambda([Get, i]() { return Get() == i ? FSlateColor(FLinearColor::Black) : FSlateColor(Label()); }).Text(FText::FromString(Up(Items[i]))) ] ] ];
 	}
 	return SNew(SSkew)[ H ];
 }
@@ -408,7 +408,7 @@ TSharedRef<SWidget> Pills(const TArray<FString>& Items, TFunction<int32()> Get, 
 			.OnUnhovered(FSimpleDelegate::CreateLambda([Hov]() { *Hov = false; }))
 			.OnClicked(FOnClicked::CreateLambda([Set, i]() { DustlineUiSfx(EDustlineUi::Tick); Set(i); return FReply::Handled(); }))
 			[ SNew(SBorder).BorderImage_Lambda([Get, i, Hov]() { return Get() == i ? Box(Accent(), 3.f) : (*Hov ? Box(Col(255, 255, 255, 0.20f), 3.f) : Box(Col(255, 255, 255, 0.10f), 3.f)); }).Padding(FMargin(16, 7))
-				[ SNew(STextBlock).Font(Font(Size, 2)).ColorAndOpacity_Lambda([Get, i]() { return Get() == i ? FSlateColor(FLinearColor::Black) : FSlateColor(Label()); }).Text(FText::FromString(Items[i])) ] ] ] ];
+				[ SNew(STextBlock).Font(Font(Size, 2)).ColorAndOpacity_Lambda([Get, i]() { return Get() == i ? FSlateColor(FLinearColor::Black) : FSlateColor(Label()); }).Text(FText::FromString(Up(Items[i]))) ] ] ] ];
 	}
 	return W;
 }
@@ -429,7 +429,7 @@ TSharedRef<SWidget> Group(const TArray<TSharedRef<SWidget>>& Rows)
 TSharedRef<SWidget> Row(const FString& Title, TSharedRef<SWidget> Control, const FString& Sub)
 {
 	TSharedRef<SVerticalBox> L = SNew(SVerticalBox);
-	L->AddSlot().AutoHeight()[ Text(Title, 22.f, Label(), 2) ];
+	L->AddSlot().AutoHeight()[ Text(Up(Title), 22.f, Label(), 2) ];
 	if (!Sub.IsEmpty()) L->AddSlot().AutoHeight().Padding(0, 3, 0, 0)[ Text(Sub, 15.f, Label2(), 0, true) ];
 	return SNew(SBox).MinDesiredHeight(64.f)
 		[ SNew(SHorizontalBox)
@@ -442,7 +442,7 @@ TSharedRef<SWidget> SliderRow(const FString& Title, float Min, float Max, TFunct
 	return SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight().Padding(24, 14, 24, 0)
 		[ SNew(SHorizontalBox)
-			+ SHorizontalBox::Slot().FillWidth(1.f)[ Text(Title, 22.f, Label(), 2) ]
+			+ SHorizontalBox::Slot().FillWidth(1.f)[ Text(Up(Title), 22.f, Label(), 2) ]
 			+ SHorizontalBox::Slot().AutoWidth()[ SNew(STextBlock).Font(Font(30.f, 1)).ColorAndOpacity(Accent()).Text_Lambda([Get, Fmt]() { return FText::FromString(Fmt(Get())); }) ] ]
 		+ SVerticalBox::Slot().AutoHeight().Padding(14, 2, 14, 12)
 		[ SNew(SSlider2).Min(Min).Max(Max).Step(Step).Value_Lambda([Get]() { return Get(); })

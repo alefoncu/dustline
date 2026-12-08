@@ -661,8 +661,8 @@ TSharedRef<SWidget> FDustlineMenu::BuildHud()
 					return U < 0.8f ? FMath::Lerp(FLinearColor(0.30f, 0.90f, 0.50f, 0.55f), G, FMath::Clamp(U / 0.8f, 0.f, 1.f)) : (U < 1.f ? FMath::Lerp(G, A, (U - 0.8f) / 0.2f) : FMath::Lerp(A, R, FMath::Clamp((U - 1.f) / 0.45f, 0.f, 1.f)));
 				}) ];
 	};
-	TSharedRef<SWidget> StateW = Glass(SNew(SHorizontalBox)
-		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[ SNew(SInclino).Roll_Lambda([C]() { return C ? C->BodyRollDeg : 0.f; }).Pitch_Lambda([C]() { return C ? C->PitchDeg : 0.f; }) ]
+	TSharedRef<SWidget> StateW = SNew(SBox)[ SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[ SNew(SBox).WidthOverride(150.f).HeightOverride(150.f)[ SNew(SInclino).Roll_Lambda([C]() { return C ? C->BodyRollDeg : 0.f; }).Pitch_Lambda([C]() { return C ? C->PitchDeg : 0.f; }) ] ]
 		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(24, 0, 0, 0)
 		[ SNew(SBox).MinDesiredWidth(250.f)
 			[ SNew(SVerticalBox)
@@ -671,7 +671,7 @@ TSharedRef<SWidget> FDustlineMenu::BuildHud()
 				+ SVerticalBox::Slot().AutoHeight()
 				[ SNew(SHorizontalBox)
 					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
-					[ SNew(SSkew)[ SNew(SVerticalBox)
+					[ SNew(SSkew)[ SNew(SVerticalBox).Visibility_Lambda([C]() { return C && (C->GripAll > 0.85f || C->StuckKind || C->DriveState == ADustlineCar::EDrive::Aire) ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; })
 						+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)[ SNew(SHorizontalBox) + SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 10, 0)[ GripDot(0) ] + SHorizontalBox::Slot().AutoWidth()[ GripDot(1) ] ]
 						+ SVerticalBox::Slot().AutoHeight()[ SNew(SHorizontalBox) + SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 10, 0)[ GripDot(2) ] + SHorizontalBox::Slot().AutoWidth()[ GripDot(3) ] ] ] ]
 					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(20, 0, 0, 0)
@@ -704,8 +704,7 @@ TSharedRef<SWidget> FDustlineMenu::BuildHud()
 						if (C->TirePress == 1) T += TEXT("PRESIÓN REDUCIDA  "); else if (C->TirePress == 2) T += TEXT("PRESIÓN BAJA  ");
 						if (C->MaxChurn() > 0.45f) T += TEXT("SUELO BATIDO");
 						return FText::FromString(T);
-					}) ] ] ],
-		26.f, FMargin(26, 20, 30, 20));
+					}) ] ] ] ];
 
 	// ---- avisos del terreno (pendiente, vuelco, caída...): banda ámbar o roja bajo la brújula ----
 	TSharedRef<SWidget> WarnW = SNew(SBox).Visibility_Lambda([C]() { return C && C->WarnLevel > 0 ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; })
@@ -717,18 +716,15 @@ TSharedRef<SWidget> FDustlineMenu::BuildHud()
 	TSharedRef<SWidget> CompassW = SNew(SCompassTape).Heading_Lambda([C]() { return Heading(C); }).Goal_Lambda([C]() { FString K; float D, B; return C && C->ObjectiveInfo(K, D, B) ? B : -1.f; });
 
 	// ---- arriba a la izquierda: coche y objetivo ----
-	TSharedRef<SWidget> CarTag = SNew(SHorizontalBox)
-		+ SHorizontalBox::Slot().AutoWidth()[ SNew(SSkew)[ SNew(SBorder).BorderImage(Box(Accent(), 2.f)).Padding(FMargin(18, 3, 18, 5))[ SNew(STextBlock).Font(Font(28.f, 1)).ColorAndOpacity(FLinearColor::Black).Text_Lambda([C]() { return FText::FromString(C ? Up(ADustlineCar::ModelName(C->Setup.Model)) : FString()); }) ] ] ]
-		+ SHorizontalBox::Slot().AutoWidth().Padding(8, 0, 0, 0)[ SNew(SSkew)[ SNew(SBorder).BorderImage(Box(Ink(), 2.f)).Padding(FMargin(16, 5, 16, 6))[ SNew(STextBlock).Font(Font(20.f, 2)).ColorAndOpacity(Label2()).Text_Lambda([C]() { return FText::FromString(C ? Up(EngineLabel(C->Setup)) : FString()); }) ] ] ];
+	TSharedRef<SWidget> CarTag = SNew(SSkew)[ SNew(SBorder).BorderImage(Box(Accent(), 2.f)).Padding(FMargin(18, 3, 18, 5))[ SNew(STextBlock).Font(Font(28.f, 1)).ColorAndOpacity(FLinearColor::Black).Text_Lambda([C]() { return FText::FromString(C ? Up(ADustlineCar::ModelName(C->Setup.Model)) : FString()); }) ] ];
 
 	TSharedRef<SWidget> ObjectiveW = SNew(SBox).Visibility_Lambda([C]() { FString K; float D, B; return C && C->ObjectiveInfo(K, D, B) ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; })
-		[ Glass(SNew(SHorizontalBox)
+		[ SNew(SHorizontalBox)
 			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 			[ SNew(SVerticalBox)
 				+ SVerticalBox::Slot().AutoHeight()[ Text(TEXT("OBJETIVO"), 17.f, Accent2(), 2) ]
 				+ SVerticalBox::Slot().AutoHeight()[ SNew(STextBlock).Font(Font(38.f, 1)).ColorAndOpacity(Label()).Text_Lambda([C]() { FString K; float D, B; if (!C || !C->ObjectiveInfo(K, D, B)) return FText(); return FText::FromString(Up(K)); }) ] ]
-			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(34, 0, 0, 0)[ SNew(SSkew)[ SNew(STextBlock).Font(Font(52.f, 1)).ColorAndOpacity(Accent2()).Text_Lambda([C]() { FString K; float D, B; if (!C || !C->ObjectiveInfo(K, D, B)) return FText(); return FText::FromString(Up(DustlineDistText(D))); }) ] ],
-			22.f, FMargin(24, 10, 26, 12)) ];
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(34, 0, 0, 0)[ SNew(SSkew)[ SNew(STextBlock).Font(Font(52.f, 1)).ColorAndOpacity(Accent2()).Text_Lambda([C]() { FString K; float D, B; if (!C || !C->ObjectiveInfo(K, D, B)) return FText(); return FText::FromString(Up(DustlineDistText(D))); }) ] ] ];
 
 	auto HintKey = [](const TCHAR* K, const TCHAR* L) -> TSharedRef<SWidget>
 	{ return SNew(SHorizontalBox) + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[ KeyCap(K, 15.f) ] + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0, 22, 0)[ Text(Up(FString(L)), 16.f, Label2(), 2) ]; };
@@ -775,7 +771,7 @@ TSharedRef<SWidget> FDustlineMenu::BuildHud()
 	{
 		return SNew(SBorder).BorderImage(Box(DUI::Clear(), 0.f)).Visibility(EVisibility::HitTestInvisible)
 			.ColorAndOpacity_Lambda([SlipA, SlipTarget, bLeft]() { if (bLeft) *SlipA += (SlipTarget() - *SlipA) * (1.f - FMath::Exp(-7.f * FApp::GetDeltaTime())); return FLinearColor(1, 1, 1, *SlipA); })
-			[ SNew(SGradient).Horizontal(true).From(bLeft ? Col(255, 96, 20, 0.75f) : Col(255, 96, 20, 0.f)).To(bLeft ? Col(255, 96, 20, 0.f) : Col(255, 96, 20, 0.75f)) ];
+			[ SNew(SGradient).Horizontal(true).From(bLeft ? Col(255, 110, 20, 0.6f) : Col(255, 96, 20, 0.f)).To(bLeft ? Col(255, 96, 20, 0.f) : Col(255, 110, 20, 0.6f)) ];
 	};
 
 	return SNew(SBox).Visibility_Lambda([Driving]() { return Driving() ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; })
@@ -789,7 +785,7 @@ TSharedRef<SWidget> FDustlineMenu::BuildHud()
 			+ SOverlay::Slot().VAlign(VAlign_Bottom)[ SNew(SBox).HeightOverride(430.f)[ SNew(SGradient).Horizontal(false).From(Col(0, 0, 0, 0.f)).To(Col(0, 0, 0, 0.68f)) ] ]
 			+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(0, 0, 64, 50)[ SpeedBlock ]
 			+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(60, 48, 0, 0)[ CarTag ]
-			+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(60, 112, 0, 0)[ ObjectiveW ]
+			+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(66, 122, 0, 0)[ ObjectiveW ]
 			+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(60, 0, 0, 50)[ StateW ]
 			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Top).Padding(0, 34, 0, 0)[ CompassW ]
 			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Top).Padding(0, 130, 0, 0)[ WarnW ]

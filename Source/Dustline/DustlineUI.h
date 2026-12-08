@@ -14,8 +14,8 @@ namespace DUI
 	inline FLinearColor Label()    { return Col(255, 255, 255, 1.f); }
 	inline FLinearColor Label2()   { return Col(205, 210, 220, 0.74f); }
 	inline FLinearColor Label3()   { return Col(205, 210, 220, 0.38f); }
-	inline FLinearColor Accent()   { return Col(255, 112, 16, 1.f); }     // naranja Dustline
-	inline FLinearColor Accent2()  { return Col(255, 196, 40, 1.f); }     // ámbar (objetivos, avisos)
+	inline FLinearColor Accent()   { return Col(255, 212, 0, 1.f); }      // amarillo señal Dustline
+	inline FLinearColor Accent2()  { return Col(255, 122, 20, 1.f); }     // naranja (objetivos, avisos, resalte)
 	inline FLinearColor Cyan()     { return Col(52, 208, 255, 1.f); }
 	inline FLinearColor Green()    { return Col(60, 224, 120, 1.f); }
 	inline FLinearColor Red()      { return Col(255, 62, 56, 1.f); }
@@ -27,7 +27,7 @@ namespace DUI
 	inline FLinearColor Hair()     { return Col(255, 255, 255, 0.10f); }
 	inline FLinearColor Clear()    { return Col(0, 0, 0, 0.f); }
 	/** Inclinación de los elementos "de carreras" (cizalla horizontal; negativa = sube hacia la derecha). */
-	constexpr float kSkew = -0.20f;
+	constexpr float kSkew = -0.26f;
 
 	/** Mayúsculas que también cubren á é í ó ú ñ ü (FString::ToUpper solo hace ASCII). */
 	FString Up(const FString& S);
