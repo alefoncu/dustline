@@ -181,7 +181,7 @@ void ADustlineCar::RefreshMaterials()
 	switch (Setup.Finish)
 	{
 	case 1: PaintMet = 0.f; PaintRough = 0.80f; break;                                                      // mate
-	case 2: PaintMet = 0.88f; PaintRough = 0.20f; PaintCC = 1.f; break;                                      // metalizado
+	case 2: PaintMet = 0.50f; PaintRough = 0.24f; PaintCC = 1.f; break;                                      // metalizado
 	case 3: PaintC = FMath::Lerp(PaintC, FLinearColor(0.36f, 0.26f, 0.15f), 0.75f); PaintMet = 0.f; PaintRough = 0.96f; break;   // polvo de pista
 	default: break;
 	}
@@ -212,7 +212,7 @@ void ADustlineCar::RefreshMaterials()
 		switch (Setup.Finish)
 		{
 		case 1: KMet = 0.f; KRough = 0.80f; break;
-		case 2: KMet = 0.88f; KRough = 0.20f; break;
+		case 2: KMet = 0.55f; KRough = 0.24f; break;
 		case 3: KPaint = FMath::Lerp(KPaint, FLinearColor(0.20f, 0.14f, 0.08f), 0.8f); KMet = 0.f; KRough = 0.96f; break;
 		default: break;
 		}

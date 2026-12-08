@@ -167,8 +167,9 @@ bool ADustlineCar::TryPushLight(const FHitResult& Hit)
 	const float Vrel = FMath::Max(-(float)FVector::DotProduct(Vel, n), 1.2f);                // velocidad de aproximación (m/s)
 	const FVector H = FVector((float)Vel.X, (float)Vel.Y, 0.f).GetSafeNormal();
 	const FVector Push = (H * 0.75f - n * 0.25f).GetSafeNormal();
-	const float J = m * 1.35f * Vrel;                                                          // N·s: pasa al objeto
-	C->AddImpulseAtLocation(Push * J * 100.f + FVector(0.f, 0.f, m * FMath::Min(Vrel, 12.f) * 28.f), Hit.ImpactPoint);   // UE usa cm: *100; y un poco hacia arriba para que vuelen/vuelquen
+	const float J = m * 1.15f * Vrel;                                                          // N·s: pasa al objeto
+	C->AddImpulseAtLocation(Push * J * 100.f + FVector(0.f, 0.f, m * FMath::Min(Vrel, 12.f) * 20.f), Hit.ImpactPoint);
+	C->SetLinearDamping(0.6f); C->SetAngularDamping(1.2f);   // que no ruede decenas de metros   // UE usa cm: *100; y un poco hacia arriba para que vuelen/vuelquen
 	Vel -= FVector(Push.X, Push.Y, 0.f) * (J / FMath::Max(Sp.Mass, 500.f)) * 0.9f;           // el coche cede algo del momento
 	CamShake = FMath::Max(CamShake, FMath::Clamp(m / 120.f * Vrel / 12.f, 0.05f, 0.35f));
 	const float Snd = FMath::Clamp(Vrel / 12.f, 0.15f, 0.6f);
