@@ -14,8 +14,8 @@ namespace DustlineWorld
 	enum ESurf : uint8 { SGrass, STallGrass, SDirt, SGravel, SSand, SMud, SRock, SSnow, SIce, SNum };
 	const TCHAR* SurfName(int32 K);
 
-	// Mapa: Landscape de 2017x2017 vértices a 200 cm, centrado en el origen
-	constexpr float HalfCm = 201600.f;
+	// Mapa: Landscape de 1009x1009 vértices a 160 cm, centrado en el origen
+	constexpr float HalfCm = 80640.f;   // 1009 vértices a 160 cm (mapa compacto y abrupto de 1,6 km)
 	constexpr float SizeCm = 2.f * HalfCm;
 
 	/** Propiedades físicas mezcladas en un punto del suelo (para un neumático concreto). */

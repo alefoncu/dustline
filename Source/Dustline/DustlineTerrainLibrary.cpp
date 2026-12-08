@@ -310,7 +310,7 @@ namespace
 		// ---- 1. candidatos: lo más llano que haya (umbral que se relaja hasta tener bastantes), secos, lejos del borde
 		struct FCand { int32 x, y; float Z, Flat, WDist; bool bLake; };
 		TArray<FCand> Cands;
-		for (const float Thr : { 0.08f, 0.12f, 0.16f, 0.21f, 0.27f })
+		for (const float Thr : { 0.08f, 0.12f, 0.16f, 0.21f, 0.27f, 0.36f, 0.48f, 0.65f })
 		{
 			Cands.Reset();
 			for (int32 y = Border; y < Nc - Border; ++y) for (int32 x = Border; x < Nc - Border; ++x)
@@ -328,7 +328,7 @@ namespace
 				Cands.Add({ x, y, Hc(x, y), Mx, Wd, bLake });
 			}
 			UE_LOG(LogDustlineTerrain, Display, TEXT("TRAILS umbral %.2f: %d candidatos"), Thr, Cands.Num());
-			if (Cands.Num() >= 1500) break;
+			if (Cands.Num() >= 400) break;   // mapa compacto: con 400 candidatos llanos basta
 		}
 		UE_LOG(LogDustlineTerrain, Display, TEXT("TRAILS candidatos llanos: %d"), Cands.Num());
 		GPois.Reset();
@@ -348,10 +348,10 @@ namespace
 		const TCHAR* LakeN[] = { TEXT("Lago Azul"), TEXT("Laguna Negra") };
 		const TCHAR* RivN[] = { TEXT("Vado del Molino"), TEXT("Vega del Río") };
 		const TCHAR* ValN[] = { TEXT("Refugio del Valle"), TEXT("Prado Hondo") };
-		for (int32 k = 0; k < 3; ++k) Pick([&](const FCand& K) { return K.Z - K.Flat * 200.f; }, 1, MirN[k], 900.f);
-		for (int32 k = 0; k < 2; ++k) Pick([&](const FCand& K) { return K.bLake && K.WDist < 60.f ? -K.WDist - K.Flat * 100.f : -1e9f; }, 2, LakeN[k], 700.f);
-		for (int32 k = 0; k < 2; ++k) Pick([&](const FCand& K) { return !K.bLake && K.WDist < 50.f ? -K.WDist - K.Flat * 100.f : -1e9f; }, 3, RivN[k], 700.f);
-		for (int32 k = 0; k < 2; ++k) Pick([&](const FCand& K) { return -K.Z - K.Flat * 200.f; }, 4, ValN[k], 800.f);
+		for (int32 k = 0; k < 3; ++k) Pick([&](const FCand& K) { return K.Z - K.Flat * 200.f; }, 1, MirN[k], 380.f);
+		for (int32 k = 0; k < 2; ++k) Pick([&](const FCand& K) { return K.bLake && K.WDist < 60.f ? -K.WDist - K.Flat * 100.f : -1e9f; }, 2, LakeN[k], 300.f);
+		for (int32 k = 0; k < 2; ++k) Pick([&](const FCand& K) { return !K.bLake && K.WDist < 50.f ? -K.WDist - K.Flat * 100.f : -1e9f; }, 3, RivN[k], 300.f);
+		for (int32 k = 0; k < 2; ++k) Pick([&](const FCand& K) { return -K.Z - K.Flat * 200.f; }, 4, ValN[k], 350.f);
 		for (const FPoi& P : GPois) UE_LOG(LogDustlineTerrain, Display, TEXT("TRAILS punto %s (%d) en %.0f,%.0f z=%.0f m"), *P.Name, P.Kind, P.P.X, P.P.Y, P.Z / 100.f);
 		if (GPois.Num() < 2) { GTrailDistM.Init(1e6f, NN); GFord.Init(0, NN); return; }
 
@@ -402,7 +402,7 @@ namespace
 					if (IsLake(f)) continue;
 					const float L = FMath::Sqrt(float(NDX[k] * NDX[k] + NDY[k] * NDY[k])) * Lc;
 					const float Gr = FMath::Abs(Hc(xx, yy) - Hc(x, y)) / L;
-					if (Gr > 0.32f) continue;
+					if (Gr > 0.75f) continue;   // terreno abrupto: la pista excava su propio perfil, el trazado solo evita paredes verticales
 					float Cost = L * (1.f + 40.f * Gr * Gr) + (Gr > 0.16f ? L * 60.f * (Gr - 0.16f) : 0.f);
 					Cost += L * 6.f * FMath::Max(0.f, Slope[j] - 0.25f);           // ladera muy inclinada a los lados
 					if (IsWater(f)) Cost += 300.f + L * 6.f;                         // cruzar un río cuesta mucho: lo cruza de frente y por lo estrecho, nunca va por el cauce
@@ -791,26 +791,35 @@ ALandscape* UDustlineTerrainLibrary::CreateProceduralLandscape(UObject* WorldCon
 	{
 		for (int32 X = 0; X < N; ++X)
 		{
-			const float U = X * Inv * 5.f, V = Y * Inv * 5.f;
+			const float U = X * Inv * 7.f, V = Y * Inv * 7.f;   // más cordilleras por kilómetro: mapa pequeño y denso
 			// Domain warp
 			const float WX = (Fbm(U * 0.9f + 11.f, V * 0.9f - 3.f, 4, S + 101) - 0.5f) * 1.6f;
 			const float WY = (Fbm(U * 0.9f - 7.f, V * 0.9f + 19.f, 4, S + 202) - 0.5f) * 1.6f;
 			const float Base = Fbm(U + WX, V + WY, 6, S);
 			const float Rid = 1.f - FMath::Abs(2.f * Fbm((U + WX) * 1.7f, (V + WY) * 1.7f, 5, S + 303) - 1.f);
 			const float Mask = SmoothStep(0.42f, 0.68f, Fbm(U * 0.45f + 5.f, V * 0.45f - 9.f, 3, S + 404));
-			float Hh = 0.62f * Base + 0.38f * Rid * Rid * (0.15f + 0.85f * Mask);
+			float Hh = 0.42f * Base + 0.58f * Rid * Rid * (0.30f + 0.70f * Mask);
+			// repisas de roca: el relieve se escalona en terrazas con paredes casi verticales (trepadas, escalones y bordes que dan miedo)
+			{
+				const float Tz = SmoothStep(0.35f, 0.65f, Fbm(U * 0.8f + 31.f, V * 0.8f - 17.f, 3, S + 505));
+				const float K = 9.f, Sc = Hh * K, Fl = FMath::FloorToFloat(Sc), Fr = Sc - Fl;
+				const float Step = (Fl + SmoothStep(0.72f, 1.0f, Fr)) / K;
+				Hh = FMath::Lerp(Hh, Step, 0.55f * Tz);
+			}
+			// rugosidad fina: roderas, baches y bloques de roca sueltos en toda la superficie
+			Hh += 0.020f * (Fbm(U * 9.f, V * 9.f, 3, S + 606) - 0.5f) + 0.008f * (Fbm(U * 26.f, V * 26.f, 2, S + 707) - 0.5f);
 			// Edge falloff so the map is bounded by mountains rather than cliffs
 			const float Ex = FMath::Abs(X * Inv - 0.5f) * 2.f, Ey = FMath::Abs(Y * Inv - 0.5f) * 2.f;
 			const float Edge = SmoothStep(0.80f, 1.0f, FMath::Max(Ex, Ey));
 			Hh = FMath::Lerp(Hh, FMath::Max(Hh, 0.85f), Edge);
-			H[Y * N + X] = FMath::Pow(Hh, 1.25f);
+			H[Y * N + X] = FMath::Pow(FMath::Max(Hh, 0.f), 1.1f);
 		}
 	}
 	UE_LOG(LogDustlineTerrain, Display, TEXT("Base noise done in %.1fs"), FPlatformTime::Seconds() - T0);
 
-	{ // two 3x3 blur passes to remove needle-like spikes before erosion
+	{ // un solo desenfoque 3x3 (no dos): se conservan los bordes y paredes antes de la erosión
 		TArray<float> Tmp; Tmp.SetNumUninitialized(N * N);
-		for (int32 Pass = 0; Pass < 2; ++Pass)
+		for (int32 Pass = 0; Pass < 1; ++Pass)
 		{
 			for (int32 Y = 0; Y < N; ++Y) for (int32 X = 0; X < N; ++X)
 			{

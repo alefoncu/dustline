@@ -9,7 +9,7 @@ if unreal.EditorAssetLibrary.does_asset_exist(LEVEL):
     unreal.EditorAssetLibrary.delete_asset(LEVEL)
 ela.new_level(LEVEL)
 world = ela.get_editor_world()
-land = DTL.create_procedural_landscape(world, 2017, 1337, 200.0, 300.0, 380.0, 350000, True, 0.07)
+land = DTL.create_procedural_landscape(world, 1009, 1337, 160.0, 300.0, 300.0, 90000, True, 0.07)   # mapa compacto (1,6 km) y abrupto
 land.set_actor_label("Terrain")
 # ríos, lagos y máscara de superficies (física + material)
 if unreal.EditorAssetLibrary.does_directory_exist("/Game/Water/Rivers"):
@@ -97,15 +97,15 @@ def scatter(i, count, seed, tmin_cm, tmax_cm, zmin, zmax, slope, nscale, nthr, a
     return DTL.scatter_instances(world, meshes[i], count, seed, tmin_cm / h, tmax_cm / h, zmin, zmax, slope, nscale, nthr, align, zoff, cull, coll, rot, label or i)
 for k in range(6):
     meshes["SM_Fir_%d" % k] = unreal.EditorAssetLibrary.load_asset("/Game/Vegetation/Trees/SM_Fir_%d" % k)
-    scatter("SM_Fir_%d" % k, 4500, 100 + k, 700, 1500, 400, 24000, 0.30, 0.00045, 0.46, False, True, 120000)
-scatter("shrub_03", 1800, 21, 70, 140, 250, 22000, 0.35, 0.0009, 0.44, False, False, 14000)
-scatter("shrub_04", 1400, 22, 90, 190, 250, 22000, 0.35, 0.0008, 0.46, False, False, 14000)
-scatter("rock_09", 700, 31, 120, 320, 100, 36000, 0.75, 0, 0, True, True, 60000, zoff=-10)
-scatter("rock_07", 550, 32, 150, 380, 100, 36000, 0.75, 0, 0, True, True, 60000, zoff=-10)
-scatter("stone_01", 350, 33, 200, 520, 100, 36000, 0.85, 0, 0, True, True, 70000, zoff=-15)
-scatter("boulder_01", 140, 34, 420, 900, 100, 36000, 0.9, 0, 0, True, True, 90000, zoff=-30)
-scatter("dead_tree_trunk", 160, 41, 450, 800, 300, 24000, 0.3, 0.0004, 0.5, False, True, 50000)
-scatter("tree_stump_01", 220, 42, 80, 160, 300, 24000, 0.3, 0.0004, 0.5, False, True, 30000)
+    scatter("SM_Fir_%d" % k, 1100, 100 + k, 700, 1500, 400, 24000, 0.30, 0.00045, 0.46, False, True, 120000)
+scatter("shrub_03", 600, 21, 70, 140, 250, 22000, 0.35, 0.0009, 0.44, False, False, 14000)
+scatter("shrub_04", 480, 22, 90, 190, 250, 22000, 0.35, 0.0008, 0.46, False, False, 14000)
+scatter("rock_09", 520, 31, 120, 320, 100, 36000, 0.75, 0, 0, True, True, 60000, zoff=-10)
+scatter("rock_07", 420, 32, 150, 380, 100, 36000, 0.75, 0, 0, True, True, 60000, zoff=-10)
+scatter("stone_01", 300, 33, 200, 520, 100, 36000, 0.85, 0, 0, True, True, 70000, zoff=-15)
+scatter("boulder_01", 120, 34, 420, 900, 100, 36000, 0.9, 0, 0, True, True, 90000, zoff=-30)
+scatter("dead_tree_trunk", 55, 41, 450, 800, 300, 24000, 0.3, 0.0004, 0.5, False, True, 50000)
+scatter("tree_stump_01", 75, 42, 80, 160, 300, 24000, 0.3, 0.0004, 0.5, False, True, 30000)
 
 # ---------- 5. water ----------
 plane = unreal.EditorAssetLibrary.load_asset("/Engine/BasicShapes/Plane")
