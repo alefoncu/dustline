@@ -1132,8 +1132,9 @@ void ADustlineCar::UpdateCamera(float dt)
 	float d = yaw - CamYaw; while (d > PI) d -= 2 * PI; while (d < -PI) d += 2 * PI;
 	// en un derrape la cámara sigue a medias la dirección real de marcha: el coche se ve cruzado y se nota hacia dónde se va
 	d += FMath::Clamp(FMath::DegreesToRadians(SideslipDeg) * 0.55f, -0.7f, 0.7f);
-	CamYaw += d * (1.f - FMath::Exp(-3.5f * dt));
-	const float dist = M.L * 0.9f + 360.f + CamMode * 300.f + FMath::Min((float)Vel.Size(), 30.f) * 3.f, h = M.H + 130.f + CamMode * 80.f;
+	CamYaw += d * (1.f - FMath::Exp(-(bArcade ? 2.2f : 3.5f) * dt));   // arcade: la cámara se queda más atrás al girar
+	const float CamA = bArcade ? 1.f : 0.f;   // arcade: cámara más cerca y más alta (el coche llena ~1/3 de la pantalla)
+	const float dist = (M.L * 0.9f + 360.f + CamMode * 300.f + FMath::Min((float)Vel.Size(), 30.f) * 3.f) * FMath::Lerp(1.f, 0.72f, CamA), h = M.H + 130.f + CamMode * 80.f + 90.f * CamA;
 	// la cámara acompaña a medias la pendiente: subiendo se agacha y mira hacia arriba, bajando se eleva y ve cómo cae el camino
 	const float SlopeF = FMath::DegreesToRadians(FMath::Clamp(SlopeDeg, -40.f, 40.f)) * 0.45f;
 	const FVector Loc = GetActorLocation() - FVector(0, 0, ZCom) + FVector(0, 0, M.H * 0.5f);
@@ -1450,7 +1451,7 @@ void ADustlineCar::Tick(float DeltaTime)
 		const float KT = (PC->IsInputKeyDown(EKeys::W) || PC->IsInputKeyDown(EKeys::Up) ? 1.f : 0.f) - (PC->IsInputKeyDown(EKeys::S) || PC->IsInputKeyDown(EKeys::Down) ? 1.f : 0.f);
 		const float KS = (PC->IsInputKeyDown(EKeys::A) || PC->IsInputKeyDown(EKeys::Left) ? 1.f : 0.f) - (PC->IsInputKeyDown(EKeys::D) || PC->IsInputKeyDown(EKeys::Right) ? 1.f : 0.f);
 		auto Ramp = [dt](float& V, float Tgt, float Up, float Down) { const float R = (FMath::Abs(Tgt) > FMath::Abs(V) && Tgt * V >= 0.f) ? Up : Down; V = FMath::FInterpConstantTo(V, Tgt, dt, R); };
-		if (bArcade) { Ramp(KeyThr, KT, 4.5f, 8.f); Ramp(KeySteer, KS, 6.f, 9.f); } else { Ramp(KeyThr, KT, 2.6f, 6.f); Ramp(KeySteer, KS, 4.5f, 7.f); }
+		if (bArcade) { KeyThr = KT; KeySteer = KS; }   // arcade: gas y giro de todo o nada, como los botones del original (el volante suaviza en la física) else { Ramp(KeyThr, KT, 2.6f, 6.f); Ramp(KeySteer, KS, 4.5f, 7.f); }
 		// mando: gatillo derecho gas, izquierdo freno / marcha atrás, stick izquierdo volante (con zona muerta y curva suave)
 		const float RT = PC->GetInputAnalogKeyState(EKeys::Gamepad_RightTriggerAxis), LT = PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftTriggerAxis);
 		float LX = PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftX);
