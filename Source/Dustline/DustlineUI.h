@@ -227,7 +227,9 @@ namespace DUI
 	/** Rótulo inclinado (etiqueta): texto sobre cápsula recta de color. */
 	TSharedRef<SWidget> Tag(const FString& S, const FLinearColor& Bg, const FLinearColor& Fg, float Size = 20.f);
 	/** Entrada grande de menú (inclinada, con número, resalte naranja al pasar el ratón). Primary = naranja fija. */
-	TSharedRef<SWidget> MenuItem(const FString& Index, const FString& Caption, TFunction<void()> OnClick, bool bPrimary, float Width = 560.f, float Size = 46.f);
+	TSharedRef<SWidget> MenuItem(const FString& Index, const FString& Caption, TFunction<void()> OnClick, bool bPrimary, float Width = 560.f, float Size = 46.f, int32 NavIndex = -1);
+	/** Entrada del menú resaltada con el teclado o el mando (-1 = ninguna; el ratón la anula). */
+	int32& MenuFocus();
 	/** Barra de estadística: título, segmentos y valor. */
 	TSharedRef<SWidget> StatBar(const FString& Title, TFunction<float()> Frac, TFunction<FString()> Val, float Width = 420.f);
 }

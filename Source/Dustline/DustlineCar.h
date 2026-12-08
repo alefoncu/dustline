@@ -171,6 +171,8 @@ public:
 	float EngineBayWater = 0.f;  // agua sobre el encendido (m)
 	bool bOverturned = false;    // de lado o boca abajo y parado: hay que pulsar R
 	bool bMapOpen = false;       // mapa a pantalla completa (M)
+	bool bHideHud = false;       // modo foto (H): oculta toda la interfaz de conducción
+	float TripM = 0.f;           // metros recorridos en esta sesión
 	FString Toast; float ToastT = -100.f;   // aviso breve (descubrimientos)
 	int32 ObjIdx = -1;                      // punto de interés que es el objetivo actual (-1: ninguno)
 	bool ObjectiveInfo(FString& Kind, float& DistM, float& Bearing) const;   // Bearing: rumbo de brújula (0 norte, 90 este)

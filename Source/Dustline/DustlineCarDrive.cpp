@@ -1113,7 +1113,7 @@ void ADustlineCar::UpdateCamera(float dt)
 		// inclinación lateral (como hace el cuello) y mira hacia la curva al girar el volante
 		const FTransform BT = Body->GetComponentTransform();
 		FVector Eye = BT.TransformPosition(FpvHead);
-		if (CamShake > 0.01f) { Eye += FVector(FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f)) * CamShake * 4.f; CamShake *= FMath::Exp(-dt * 6.f); }
+		if (CamShake > 0.01f) { Eye += FVector(FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f)) * CamShake * (FDustlineSettings::Get().bShake ? 4.f : 0.f); CamShake *= FMath::Exp(-dt * 6.f); }
 		const FRotator CarR = GetActorRotation();
 		FpvLook = FMath::FInterpTo(FpvLook, SteerAngle * 0.35f, dt, 4.f);
 		FRotator R(CarR.Pitch * 0.85f - 4.f, CarR.Yaw - FMath::RadiansToDegrees(FpvLook), CarR.Roll * 0.6f);
@@ -1143,7 +1143,7 @@ void ADustlineCar::UpdateCamera(float dt)
 	if (GetWorld()->SweepSingleByChannel(H, Loc + FVector(0, 0, 150), CamPos, FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(90.f), CamQ)) CamPos = H.Location + (Loc - CamPos).GetSafeNormal() * 20.f;
 	// no meter la cámara bajo el agua
 	{ float Lv; FVector2D Fl; if (WaterAt(CamPos.X, CamPos.Y, Lv, Fl) && Lv > CamPos.Z - 40.f) CamPos.Z = Lv + 40.f; }
-	if (CamShake > 0.01f) { CamPos += FVector(FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f)) * CamShake * 18.f; CamShake *= FMath::Exp(-dt * 6.f); }
+	if (CamShake > 0.01f) { CamPos += FVector(FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f)) * CamShake * (FDustlineSettings::Get().bShake ? 18.f : 0.f); CamShake *= FMath::Exp(-dt * 6.f); }
 	{   // vibración del suelo (grava, roca, hierba alta...) y balanceo hacia el lado del derrape
 		CamPos += FVector(FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f)) * RoughNow * 2.2f;
 		FRotator CR = (Loc + FVector(0, 0, 40) - CamPos).Rotation();
@@ -1206,6 +1206,9 @@ void ADustlineCar::Tick(float DeltaTime)
 	if (bArcade) { bTc = true; bAbs = true; }
 	const bool bCanDrive = PC && !bPaused && !bShowcase && !bGarage && !(Menu.IsValid() && Menu->IsOpen());
 	auto Pressed = [PC](FKey Keyboard, FKey Pad) { return PC && (PC->WasInputKeyJustPressed(Keyboard) || PC->WasInputKeyJustPressed(Pad)); };
+	if (bCanDrive) TripM += FMath::Abs(SpeedKmh) / 3.6f * dt;
+	if (bCanDrive && PC->WasInputKeyJustPressed(EKeys::H)) { bHideHud = !bHideHud; DustlineUiSfx(EDustlineUi::Tick); }   // modo foto
+	if (!bCanDrive) bHideHud = false;
 	if (bCanDrive && Pressed(EKeys::M, EKeys::Gamepad_DPad_Up) && DustlineWorld::MapTexture()) bMapOpen = !bMapOpen;
 	// con el mapa abierto: ← → (A D, cruceta, LB RB) eligen el objetivo entre los puntos aún sin descubrir (del más cercano al más lejano)
 	if (bCanDrive && bMapOpen)
@@ -1629,13 +1632,19 @@ void ADustlineCar::Tick(float DeltaTime)
 		else if (Pressed(EKeys::Escape, EKeys::Gamepad_Special_Right)) Menu->OnEscape();
 		else if ((PC->WasInputKeyJustPressed(EKeys::G) || PC->WasInputKeyJustPressed(EKeys::Gamepad_DPad_Right)) && !Menu->IsOpen()) ToggleGarage();
 		if (Menu->IsOpen() || bGarage) bMapOpen = false;
-		if (!bGarage && Menu->Screen == FDustlineMenu::EScreen::Main)   // teclado y mando en el menú principal
+		if (!bGarage && (Menu->Screen == FDustlineMenu::EScreen::Main || Menu->Screen == FDustlineMenu::EScreen::Pause))   // teclado y mando en menús
 		{
-			if (Pressed(EKeys::Enter, EKeys::Gamepad_FaceButton_Bottom)) Menu->StartDriving();
-			else if (Pressed(EKeys::Left, EKeys::Gamepad_DPad_Left)) Menu->StepCar(-1);
-			else if (Pressed(EKeys::Right, EKeys::Gamepad_DPad_Right)) Menu->StepCar(1);
+			if (Pressed(EKeys::Down, EKeys::Gamepad_DPad_Down) || PC->WasInputKeyJustPressed(EKeys::S)) Menu->Nav(1);
+			else if (Pressed(EKeys::Up, EKeys::Gamepad_DPad_Up) || PC->WasInputKeyJustPressed(EKeys::W)) Menu->Nav(-1);
+			else if (Pressed(EKeys::Enter, EKeys::Gamepad_FaceButton_Bottom) || PC->WasInputKeyJustPressed(EKeys::SpaceBar)) Menu->Activate();
+			else if (Menu->Screen == FDustlineMenu::EScreen::Main && Pressed(EKeys::Left, EKeys::Gamepad_DPad_Left)) Menu->StepCar(-1);
+			else if (Menu->Screen == FDustlineMenu::EScreen::Main && Pressed(EKeys::Right, EKeys::Gamepad_DPad_Right)) Menu->StepCar(1);
 		}
-		else if (!bGarage && Menu->Screen == FDustlineMenu::EScreen::Pause && Pressed(EKeys::Enter, EKeys::Gamepad_FaceButton_Bottom)) Menu->Resume();
+		else if (!bGarage && Menu->Screen == FDustlineMenu::EScreen::Settings)   // pestañas de ajustes: Q/E, flechas o gatillos superiores
+		{
+			if (Pressed(EKeys::Right, EKeys::Gamepad_RightShoulder) || PC->WasInputKeyJustPressed(EKeys::E)) Menu->StepPage(1);
+			else if (Pressed(EKeys::Left, EKeys::Gamepad_LeftShoulder) || PC->WasInputKeyJustPressed(EKeys::Q)) Menu->StepPage(-1);
+		}
 	}
 	else if (PC && PC->WasInputKeyJustPressed(EKeys::G)) ToggleGarage();
 	if (FParse::Param(FCommandLine::Get(), TEXT("uidemo"))) UiDemo();

@@ -468,17 +468,19 @@ TSharedRef<SWidget> Tag(const FString& S, const FLinearColor& Bg, const FLinearC
 	return SNew(SSkew)[ SNew(SBorder).BorderImage(Box(Bg, 2.f)).Padding(FMargin(16, 3, 16, 4))[ Text(S, Size, Fg, 2) ] ];
 }
 
-TSharedRef<SWidget> MenuItem(const FString& Index, const FString& Caption, TFunction<void()> OnClick, bool bPrimary, float Width, float Size)
+int32& MenuFocus() { static int32 F = -1; return F; }
+TSharedRef<SWidget> MenuItem(const FString& Index, const FString& Caption, TFunction<void()> OnClick, bool bPrimary, float Width, float Size, int32 NavIndex)
 {
 	TSharedRef<bool> Hov = MakeShared<bool>(false);
-	auto IsLit = [Hov, bPrimary]() { return bPrimary || *Hov; };
+	auto Hot = [Hov, NavIndex]() { return *Hov || (NavIndex >= 0 && MenuFocus() == NavIndex); };
+	auto IsLit = [Hot, bPrimary]() { return bPrimary || Hot(); };
 	TSharedRef<SWidget> B = SNew(SButton).ButtonStyle(&InvisibleStyle()).ContentPadding(FMargin(0))
-		.OnHovered(FSimpleDelegate::CreateLambda([Hov]() { *Hov = true; DustlineUiSfx(EDustlineUi::Hover); }))
+		.OnHovered(FSimpleDelegate::CreateLambda([Hov]() { *Hov = true; MenuFocus() = -1; DustlineUiSfx(EDustlineUi::Hover); }))
 		.OnUnhovered(FSimpleDelegate::CreateLambda([Hov]() { *Hov = false; }))
 		.OnClicked(FOnClicked::CreateLambda([OnClick]() { DustlineUiSfx(EDustlineUi::Click); OnClick(); return FReply::Handled(); }))
 		[ SNew(SBox).WidthOverride(Width)
 			[ SNew(SOverlay)
-				+ SOverlay::Slot()[ SNew(SBorder).BorderImage_Lambda([Hov, bPrimary]() { return bPrimary ? (*Hov ? Box(Accent2(), 3.f) : Box(Accent(), 3.f)) : (*Hov ? Box(Accent(), 3.f) : Box(Col(12, 13, 16, 0.74f), 3.f, Col(255, 255, 255, 0.10f), 1.f)); }).Padding(FMargin(26, 8, 22, 10))
+				+ SOverlay::Slot()[ SNew(SBorder).BorderImage_Lambda([Hot, bPrimary]() { return bPrimary ? (Hot() ? Box(Accent2(), 3.f) : Box(Accent(), 3.f)) : (Hot() ? Box(Accent(), 3.f) : Box(Col(12, 13, 16, 0.74f), 3.f, Col(255, 255, 255, 0.10f), 1.f)); }).Padding(FMargin(26, 8, 22, 10))
 					[ SNew(SHorizontalBox)
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 20, 0)[ SNew(STextBlock).Font(Font(Size * 0.5f, 1)).ColorAndOpacity_Lambda([IsLit]() { return IsLit() ? FSlateColor(Col(0, 0, 0, 0.55f)) : FSlateColor(Accent()); }).Text(FText::FromString(Index)) ]
 						+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)[ SNew(STextBlock).Font(Font(Size, 1)).ColorAndOpacity_Lambda([IsLit]() { return IsLit() ? FSlateColor(FLinearColor::Black) : FSlateColor(Label()); }).Text(FText::FromString(Up(Caption))) ]

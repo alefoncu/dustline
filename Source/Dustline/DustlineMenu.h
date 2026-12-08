@@ -22,6 +22,10 @@ public:
 	void Resume();           // desde la pausa
 	void OnEscape();
 	void StepCar(int32 D);   // cambia de vehículo en el menú principal
+	void Nav(int32 D);       // teclado/mando: resalta la entrada anterior/siguiente
+	void Activate();         // teclado/mando: pulsa la entrada resaltada
+	void StepPage(int32 D);  // ajustes: pestaña anterior/siguiente
+	void SaveOdo();          // guarda los kilómetros totales
 	void RestartHintTimer();
 	bool IsOpen() const { return Screen != EScreen::None; }
 
@@ -39,6 +43,7 @@ private:
 	void Flash();
 	TSharedPtr<SBox> PageBox;
 	double DriveStart = 0.0;
+	TArray<TFunction<void()>> Acts;   // acciones de las entradas del menú actual (para el teclado)
 
 	void Present(EScreen S, TSharedRef<SWidget> W);
 	void Clear();

@@ -19,6 +19,12 @@ struct FDustlineSettings
 	UPROPERTY() bool bTc = true;           // control de tracción
 	UPROPERTY() bool bArcade = true;       // manejo arcade (agarre generoso, dirección directa, sin atascos ni calados); apagado = simulación
 	UPROPERTY() float Volume = 80.f;       // % volumen general
+	UPROPERTY() float MusicVol = 100.f;    // % música del menú y del taller
+	UPROPERTY() float UiVol = 80.f;        // % sonidos de interfaz
+	UPROPERTY() bool bMinimap = true;      // minimapa en el HUD
+	UPROPERTY() bool bDmgHud = true;       // indicador de daños en el HUD
+	UPROPERTY() bool bSpeedFx = true;      // líneas de velocidad en los bordes
+	UPROPERTY() bool bShake = true;        // vibración de cámara en golpes
 
 	static FDustlineSettings& Get();
 	/** Verdadero solo en la primera ejecución tras actualizar: aplicar la calidad gráfica por defecto del Mac pequeño. */

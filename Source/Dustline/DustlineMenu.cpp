@@ -26,6 +26,8 @@
 #include "Camera/PlayerCameraManager.h"
 #include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 
 using namespace DUI;
 
@@ -195,6 +197,92 @@ namespace
 	private:
 		TAttribute<float> Roll, Pitch; mutable float SR = 0.f, SP = 0.f;
 	};
+
+	/** Minimapa giratorio: el mapa gira para que el rumbo de la cámara quede arriba; puntos de interés, objetivo (rombo) y norte. */
+	class SMiniMap : public SLeafWidget
+	{
+	public:
+		SLATE_BEGIN_ARGS(SMiniMap) {}
+			SLATE_ARGUMENT(ADustlineCar*, Car)
+		SLATE_END_ARGS()
+		void Construct(const FArguments& A) { Car = A._Car; }
+		virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D(270, 270); }
+		virtual int32 OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRect&, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle& Style, bool) const override
+		{
+			ADustlineCar* C = Car.Get(); UTexture2D* Tex = DustlineWorld::MapTexture(); if (!C || !Tex) return Layer;
+			const FLinearColor Tint = Style.GetColorAndOpacityTint();
+			const FVector2D Sz = G.GetLocalSize(); const FVector2D Cn = Sz * 0.5f;
+			const float WinCm = 56000.f, Half = DustlineWorld::MapHalfCm(), Scale = (float)Sz.X / WinCm, Full = 2.f * Half * Scale;
+			const FVector L = C->GetActorLocation();
+			const float Hd = Heading(C), Rot = -FMath::DegreesToRadians(Hd);   // sentido horario positivo en pantalla
+			const FVector2D CarPx((L.X + Half) * Scale, (L.Y + Half) * Scale);
+			Brush.SetResourceObject(Tex); Brush.ImageSize = FVector2D(Full, Full); Brush.DrawAs = ESlateBrushDrawType::Image;
+			Out.PushClip(FSlateClippingZone(G));
+			FSlateDrawElement::MakeBox(Out, Layer, G.ToPaintGeometry(Sz, FSlateLayoutTransform(FVector2D::ZeroVector)), FCoreStyle::Get().GetBrush("WhiteBrush"), ESlateDrawEffect::None, FLinearColor(0.02f, 0.03f, 0.04f, 0.9f) * Tint);
+			FSlateDrawElement::MakeRotatedBox(Out, Layer + 1, G.ToPaintGeometry(FVector2D(Full, Full), FSlateLayoutTransform(Cn - CarPx)), &Brush, ESlateDrawEffect::None, Rot, TOptional<FVector2f>(FVector2f(CarPx)), FSlateDrawElement::RelativeToElement, FLinearColor(1.f, 1.f, 1.f, 0.88f) * Tint);
+			const float CS = FMath::Cos(Rot), SN = FMath::Sin(Rot);
+			auto ToLocal = [&](const FVector& P) { const FVector2D D((P.X - L.X) * Scale, (P.Y - L.Y) * Scale); return Cn + FVector2D(D.X * CS - D.Y * SN, D.X * SN + D.Y * CS); };
+			const FSlateBrush* White = FCoreStyle::Get().GetBrush("WhiteBrush");
+			const TArray<DustlineWorld::FPoi>& Pl = DustlineWorld::Pois();
+			for (int32 i = 0; i < Pl.Num(); ++i)
+			{
+				const FVector2D M = ToLocal(Pl[i].P); const bool bObj = i == C->ObjIdx && !Pl[i].bFound;
+				const bool bIn = M.X > 8 && M.Y > 8 && M.X < Sz.X - 8 && M.Y < Sz.Y - 8;
+				if (!bIn && !bObj) continue;
+				const FVector2D Pp(FMath::Clamp(M.X, 14.0, Sz.X - 14.0), FMath::Clamp(M.Y, 14.0, Sz.Y - 14.0));
+				const FLinearColor Cc = Pl[i].bFound ? FLinearColor(1.f, 0.78f, 0.25f) : (bObj ? Accent2() : FLinearColor(1.f, 1.f, 1.f, 0.9f));
+				if (bObj) { const float R = bIn ? 10.f : 8.f; TArray<FVector2D> Dm = { Pp + FVector2D(0, -R), Pp + FVector2D(R, 0), Pp + FVector2D(0, R), Pp + FVector2D(-R, 0), Pp + FVector2D(0, -R) };
+					FSlateDrawElement::MakeLines(Out, Layer + 3, G.ToPaintGeometry(), Dm, ESlateDrawEffect::None, FLinearColor(0, 0, 0, 0.8f) * Tint, true, 7.f);
+					FSlateDrawElement::MakeLines(Out, Layer + 4, G.ToPaintGeometry(), Dm, ESlateDrawEffect::None, Cc * Tint, true, 3.5f); }
+				else { FSlateDrawElement::MakeBox(Out, Layer + 3, G.ToPaintGeometry(FVector2D(11, 11), FSlateLayoutTransform(Pp - FVector2D(5.5, 5.5))), White, ESlateDrawEffect::None, FLinearColor(0, 0, 0, 0.7f) * Tint);
+					FSlateDrawElement::MakeBox(Out, Layer + 4, G.ToPaintGeometry(FVector2D(7, 7), FSlateLayoutTransform(Pp - FVector2D(3.5, 3.5))), White, ESlateDrawEffect::None, Cc * Tint); }
+			}
+			// el coche: flecha fija en el centro (siempre mira hacia arriba)
+			TArray<FVector2D> Ar = { Cn + FVector2D(0, -13), Cn + FVector2D(9, 10), Cn + FVector2D(0, 5), Cn + FVector2D(-9, 10), Cn + FVector2D(0, -13) };
+			FSlateDrawElement::MakeLines(Out, Layer + 5, G.ToPaintGeometry(), Ar, ESlateDrawEffect::None, FLinearColor(0, 0, 0, 0.85f) * Tint, true, 7.f);
+			FSlateDrawElement::MakeLines(Out, Layer + 6, G.ToPaintGeometry(), Ar, ESlateDrawEffect::None, FLinearColor(0.25f, 0.6f, 1.f) * Tint, true, 3.5f);
+			// la N de norte, pegada al borde en su dirección
+			{
+				const double NxD = SN, NyD = -CS; const double T = FMath::Max(FMath::Abs(NxD), FMath::Abs(NyD), 0.001); const double K = (Sz.X * 0.5 - 15.0) / T;
+				const FVector2D Np = Cn + FVector2D(NxD * K, NyD * K); const FSlateFontInfo F = Font(20.f, 2);
+				const TSharedRef<FSlateFontMeasure> FM = FSlateApplication::Get().GetRenderer()->GetFontMeasureService(); const FVector2D TS = FM->Measure(TEXT("N"), F);
+				FSlateDrawElement::MakeBox(Out, Layer + 7, G.ToPaintGeometry(FVector2D(26, 26), FSlateLayoutTransform(Np - FVector2D(13, 13))), White, ESlateDrawEffect::None, FLinearColor(0, 0, 0, 0.6f) * Tint);
+				FSlateDrawElement::MakeText(Out, Layer + 8, G.ToPaintGeometry(TS, FSlateLayoutTransform(Np - TS * 0.5f)), TEXT("N"), F, ESlateDrawEffect::None, FLinearColor(1.f, 0.30f, 0.26f) * Tint);
+			}
+			Out.PopClip();
+			return Layer + 9;
+		}
+	private:
+		TWeakObjectPtr<ADustlineCar> Car; mutable FSlateBrush Brush;
+	};
+
+	/** Silueta del coche vista desde arriba: cada lado se tiñe de ámbar a rojo según el daño que ha recibido. */
+	class SDamageCar : public SLeafWidget
+	{
+	public:
+		SLATE_BEGIN_ARGS(SDamageCar) {}
+			SLATE_ARGUMENT(ADustlineCar*, Car)
+		SLATE_END_ARGS()
+		void Construct(const FArguments& A) { Car = A._Car; }
+		virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D(96, 132); }
+		virtual int32 OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRect&, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle& Style, bool) const override
+		{
+			ADustlineCar* C = Car.Get(); if (!C) return Layer;
+			const FLinearColor Tint = Style.GetColorAndOpacityTint(); const FVector2D Sz = G.GetLocalSize();
+			const FSlateBrush* Bx = Box(FLinearColor::White, 10.f);
+			auto Tone = [](float D) { return FMath::Lerp(FLinearColor(1, 1, 1, 0.30f), D < 0.5f ? FLinearColor(1.f, 0.78f, 0.22f) : FLinearColor(1.f, 0.27f, 0.22f), FMath::Clamp(D * 2.5f, 0.f, 1.f)); };
+			const float W = (float)Sz.X, H = (float)Sz.Y;
+			FSlateDrawElement::MakeBox(Out, Layer, G.ToPaintGeometry(FVector2D(W * 0.58f, H * 0.80f), FSlateLayoutTransform(FVector2D(W * 0.21f, H * 0.10f))), Bx, ESlateDrawEffect::None, FLinearColor(1, 1, 1, 0.10f) * Tint);
+			auto Bar = [&](float X, float Y, float Bw, float Bh, float D) { FSlateDrawElement::MakeBox(Out, Layer + 1, G.ToPaintGeometry(FVector2D(Bw, Bh), FSlateLayoutTransform(FVector2D(X, Y))), Bx, ESlateDrawEffect::None, Tone(D) * Tint); };
+			Bar(W * 0.24f, 0.f, W * 0.52f, H * 0.12f, C->Damage[0]);                 // delante
+			Bar(W * 0.24f, H * 0.88f, W * 0.52f, H * 0.12f, C->Damage[1]);           // detrás
+			Bar(0.f, H * 0.18f, W * 0.15f, H * 0.64f, C->Damage[2]);                 // izquierda
+			Bar(W * 0.85f, H * 0.18f, W * 0.15f, H * 0.64f, C->Damage[3]);           // derecha
+			return Layer + 2;
+		}
+	private:
+		TWeakObjectPtr<ADustlineCar> Car;
+	};
 	/** Motor en pocas palabras: "4.0 V8 Turbo", "2.0 L4", "6.5 V12 Biturbo". */
 	FString EngineLabel(const FDustlineSetup& S)
 	{
@@ -265,6 +353,19 @@ namespace
 	};
 }
 
+
+// ------------------------------------------------------------------ kilómetros y exploración
+namespace
+{
+	FString OdoPath() { return FPaths::ProjectSavedDir() / TEXT("Garage") / TEXT("odometer.txt"); }
+	float& OdoBase() { static float B = -1.f; if (B < 0.f) { FString T; B = FFileHelper::LoadFileToString(T, *OdoPath()) ? FCString::Atof(*T) : 0.f; } return B; }
+	/** "12,4 km" / "850 m" (metros recorridos). */
+	FString KmText(float M) { return M >= 1000.f ? FString::Printf(TEXT("%.1f km"), M / 1000.f).Replace(TEXT("."), TEXT(",")) : FString::Printf(TEXT("%d m"), FMath::RoundToInt(M)); }
+	FString ClockText(float S) { const int32 T = FMath::FloorToInt(S); return T >= 3600 ? FString::Printf(TEXT("%d:%02d:%02d"), T / 3600, (T / 60) % 60, T % 60) : FString::Printf(TEXT("%d:%02d"), T / 60, T % 60); }
+	void Explored(int32& Found, int32& Total) { const TArray<DustlineWorld::FPoi>& P = DustlineWorld::Pois(); Total = P.Num(); Found = 0; for (const DustlineWorld::FPoi& Q : P) Found += Q.bFound ? 1 : 0; }
+}
+void FDustlineMenu::SaveOdo() { if (ADustlineCar* C = Car.Get()) FFileHelper::SaveStringToFile(FString::SanitizeFloat(OdoBase() + C->TripM), *OdoPath()); }
+
 void FDustlineMenu::SetUIMode(bool bUI)
 {
 	APlayerController* PC = PCOf(Car.Get()); if (!PC) return;
@@ -280,7 +381,7 @@ void FDustlineMenu::Clear()
 
 void FDustlineMenu::Present(EScreen S, TSharedRef<SWidget> W)
 {
-	Clear();
+	Clear(); MenuFocus() = -1;
 	if (S != EScreen::Settings) PageBox.Reset();
 	Screen = S; Current = W;
 	if (GEngine && GEngine->GameViewport) GEngine->GameViewport->AddViewportWidgetContent(W, 20);
@@ -305,7 +406,7 @@ void FDustlineMenu::Flash() { if (FadeA.IsValid()) *FadeA = 1.f; }
 
 void FDustlineMenu::Shutdown()
 {
-	Clear();
+	SaveOdo(); Clear();
 	if (GEngine && GEngine->GameViewport && HudWidget.IsValid()) GEngine->GameViewport->RemoveViewportWidgetContent(HudWidget.ToSharedRef());
 	if (GEngine && GEngine->GameViewport && FadeW.IsValid()) GEngine->GameViewport->RemoveViewportWidgetContent(FadeW.ToSharedRef());
 	FadeW.Reset(); HudWidget.Reset(); Screen = EScreen::None;
@@ -316,13 +417,13 @@ void FDustlineMenu::RestartHintTimer() { DriveStart = FPlatformTime::Seconds(); 
 void FDustlineMenu::ShowMain()
 {
 	ADustlineCar* C = Car.Get(); if (!C) return;
-	Flash(); C->bPaused = false; C->EnterShowcase();
+	Flash(); C->bPaused = false; C->EnterShowcase(); SaveOdo();
 	Present(EScreen::Main, BuildMain());
 }
 void FDustlineMenu::ShowPause()
 {
 	ADustlineCar* C = Car.Get(); if (!C) return;
-	C->bPaused = true;
+	C->bPaused = true; SaveOdo();
 	Present(EScreen::Pause, BuildPause());
 }
 void FDustlineMenu::ShowSettings()
@@ -367,6 +468,22 @@ void FDustlineMenu::SetPage(int32 P)
 	if (PageBox.IsValid()) PageBox->SetContent(SNew(SAppear).Rise(10.f)[ BuildPage(P) ]);
 }
 
+
+void FDustlineMenu::Nav(int32 D)
+{
+	const int32 N = Acts.Num(); if (N <= 0) return;
+	int32& F = MenuFocus(); F = F < 0 ? (D > 0 ? 0 : N - 1) : (F + D + N) % N;
+	DustlineUiSfx(EDustlineUi::Tick);
+}
+void FDustlineMenu::Activate()
+{
+	const int32 N = Acts.Num(); if (N <= 0) return;
+	const int32 F = MenuFocus() < 0 ? 0 : FMath::Clamp(MenuFocus(), 0, N - 1);
+	DustlineUiSfx(EDustlineUi::Click);
+	TFunction<void()> A = Acts[F]; A();
+}
+void FDustlineMenu::StepPage(int32 D) { SetPage((Page + D + 4) % 4); DustlineUiSfx(EDustlineUi::Tick); }
+
 // ------------------------------------------------------------------ pantalla principal
 void FDustlineMenu::StepCar(int32 D)
 {
@@ -385,11 +502,18 @@ TSharedRef<SWidget> FDustlineMenu::BuildMain()
 	Stack->AddSlot().AutoHeight().HAlign(HAlign_Left)[ In(Tag(TEXT("OFF-ROAD  ·  MUNDO ABIERTO"), Accent(), FLinearColor::Black, 21.f), 0.00f) ];
 	Stack->AddSlot().AutoHeight().Padding(0, 4, 0, 0)[ In(SNew(SSkew)[ Text(TEXT("DUSTLINE"), 188.f, Label(), 1) ], 0.05f) ];
 	Stack->AddSlot().AutoHeight().Padding(8, 0, 0, 0)[ In(Text(TEXT("CONDUCE. MODIFICA. DOMINA EL TERRENO."), 25.f, Label2(), 2), 0.10f) ];
-	Stack->AddSlot().AutoHeight()[ Spacer(44.f) ];
-	Stack->AddSlot().AutoHeight()[ In(MenuItem(TEXT("01"), TEXT("Conducir"), [Weak]() { if (auto M = Weak.Pin()) M->StartDriving(); }, true), 0.14f) ];
-	Stack->AddSlot().AutoHeight().Padding(0, 12, 0, 0)[ In(MenuItem(TEXT("02"), TEXT("Taller"), [Weak]() { if (auto M = Weak.Pin()) M->OpenGarageFrom(EScreen::Main); }, false), 0.19f) ];
-	Stack->AddSlot().AutoHeight().Padding(0, 12, 0, 0)[ In(MenuItem(TEXT("03"), TEXT("Ajustes"), [Weak]() { if (auto M = Weak.Pin()) M->ShowSettings(); }, false), 0.24f) ];
-	Stack->AddSlot().AutoHeight().Padding(0, 12, 0, 0)[ In(MenuItem(TEXT("04"), TEXT("Salir"), [Weak]() { if (auto M = Weak.Pin()) if (APlayerController* PC = PCOf(M->Car.Get())) PC->ConsoleCommand(TEXT("quit")); }, false), 0.29f) ];
+	{
+		int32 Found, Total; Explored(Found, Total);
+		Stack->AddSlot().AutoHeight().Padding(8, 8, 0, 0)[ In(Text(Up(FString::Printf(TEXT("Explorado %d de %d  ·  %s recorridos"), Found, Total, *KmText(OdoBase() + (C ? C->TripM : 0.f)))), 19.f, Accent2(), 2), 0.12f) ];
+	}
+	Stack->AddSlot().AutoHeight()[ Spacer(36.f) ];
+	Acts.Reset();
+	auto Item = [&](const TCHAR* Num, const TCHAR* Cap, TFunction<void()> Fn, bool bPrim, float Delay, float Top) -> TSharedRef<SWidget>
+	{ const int32 I = Acts.Add(Fn); return SNew(SBox).Padding(FMargin(0, Top, 0, 0))[ In(MenuItem(Num, Cap, Fn, bPrim, 560.f, 46.f, I), Delay) ]; };
+	Stack->AddSlot().AutoHeight()[ Item(TEXT("01"), TEXT("Conducir"), [Weak]() { if (auto M = Weak.Pin()) M->StartDriving(); }, true, 0.14f, 0) ];
+	Stack->AddSlot().AutoHeight()[ Item(TEXT("02"), TEXT("Taller"), [Weak]() { if (auto M = Weak.Pin()) M->OpenGarageFrom(EScreen::Main); }, false, 0.19f, 12) ];
+	Stack->AddSlot().AutoHeight()[ Item(TEXT("03"), TEXT("Ajustes"), [Weak]() { if (auto M = Weak.Pin()) M->ShowSettings(); }, false, 0.24f, 12) ];
+	Stack->AddSlot().AutoHeight()[ Item(TEXT("04"), TEXT("Salir"), [Weak]() { if (auto M = Weak.Pin()) if (APlayerController* PC = PCOf(M->Car.Get())) PC->ConsoleCommand(TEXT("quit")); }, false, 0.29f, 12) ];
 
 	// ficha del vehículo (derecha): nombre grande, motor y tres barras de segmentos
 	auto Stats = [C]() { return C ? C->GarageStats() : ADustlineCar::FGarageStats(); };
@@ -426,7 +550,7 @@ TSharedRef<SWidget> FDustlineMenu::BuildMain()
 		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Center).Padding(150, 0, 0, 20)[ Stack ]
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(0, 90, 80, 0)[ SNew(SAppear).Delay(0.25f).SlideX(110.f).Rise(0.f)[ Card ] ]
 		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(150, 0, 0, 46)
-		[ SNew(SHorizontalBox) + SHorizontalBox::Slot().AutoWidth()[ HintKey(TEXT("Intro"), TEXT("Conducir")) ] + SHorizontalBox::Slot().AutoWidth()[ HintKey(TEXT("←  →"), TEXT("Vehículo")) ] + SHorizontalBox::Slot().AutoWidth()[ HintKey(TEXT("Esc"), TEXT("Ajustes y pausa")) ] ]
+		[ SNew(SHorizontalBox) + SHorizontalBox::Slot().AutoWidth()[ HintKey(TEXT("Intro"), TEXT("Conducir")) ] + SHorizontalBox::Slot().AutoWidth()[ HintKey(TEXT("↑  ↓"), TEXT("Elegir")) ] + SHorizontalBox::Slot().AutoWidth()[ HintKey(TEXT("←  →"), TEXT("Vehículo")) ] + SHorizontalBox::Slot().AutoWidth()[ HintKey(TEXT("Esc"), TEXT("Ajustes y pausa")) ] ]
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(0, 0, 80, 46)[ Text(FString::Printf(TEXT("VERSIÓN %s  ·  UNREAL ENGINE 5.8"), kVersion), 17.f, Label3(), 2) ];
 }
 
@@ -448,11 +572,26 @@ TSharedRef<SWidget> FDustlineMenu::BuildPause()
 		+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 10, 0)[ Info([C]() { return C ? Up(C->WeatherLabel) : FString(); }) ]
 		+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 10, 0)[ Info([C]() { return C ? FString::Printf(TEXT("%.0f °C"), C->TempC) : FString(); }) ]
 		+ SHorizontalBox::Slot().AutoWidth()[ Info([C]() { return C ? Up(C->SurfaceName) : FString(); }) ], 0.09f) ];
-	V->AddSlot().AutoHeight()[ Spacer(40.f) ];
-	V->AddSlot().AutoHeight()[ In(MenuItem(TEXT("01"), TEXT("Reanudar"), [Weak]() { if (auto M = Weak.Pin()) M->Resume(); }, true), 0.13f) ];
-	V->AddSlot().AutoHeight().Padding(0, 12, 0, 0)[ In(MenuItem(TEXT("02"), TEXT("Taller"), [Weak]() { if (auto M = Weak.Pin()) M->OpenGarageFrom(EScreen::Pause); }, false), 0.18f) ];
-	V->AddSlot().AutoHeight().Padding(0, 12, 0, 0)[ In(MenuItem(TEXT("03"), TEXT("Ajustes"), [Weak]() { if (auto M = Weak.Pin()) M->ShowSettings(); }, false), 0.23f) ];
-	V->AddSlot().AutoHeight().Padding(0, 12, 0, 0)[ In(MenuItem(TEXT("04"), TEXT("Menú principal"), [Weak]() { if (auto M = Weak.Pin()) M->ShowMain(); }, false), 0.28f) ];
+	{
+		int32 Found, Total; Explored(Found, Total);
+		const float Trip = C ? C->TripM : 0.f, Clk = C ? C->Clock : 0.f;
+		V->AddSlot().AutoHeight().Padding(6, 10, 0, 0)
+		[ In(SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 10, 0)[ Info([Trip]() { return FString::Printf(TEXT("VIAJE %s"), *Up(KmText(Trip))); }) ]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 10, 0)[ Info([C]() { return FString::Printf(TEXT("SESIÓN %s"), *ClockText(C ? C->Clock : 0.f)); }) ]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 10, 0)[ Info([Found, Total]() { return FString::Printf(TEXT("EXPLORADO %d / %d"), Found, Total); }) ]
+			+ SHorizontalBox::Slot().AutoWidth()[ Info([C]() { return C ? FString::Printf(TEXT("CHAPA %d %%"), FMath::RoundToInt((1.f - C->DamageTotal()) * 100.f)) : FString(); }) ], 0.11f) ];
+		(void)Clk;
+	}
+	V->AddSlot().AutoHeight()[ Spacer(36.f) ];
+	Acts.Reset();
+	auto Item = [&](const TCHAR* Num, const TCHAR* Cap, TFunction<void()> Fn, bool bPrim, float Delay, float Top) -> TSharedRef<SWidget>
+	{ const int32 I = Acts.Add(Fn); return SNew(SBox).Padding(FMargin(0, Top, 0, 0))[ In(MenuItem(Num, Cap, Fn, bPrim, 560.f, 46.f, I), Delay) ]; };
+	V->AddSlot().AutoHeight()[ Item(TEXT("01"), TEXT("Reanudar"), [Weak]() { if (auto M = Weak.Pin()) M->Resume(); }, true, 0.13f, 0) ];
+	V->AddSlot().AutoHeight()[ Item(TEXT("02"), TEXT("Mapa"), [Weak]() { if (auto M = Weak.Pin()) { M->Resume(); if (ADustlineCar* Cc = M->Car.Get()) if (DustlineWorld::MapTexture()) Cc->bMapOpen = true; } }, false, 0.17f, 12) ];
+	V->AddSlot().AutoHeight()[ Item(TEXT("03"), TEXT("Taller"), [Weak]() { if (auto M = Weak.Pin()) M->OpenGarageFrom(EScreen::Pause); }, false, 0.21f, 12) ];
+	V->AddSlot().AutoHeight()[ Item(TEXT("04"), TEXT("Ajustes"), [Weak]() { if (auto M = Weak.Pin()) M->ShowSettings(); }, false, 0.25f, 12) ];
+	V->AddSlot().AutoHeight()[ Item(TEXT("05"), TEXT("Menú principal"), [Weak]() { if (auto M = Weak.Pin()) M->ShowMain(); }, false, 0.29f, 12) ];
 
 	return SNew(SOverlay)
 		+ SOverlay::Slot()[ SNew(SBorder).BorderImage(Box(Col(0, 0, 0, 0.38f), 0.f)) ]
@@ -460,7 +599,7 @@ TSharedRef<SWidget> FDustlineMenu::BuildPause()
 		+ SOverlay::Slot().HAlign(HAlign_Left).Padding(96, 0, 0, 0)[ SNew(SAppear).Rise(0.f).SlideX(-60.f)[ SNew(SSkew)[ SNew(SBox).WidthOverride(7.f)[ SNew(SBorder).BorderImage(Box(Accent(), 1.f)) ] ] ] ]
 		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Center).Padding(150, 0, 0, 20)[ V ]
 		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(150, 0, 0, 46)
-		[ SNew(SHorizontalBox) + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[ KeyCap(TEXT("Esc"), 16.f) ] + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(10, 0, 0, 0)[ Text(TEXT("REANUDAR"), 17.f, Label2(), 2) ] ];
+		[ SNew(SHorizontalBox) + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[ KeyCap(TEXT("Esc"), 16.f) ] + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(10, 0, 28, 0)[ Text(TEXT("REANUDAR"), 17.f, Label2(), 2) ] + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[ KeyCap(TEXT("↑  ↓"), 16.f) ] + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(10, 0, 28, 0)[ Text(TEXT("ELEGIR"), 17.f, Label2(), 2) ] + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[ KeyCap(TEXT("Intro"), 16.f) ] + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(10, 0, 0, 0)[ Text(TEXT("ACEPTAR"), 17.f, Label2(), 2) ] ];
 }
 
 // ------------------------------------------------------------------ ajustes
@@ -493,7 +632,8 @@ TSharedRef<SWidget> FDustlineMenu::BuildPage(int32 P)
 		Add(Group({
 			Row(TEXT("Cámara"), Segmented({ TEXT("Cercana"), TEXT("Media"), TEXT("Lejana"), TEXT("Conductor") }, [C]() { return C ? C->CamMode : 0; }, [C](int32 I) { if (C) C->CamMode = I; }), TEXT("También con la tecla C")),
 			SliderRow(TEXT("Campo de visión"), 60.f, 110.f, [&S]() { return S.Fov; }, [&S](float V2) { S.Fov = V2; }, [](float V2) { return FString::Printf(TEXT("%.0f°"), V2); }, FSimpleDelegate(), FSimpleDelegate::CreateLambda([&S]() { S.Save(); }), 1.f),
-			Row(TEXT("Unidades de velocidad"), Segmented({ TEXT("km/h"), TEXT("mph") }, [&S]() { return S.Units; }, [&S](int32 I) { S.Units = I; S.Save(); })) }));
+			Row(TEXT("Unidades de velocidad"), Segmented({ TEXT("km/h"), TEXT("mph") }, [&S]() { return S.Units; }, [&S](int32 I) { S.Units = I; S.Save(); })),
+			Row(TEXT("Vibración de cámara"), SNew(SToggle).IsOn_Lambda([&S]() { return S.bShake; }).OnToggled(FOnBooleanValueChanged::CreateLambda([&S](bool B) { S.bShake = B; S.Save(); })), TEXT("La cámara tiembla en golpes y aterrizajes fuertes. Apágala si te marea")) }));
 		Add(Section(TEXT("Asistencias")));
 		Add(Group({
 			Row(TEXT("Manejo arcade"), SNew(SToggle).IsOn_Lambda([&S]() { return S.bArcade; }).OnToggled(FOnBooleanValueChanged::CreateLambda([&S](bool B) { S.bArcade = B; S.Save(); })), TEXT("Agarre generoso, dirección directa, más empuje en cuesta y barro, sin calados por golpe y con ayuda para no hacer trompos ni volcar en curva. Apagado: simulación completa.")),
@@ -502,10 +642,16 @@ TSharedRef<SWidget> FDustlineMenu::BuildPage(int32 P)
 			Row(TEXT("Control de tracción y estabilidad"), SNew(SToggle).IsOn_Lambda([&S]() { return S.bTc; }).OnToggled(FOnBooleanValueChanged::CreateLambda([&S](bool B) { S.bTc = B; S.Save(); })), TEXT("Recorta el gas si patinan las ruedas y frena una rueda si el coche se cruza (ESC en los modelos que lo traen). Sin él, a fondo en barro o nieve el coche se entierra")) }));
 		Add(SNew(SBox).Padding(FMargin(20, 12, 20, 0))[ Text(TEXT("El clima no se elige: cambia solo y depende de la zona del mapa. Frentes de lluvia y nieve cruzan con el viento, la montaña es más fría y el suelo se moja, se embarra, se hiela o se cubre de nieve poco a poco."), 15.f, Label2(), 0, true) ]);
 		Add(Section(TEXT("Sonido")));
-		Add(Group({ SliderRow(TEXT("Volumen"), 0.f, 100.f, [&S]() { return S.Volume; }, [&S](float V2) { S.Volume = V2; }, [](float V2) { return FString::Printf(TEXT("%.0f %%"), V2); }, FSimpleDelegate(), FSimpleDelegate::CreateLambda([&S]() { S.Save(); }), 5.f) }));
+		Add(Group({
+			SliderRow(TEXT("Volumen general"), 0.f, 100.f, [&S]() { return S.Volume; }, [&S](float V2) { S.Volume = V2; }, [](float V2) { return FString::Printf(TEXT("%.0f %%"), V2); }, FSimpleDelegate(), FSimpleDelegate::CreateLambda([&S]() { S.Save(); }), 5.f),
+			SliderRow(TEXT("Música (menú y taller)"), 0.f, 100.f, [&S]() { return S.MusicVol; }, [&S](float V2) { S.MusicVol = V2; }, [](float V2) { return FString::Printf(TEXT("%.0f %%"), V2); }, FSimpleDelegate(), FSimpleDelegate::CreateLambda([&S]() { S.Save(); }), 5.f),
+			SliderRow(TEXT("Sonidos de interfaz"), 0.f, 100.f, [&S]() { return S.UiVol; }, [&S](float V2) { S.UiVol = V2; }, [](float V2) { return FString::Printf(TEXT("%.0f %%"), V2); }, FSimpleDelegate(), FSimpleDelegate::CreateLambda([&S]() { S.Save(); DustlineUiSfx(EDustlineUi::Tick); }), 5.f) }));
 		Add(Section(TEXT("Interfaz")));
 		Add(Group({
-			Row(TEXT("Mostrar velocímetro"), SNew(SToggle).IsOn_Lambda([&S]() { return S.bHUD; }).OnToggled(FOnBooleanValueChanged::CreateLambda([&S](bool B) { S.bHUD = B; S.Save(); }))),
+			Row(TEXT("Mostrar velocímetro"), SNew(SToggle).IsOn_Lambda([&S]() { return S.bHUD; }).OnToggled(FOnBooleanValueChanged::CreateLambda([&S](bool B) { S.bHUD = B; S.Save(); })), TEXT("Con la interfaz oculta puedes volver a verla con H (modo foto)")),
+			Row(TEXT("Minimapa"), SNew(SToggle).IsOn_Lambda([&S]() { return S.bMinimap; }).OnToggled(FOnBooleanValueChanged::CreateLambda([&S](bool B) { S.bMinimap = B; S.Save(); })), TEXT("Mapa giratorio arriba a la derecha con tu objetivo y el clima")),
+			Row(TEXT("Indicador de daños"), SNew(SToggle).IsOn_Lambda([&S]() { return S.bDmgHud; }).OnToggled(FOnBooleanValueChanged::CreateLambda([&S](bool B) { S.bDmgHud = B; S.Save(); })), TEXT("Silueta del coche que se tiñe donde has chocado")),
+			Row(TEXT("Líneas de velocidad"), SNew(SToggle).IsOn_Lambda([&S]() { return S.bSpeedFx; }).OnToggled(FOnBooleanValueChanged::CreateLambda([&S](bool B) { S.bSpeedFx = B; S.Save(); }))),
 			Row(TEXT("Mostrar atajos de teclado"), SNew(SToggle).IsOn_Lambda([&S]() { return S.bHints; }).OnToggled(FOnBooleanValueChanged::CreateLambda([&S](bool B) { S.bHints = B; S.Save(); }))) }));
 	}
 	else if (P == 2) // Controles
@@ -516,7 +662,9 @@ TSharedRef<SWidget> FDustlineMenu::BuildPage(int32 P)
 			Row(TEXT("Turbo"), Keys({ TEXT("Shift") })), Row(TEXT("Enderezar (mantener: campamento)"), Keys({ TEXT("R") })) }));
 		Add(Section(TEXT("Juego")));
 		Add(Group({ Row(TEXT("Cambiar de cámara"), Keys({ TEXT("C") })), Row(TEXT("Bloquear diferenciales"), Keys({ TEXT("B") })), Row(TEXT("Reductora (parado o muy despacio)"), Keys({ TEXT("L") })), Row(TEXT("Cambio manual: subir / bajar"), Keys({ TEXT("E"), TEXT("Q") })), Row(TEXT("Presión de neumáticos (normal / reducida / baja)"), Keys({ TEXT("T") })), Row(TEXT("Cabrestante: enganchar o soltar"), Keys({ TEXT("F") })),
-			Row(TEXT("Cabrestante: recoger / soltar cable"), Keys({ TEXT("V"), TEXT("X") })), Row(TEXT("Taller"), Keys({ TEXT("G") })), Row(TEXT("Mapa"), Keys({ TEXT("M") })), Row(TEXT("Elegir objetivo (con el mapa abierto)"), Keys({ TEXT("\u2190"), TEXT("\u2192") })), Row(TEXT("Pausa y menú"), Keys({ TEXT("Esc") })) }));
+			Row(TEXT("Cabrestante: recoger / soltar cable"), Keys({ TEXT("V"), TEXT("X") })), Row(TEXT("Taller"), Keys({ TEXT("G") })), Row(TEXT("Mapa"), Keys({ TEXT("M") })), Row(TEXT("Elegir objetivo (con el mapa abierto)"), Keys({ TEXT("\u2190"), TEXT("\u2192") })), Row(TEXT("Ocultar interfaz (modo foto)"), Keys({ TEXT("H") })), Row(TEXT("Pausa y menú"), Keys({ TEXT("Esc") })) }));
+			Add(Section(TEXT("Menús")));
+			Add(Group({ Row(TEXT("Elegir entrada y aceptar"), Keys({ TEXT("↑"), TEXT("↓"), TEXT("Intro") })), Row(TEXT("Cambiar de pestaña en Ajustes"), Keys({ TEXT("Q"), TEXT("E") })), Row(TEXT("Cambiar de vehículo (menú principal)"), Keys({ TEXT("←"), TEXT("→") })) }));
 			Add(Section(TEXT("Mando")));
 			Add(Group({ Row(TEXT("Acelerar / frenar y marcha atrás"), Keys({ TEXT("RT"), TEXT("LT") }), TEXT("Gatillos analógicos: se dosifica el gas")), Row(TEXT("Girar"), Keys({ TEXT("Stick izq.") })),
 				Row(TEXT("Freno de mano / turbo"), Keys({ TEXT("A"), TEXT("X") })), Row(TEXT("Cámara / bloqueos"), Keys({ TEXT("Y"), TEXT("B") })),
@@ -575,7 +723,7 @@ TSharedRef<SWidget> FDustlineMenu::BuildHud()
 	ADustlineCar* C = Car.Get();
 	TWeakPtr<FDustlineMenu> Weak = AsShared();
 	FDustlineSettings* S = &FDustlineSettings::Get();
-	auto Driving = [C, Weak]() { auto M = Weak.Pin(); return C && M.IsValid() && M->Screen == EScreen::None && !C->bGarage && !C->bShowcase; };
+	auto Driving = [C, Weak]() { auto M = Weak.Pin(); return C && M.IsValid() && M->Screen == EScreen::None && !C->bGarage && !C->bShowcase && !C->bHideHud; };
 	auto Speed = [C, S]() { const float V = C ? C->SpeedKmh : 0.f; return S->Units == 1 ? V * 0.621371f : V; };
 	auto RpmFrac = [C]() { return C && C->Sp.Redline > 0.f ? FMath::Clamp(C->Rpm / C->Sp.Redline, 0.f, 1.f) : 0.f; };
 
@@ -706,6 +854,33 @@ TSharedRef<SWidget> FDustlineMenu::BuildHud()
 						return FText::FromString(T);
 					}) ] ] ] ];
 
+
+	// ---- minimapa (arriba a la derecha, bajo los avisos) con clima, temperatura y altitud
+	TSharedRef<SWidget> MiniW = SNew(SBox).Visibility_Lambda([C, S]() { return S->bMinimap && C && DustlineWorld::MapTexture() ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; })
+		[ SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight()
+			[ SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().AutoWidth()[ SNew(SBox).WidthOverride(7.f)[ SNew(SBorder).BorderImage(Box(Accent(), 1.f)) ] ]
+				+ SHorizontalBox::Slot().AutoWidth()[ SNew(SBox).WidthOverride(250.f).HeightOverride(250.f)
+					[ SNew(SOverlay)
+						+ SOverlay::Slot()[ SNew(SMiniMap).Car(C) ]
+						+ SOverlay::Slot()[ SNew(SBorder).Visibility(EVisibility::HitTestInvisible).BorderImage(Box(DUI::Clear(), 0.f, Col(255, 255, 255, 0.22f), 2.f)) ] ] ] ]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 6, 0, 0)
+			[ SNew(SBorder).BorderImage(Box(Col(12, 13, 16, 0.70f), 1.f)).Padding(FMargin(14, 6, 14, 8))
+				[ SNew(STextBlock).Font(Font(19.f, 2)).ColorAndOpacity(Label()).Text_Lambda([C]()
+					{ if (!C) return FText(); return FText::FromString(FString::Printf(TEXT("%s  ·  %.0f °C  ·  %d M"), *Up(C->WeatherLabel), C->TempC, FMath::RoundToInt(C->GetActorLocation().Z / 100.f))); }) ] ] ];
+
+	// ---- daños (arriba a la izquierda, solo cuando hay): silueta con los cuatro lados
+	TSharedRef<SWidget> DmgW = SNew(SBox).Visibility_Lambda([C, S]() { return S->bDmgHud && C && C->DamageTotal() > 0.02f ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; })
+		[ SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[ SNew(SBox).WidthOverride(64.f).HeightOverride(88.f)[ SNew(SDamageCar).Car(C) ] ]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(16, 0, 0, 0)
+			[ SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight()[ Text(TEXT("CHAPA"), 17.f, Accent2(), 2) ]
+				+ SVerticalBox::Slot().AutoHeight()[ SNew(SSkew)[ SNew(STextBlock).Font(Font(40.f, 1)).ColorAndOpacity_Lambda([C]() { const float D = C ? C->DamageTotal() : 0.f; return D > 0.6f ? FSlateColor(Red()) : (D > 0.25f ? FSlateColor(Accent2()) : FSlateColor(Label())); })
+					.Text_Lambda([C]() { return FText::FromString(C ? FString::Printf(TEXT("%d %%"), FMath::RoundToInt((1.f - C->DamageTotal()) * 100.f)) : FString()); }) ] ]
+				+ SVerticalBox::Slot().AutoHeight()[ Text(TEXT("EL TALLER (G) LA REPARA"), 14.f, Label3(), 2) ] ] ];
+
 	// ---- avisos del terreno (pendiente, vuelco, caída...): banda ámbar o roja bajo la brújula ----
 	TSharedRef<SWidget> WarnW = SNew(SBox).Visibility_Lambda([C]() { return C && C->WarnLevel > 0 ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; })
 		[ SNew(SSkew)[ SNew(SBorder).BorderImage(Box(FLinearColor::White, 3.f)).BorderBackgroundColor_Lambda([C]() { return C && C->WarnLevel >= 2 ? FSlateColor(FLinearColor(1.f, 0.24f, 0.20f, 0.95f)) : FSlateColor(FLinearColor(1.f, 0.76f, 0.16f, 0.95f)); }).Padding(FMargin(30, 6, 30, 9))
@@ -757,6 +932,15 @@ TSharedRef<SWidget> FDustlineMenu::BuildHud()
 				[ SNew(SHorizontalBox)
 					+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)[ SNew(SSkew)[ Text(TEXT("MAPA"), 56.f, Label(), 1) ] ]
 					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[ Text(TEXT("← → ELEGIR OBJETIVO  ·  M O ESC PARA CERRAR"), 17.f, Label2(), 2) ] ]
+					+ SVerticalBox::Slot().AutoHeight().Padding(4, 0, 4, 12)
+					[ SNew(SHorizontalBox)
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 8, 0)[ SNew(SBox).WidthOverride(14.f).HeightOverride(14.f)[ SNew(SBorder).BorderImage(Box(FLinearColor(1, 1, 1, 0.9f), 2.f)) ] ]
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 26, 0)[ Text(TEXT("SIN DESCUBRIR"), 16.f, Label2(), 2) ]
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 8, 0)[ SNew(SBox).WidthOverride(14.f).HeightOverride(14.f)[ SNew(SBorder).BorderImage(Box(FLinearColor(1.f, 0.78f, 0.25f), 2.f)) ] ]
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 26, 0)[ Text(TEXT("DESCUBIERTO"), 16.f, Label2(), 2) ]
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 8, 0)[ SNew(SBox).WidthOverride(14.f).HeightOverride(14.f)[ SNew(SBorder).BorderImage(Box(FLinearColor(0.25f, 0.6f, 1.f), 7.f)) ] ]
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 26, 0)[ Text(TEXT("TÚ"), 16.f, Label2(), 2) ]
+						+ SHorizontalBox::Slot().FillWidth(1.f).HAlign(HAlign_Right).VAlign(VAlign_Center)[ SNew(STextBlock).Font(Font(20.f, 2)).ColorAndOpacity(Accent2()).Text_Lambda([]() { int32 F, T; Explored(F, T); return FText::FromString(FString::Printf(TEXT("EXPLORADO %d / %d"), F, T)); }) ] ]
 				+ SVerticalBox::Slot().AutoHeight()
 				[ SNew(SBox).WidthOverride(820.f).HeightOverride(820.f)
 					[ SNew(SOverlay)
@@ -778,7 +962,7 @@ TSharedRef<SWidget> FDustlineMenu::BuildHud()
 		[ SNew(SOverlay)
 			+ SOverlay::Slot()
 			[ SNew(SOverlay).Visibility_Lambda([C, S]() { return S->bHUD && C && !C->bMapOpen ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; })
-			+ SOverlay::Slot()[ SNew(SSpeedFx).Speed_Lambda([C]() { return C ? C->SpeedKmh : 0.f; }) ]
+			+ SOverlay::Slot()[ SNew(SBox).Visibility_Lambda([S]() { return S->bSpeedFx ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })[ SNew(SSpeedFx).Speed_Lambda([C]() { return C ? C->SpeedKmh : 0.f; }) ] ]
 			+ SOverlay::Slot().HAlign(HAlign_Left)[ SNew(SBox).WidthOverride(180.f)[ SlipEdge(true) ] ]
 			+ SOverlay::Slot().HAlign(HAlign_Right)[ SNew(SBox).WidthOverride(180.f)[ SlipEdge(false) ] ]
 			+ SOverlay::Slot().VAlign(VAlign_Top)[ SNew(SBox).HeightOverride(230.f)[ SNew(SGradient).Horizontal(false).From(Col(0, 0, 0, 0.55f)).To(Col(0, 0, 0, 0.f)) ] ]
@@ -786,6 +970,8 @@ TSharedRef<SWidget> FDustlineMenu::BuildHud()
 			+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(0, 0, 64, 50)[ SpeedBlock ]
 			+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(60, 48, 0, 0)[ CarTag ]
 			+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(66, 122, 0, 0)[ ObjectiveW ]
+				+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(66, 244, 0, 0)[ DmgW ]
+				+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(0, 150, 60, 0)[ MiniW ]
 			+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(60, 0, 0, 50)[ StateW ]
 			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Top).Padding(0, 34, 0, 0)[ CompassW ]
 			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Top).Padding(0, 130, 0, 0)[ WarnW ]
