@@ -1,5 +1,6 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "InputCoreTypes.h"
 #include "DustlineSettings.generated.h"
 
 /** Ajustes propios del jugador (se guardan en Saved/Config/dustline_settings.json). Los gráficos usan además UGameUserSettings. */
@@ -25,6 +26,11 @@ struct FDustlineSettings
 	UPROPERTY() bool bDmgHud = true;       // indicador de daños en el HUD
 	UPROPERTY() bool bSpeedFx = true;      // líneas de velocidad en los bordes
 	UPROPERTY() bool bShake = true;        // vibración de cámara en golpes
+	UPROPERTY() float HudScale = 100.f;    // % tamaño del HUD (70..130)
+	UPROPERTY() float HudOpacity = 100.f;  // % opacidad del HUD (40..100)
+	UPROPERTY() float SteerSens = 100.f;   // % sensibilidad de la dirección con mando (50..150)
+	UPROPERTY() float PadDead = 8.f;       // % zona muerta del stick (0..35)
+	UPROPERTY() TMap<FString, FString> Keys;   // teclas cambiadas por el jugador (acción -> tecla)
 
 	static FDustlineSettings& Get();
 	/** Verdadero solo en la primera ejecución tras actualizar: aplicar la calidad gráfica por defecto del Mac pequeño. */
@@ -34,6 +40,19 @@ struct FDustlineSettings
 	/** Aplica lo que no depende del coche (escala de render). */
 	void ApplyGlobal() const;
 };
+
+/** Acciones con teclado reasignable. */
+namespace DustlineKeys
+{
+	enum EAct : int32 { Accel, Brake, Left, Right, Hand, Boost, Reset, Camera, Diff, Low, ShiftUp, ShiftDown, Tire, Winch, WinchIn, WinchOut, Garage, Map, HideHud, Count };
+	FKey Get(int32 Act);              // tecla actual (la de fábrica si no se cambió)
+	FKey Default(int32 Act);
+	FString Name(int32 Act);          // "Acelerar"...
+	FString Label(int32 Act);         // texto de la tecla para mostrar ("W", "Espacio", "Mayús"...)
+	FString Label(const FKey& K);
+	void Set(int32 Act, const FKey& K);   // si otra acción ya la usa, intercambian
+	void ResetAll();
+}
 
 namespace DustlineGfx
 {

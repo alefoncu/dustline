@@ -171,6 +171,9 @@ public:
 	float EngineBayWater = 0.f;  // agua sobre el encendido (m)
 	bool bOverturned = false;    // de lado o boca abajo y parado: hay que pulsar R
 	bool bMapOpen = false;       // mapa a pantalla completa (M)
+	bool bWp = false; FVector2D WpPos = FVector2D::ZeroVector;   // marca propia del jugador en el mapa (clic derecho)
+	float MapZoom = 1.f, MapCx = 0.5f, MapCy = 0.5f;           // vista del mapa: zoom y centro (0..1)
+	void GarageTabKey(int32 Idx, int32 Delta);                   // taller: atajos de pestañas (1-9, 0, Q/E)
 	bool bHideHud = false;       // modo foto (H): oculta toda la interfaz de conducción
 	float TripM = 0.f;           // metros recorridos en esta sesión
 	FString Toast; float ToastT = -100.f;   // aviso breve (descubrimientos)

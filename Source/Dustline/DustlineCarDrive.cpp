@@ -291,6 +291,13 @@ FString DustlineDistText(float Metres)
 
 bool ADustlineCar::ObjectiveInfo(FString& Kind, float& DistM, float& Bearing) const
 {
+	if (bWp)
+	{
+		const FVector2D Dw = WpPos - FVector2D(GetActorLocation());
+		Kind = TEXT("Tu marca"); DistM = Dw.Size() / 100.f;
+		Bearing = FMath::Fmod(FMath::RadiansToDegrees(FMath::Atan2(Dw.Y, Dw.X)) + 90.f + 720.f, 360.f);
+		return true;
+	}
 	const TArray<DustlineWorld::FPoi>& P = DustlineWorld::Pois();
 	if (!P.IsValidIndex(ObjIdx) || P[ObjIdx].bFound) return false;
 	const FVector2D D = FVector2D(P[ObjIdx].P) - FVector2D(GetActorLocation());
@@ -1206,10 +1213,11 @@ void ADustlineCar::Tick(float DeltaTime)
 	if (bArcade) { bTc = true; bAbs = true; }
 	const bool bCanDrive = PC && !bPaused && !bShowcase && !bGarage && !(Menu.IsValid() && Menu->IsOpen());
 	auto Pressed = [PC](FKey Keyboard, FKey Pad) { return PC && (PC->WasInputKeyJustPressed(Keyboard) || PC->WasInputKeyJustPressed(Pad)); };
+	if (bWp && FVector2D::Distance(FVector2D(GetActorLocation()), WpPos) < 3000.f) { bWp = false; Toast = TEXT("Marca alcanzada"); ToastT = Clock; DustlineUiSfx(EDustlineUi::Discover); }
 	if (bCanDrive) TripM += FMath::Abs(SpeedKmh) / 3.6f * dt;
-	if (bCanDrive && PC->WasInputKeyJustPressed(EKeys::H)) { bHideHud = !bHideHud; DustlineUiSfx(EDustlineUi::Tick); }   // modo foto
+	if (bCanDrive && PC->WasInputKeyJustPressed(DustlineKeys::Get(DustlineKeys::HideHud))) { bHideHud = !bHideHud; DustlineUiSfx(EDustlineUi::Tick); }   // modo foto
 	if (!bCanDrive) bHideHud = false;
-	if (bCanDrive && Pressed(EKeys::M, EKeys::Gamepad_DPad_Up) && DustlineWorld::MapTexture()) bMapOpen = !bMapOpen;
+	if (bCanDrive && Pressed(DustlineKeys::Get(DustlineKeys::Map), EKeys::Gamepad_DPad_Up) && DustlineWorld::MapTexture()) bMapOpen = !bMapOpen;
 	// con el mapa abierto: ← → (A D, cruceta, LB RB) eligen el objetivo entre los puntos aún sin descubrir (del más cercano al más lejano)
 	if (bCanDrive && bMapOpen)
 	{
@@ -1451,39 +1459,39 @@ void ADustlineCar::Tick(float DeltaTime)
 	else if (bCanDrive && !bMapOpen)
 	{
 		// teclado: gas y volante progresivos (como pisar un pedal), para poder dosificar en barro, nieve o trial
-		const float KT = (PC->IsInputKeyDown(EKeys::W) || PC->IsInputKeyDown(EKeys::Up) ? 1.f : 0.f) - (PC->IsInputKeyDown(EKeys::S) || PC->IsInputKeyDown(EKeys::Down) ? 1.f : 0.f);
-		const float KS = (PC->IsInputKeyDown(EKeys::A) || PC->IsInputKeyDown(EKeys::Left) ? 1.f : 0.f) - (PC->IsInputKeyDown(EKeys::D) || PC->IsInputKeyDown(EKeys::Right) ? 1.f : 0.f);
+		const float KT = (PC->IsInputKeyDown(DustlineKeys::Get(DustlineKeys::Accel)) || PC->IsInputKeyDown(EKeys::Up) ? 1.f : 0.f) - (PC->IsInputKeyDown(DustlineKeys::Get(DustlineKeys::Brake)) || PC->IsInputKeyDown(EKeys::Down) ? 1.f : 0.f);
+		const float KS = (PC->IsInputKeyDown(DustlineKeys::Get(DustlineKeys::Left)) || PC->IsInputKeyDown(EKeys::Left) ? 1.f : 0.f) - (PC->IsInputKeyDown(DustlineKeys::Get(DustlineKeys::Right)) || PC->IsInputKeyDown(EKeys::Right) ? 1.f : 0.f);
 		auto Ramp = [dt](float& V, float Tgt, float Up, float Down) { const float R = (FMath::Abs(Tgt) > FMath::Abs(V) && Tgt * V >= 0.f) ? Up : Down; V = FMath::FInterpConstantTo(V, Tgt, dt, R); };
 		if (bArcade) { KeyThr = KT; KeySteer = KS; }   // arcade: gas y giro de todo o nada, como los botones del original (el volante suaviza en la física) else { Ramp(KeyThr, KT, 2.6f, 6.f); Ramp(KeySteer, KS, 4.5f, 7.f); }
 		// mando: gatillo derecho gas, izquierdo freno / marcha atrás, stick izquierdo volante (con zona muerta y curva suave)
 		const float RT = PC->GetInputAnalogKeyState(EKeys::Gamepad_RightTriggerAxis), LT = PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftTriggerAxis);
 		float LX = PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftX);
-		LX = FMath::Sign(LX) * FMath::Pow(FMath::Clamp((FMath::Abs(LX) - 0.08f) / 0.92f, 0.f, 1.f), 1.4f);
+		{ const FDustlineSettings& Ps = FDustlineSettings::Get(); const float Dz = FMath::Clamp(Ps.PadDead / 100.f, 0.f, 0.5f); LX = FMath::Clamp(FMath::Sign(LX) * FMath::Pow(FMath::Clamp((FMath::Abs(LX) - Dz) / (1.f - Dz), 0.f, 1.f), 1.4f) * (Ps.SteerSens / 100.f), -1.f, 1.f); }
 		const float PadT = RT - LT, PadS = -LX;
 		Throttle = FMath::Abs(PadT) > 0.03f ? PadT : KeyThr;
 		Steer = FMath::Abs(PadS) > 0.01f ? PadS : KeySteer;
-		Hand = PC->IsInputKeyDown(EKeys::SpaceBar) || PC->IsInputKeyDown(EKeys::Gamepad_FaceButton_Bottom);
-		Boost = PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::Gamepad_FaceButton_Left);
+		Hand = PC->IsInputKeyDown(DustlineKeys::Get(DustlineKeys::Hand)) || PC->IsInputKeyDown(EKeys::Gamepad_FaceButton_Bottom);
+		Boost = PC->IsInputKeyDown(DustlineKeys::Get(DustlineKeys::Boost)) || PC->IsInputKeyDown(EKeys::Gamepad_FaceButton_Left);
 		{
-			const bool bRDown = PC->IsInputKeyDown(EKeys::R) || PC->IsInputKeyDown(EKeys::Gamepad_Special_Left);
-			if (Pressed(EKeys::R, EKeys::Gamepad_Special_Left)) { RHold = 0.f; ResetUpright(); }
+			const bool bRDown = PC->IsInputKeyDown(DustlineKeys::Get(DustlineKeys::Reset)) || PC->IsInputKeyDown(EKeys::Gamepad_Special_Left);
+			if (Pressed(DustlineKeys::Get(DustlineKeys::Reset), EKeys::Gamepad_Special_Left)) { RHold = 0.f; ResetUpright(); }
 			else if (bRDown) { const float Prev = RHold; RHold += dt; if (Prev < 1.5f && RHold >= 1.5f) ResetUpright(true); }
 			else RHold = 0.f;
 		}
-		if (Pressed(EKeys::C, EKeys::Gamepad_FaceButton_Top)) CamMode = (CamMode + 1) % 4;
-		if (Pressed(EKeys::B, EKeys::Gamepad_FaceButton_Right)) bDiffLock = !bDiffLock;
-		if (Pressed(EKeys::F, EKeys::Gamepad_LeftThumbstick)) WinchToggle();
-		WinchReel = ((PC->IsInputKeyDown(EKeys::V) || PC->IsInputKeyDown(EKeys::Gamepad_RightThumbstick)) ? 1.f : 0.f) - (PC->IsInputKeyDown(EKeys::X) ? 1.f : 0.f);
-		if (Pressed(EKeys::T, EKeys::Gamepad_DPad_Left))
+		if (Pressed(DustlineKeys::Get(DustlineKeys::Camera), EKeys::Gamepad_FaceButton_Top)) CamMode = (CamMode + 1) % 4;
+		if (Pressed(DustlineKeys::Get(DustlineKeys::Diff), EKeys::Gamepad_FaceButton_Right)) bDiffLock = !bDiffLock;
+		if (Pressed(DustlineKeys::Get(DustlineKeys::Winch), EKeys::Gamepad_LeftThumbstick)) WinchToggle();
+		WinchReel = ((PC->IsInputKeyDown(DustlineKeys::Get(DustlineKeys::WinchIn)) || PC->IsInputKeyDown(EKeys::Gamepad_RightThumbstick)) ? 1.f : 0.f) - (PC->IsInputKeyDown(DustlineKeys::Get(DustlineKeys::WinchOut)) ? 1.f : 0.f);
+		if (Pressed(DustlineKeys::Get(DustlineKeys::Tire), EKeys::Gamepad_DPad_Left))
 		{
 			TirePress = (TirePress + 1) % 3;
 			static const TCHAR* Names[3] = { TEXT("Neumáticos: presión normal"), TEXT("Neumáticos: presión reducida (más agarre en blando, más flexión en duro)"), TEXT("Neumáticos: presión baja (máximo agarre en blando; no pases de 40 km/h en asfalto)") };
 			Toast = Names[TirePress]; ToastT = Clock;
 		}
-		if (Pressed(EKeys::L, EKeys::Gamepad_DPad_Down) && Sp.bHasLow && SpeedKmh < 8.f) { bLowRange = !bLowRange; Gear = Gear < 0 ? -1 : 1; }
+		if (Pressed(DustlineKeys::Get(DustlineKeys::Low), EKeys::Gamepad_DPad_Down) && Sp.bHasLow && SpeedKmh < 8.f) { bLowRange = !bLowRange; Gear = Gear < 0 ? -1 : 1; }
 		if (bManual)
 		{
-			if (Pressed(EKeys::E, EKeys::Gamepad_RightShoulder))
+			if (Pressed(DustlineKeys::Get(DustlineKeys::ShiftUp), EKeys::Gamepad_RightShoulder))
 			{
 				if (Gear != 0 || FVector::DotProduct(Vel, GetActorForwardVector()) >= -0.8f)
 				{
@@ -1491,7 +1499,7 @@ void ADustlineCar::Tick(float DeltaTime)
 					ShiftT = 0.25f;
 				}
 			}
-			if (Pressed(EKeys::Q, EKeys::Gamepad_LeftShoulder))
+			if (Pressed(DustlineKeys::Get(DustlineKeys::ShiftDown), EKeys::Gamepad_LeftShoulder))
 			{
 				if (Gear > 0 || (Gear == 0 && SpeedKmh <= 3.f))
 				{
@@ -1628,10 +1636,23 @@ void ADustlineCar::Tick(float DeltaTime)
 	if (!bMenuStarted && Clock > 0.3f && PC) { bMenuStarted = true; Menu = MakeShared<FDustlineMenu>(this); Menu->Start(!bDemoRun); }
 	if (PC && Menu.IsValid())
 	{
-		if (Pressed(EKeys::Escape, EKeys::Gamepad_Special_Right) && bMapOpen && !Menu->IsOpen()) bMapOpen = false;   // Esc cierra el mapa
+		if (Menu->Rebind >= 0) {}
+		else if (Pressed(EKeys::Escape, EKeys::Gamepad_Special_Right) && bMapOpen && !Menu->IsOpen()) bMapOpen = false;   // Esc cierra el mapa
 		else if (Pressed(EKeys::Escape, EKeys::Gamepad_Special_Right)) Menu->OnEscape();
-		else if ((PC->WasInputKeyJustPressed(EKeys::G) || PC->WasInputKeyJustPressed(EKeys::Gamepad_DPad_Right)) && !Menu->IsOpen()) ToggleGarage();
+		else if ((PC->WasInputKeyJustPressed(DustlineKeys::Get(DustlineKeys::Garage)) || PC->WasInputKeyJustPressed(EKeys::Gamepad_DPad_Right)) && !Menu->IsOpen()) ToggleGarage();
 		if (Menu->IsOpen() || bGarage) bMapOpen = false;
+		{ static bool bPrevMap = false; if (bMapOpen != bPrevMap) { bPrevMap = bMapOpen; if (bMapOpen) { Menu->MapMode(true); const FVector Lm = GetActorLocation(); const float Hm = DustlineWorld::MapHalfCm(); MapCx = FMath::Clamp((Lm.X + Hm) / (2.f * Hm), 0.f, 1.f); MapCy = FMath::Clamp((Lm.Y + Hm) / (2.f * Hm), 0.f, 1.f); } else if (!Menu->IsOpen() && !bGarage) Menu->MapMode(false); } }
+		if (bGarage && Menu->Rebind < 0)   // taller: 1-9 y 0 eligen categoría, Q/E la anterior/siguiente
+		{
+			static const FKey Num[10] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine, EKeys::Zero };
+			for (int32 i = 0; i < 10; ++i) if (PC->WasInputKeyJustPressed(Num[i])) GarageTabKey(i, 0);
+			if (PC->WasInputKeyJustPressed(EKeys::E)) GarageTabKey(-1, 1); else if (PC->WasInputKeyJustPressed(EKeys::Q)) GarageTabKey(-1, -1);
+		}
+		if (Menu->Rebind >= 0)   // esperando la tecla nueva para una acción
+		{
+			TArray<FKey> All; EKeys::GetAllKeys(All);
+			for (const FKey& Kk : All) if (Kk.IsValid() && !Kk.IsGamepadKey() && !Kk.IsMouseButton() && !Kk.IsAxis1D() && !Kk.IsAxis2D() && !Kk.IsAxis3D() && PC->WasInputKeyJustPressed(Kk)) { Menu->FinishRebind(Kk); break; }
+		}
 		if (!bGarage && (Menu->Screen == FDustlineMenu::EScreen::Main || Menu->Screen == FDustlineMenu::EScreen::Pause))   // teclado y mando en menús
 		{
 			if (Pressed(EKeys::Down, EKeys::Gamepad_DPad_Down) || PC->WasInputKeyJustPressed(EKeys::S)) Menu->Nav(1);
@@ -1640,13 +1661,13 @@ void ADustlineCar::Tick(float DeltaTime)
 			else if (Menu->Screen == FDustlineMenu::EScreen::Main && Pressed(EKeys::Left, EKeys::Gamepad_DPad_Left)) Menu->StepCar(-1);
 			else if (Menu->Screen == FDustlineMenu::EScreen::Main && Pressed(EKeys::Right, EKeys::Gamepad_DPad_Right)) Menu->StepCar(1);
 		}
-		else if (!bGarage && Menu->Screen == FDustlineMenu::EScreen::Settings)   // pestañas de ajustes: Q/E, flechas o gatillos superiores
+		else if (!bGarage && Menu->Screen == FDustlineMenu::EScreen::Settings && Menu->Rebind < 0)   // pestañas de ajustes: Q/E, flechas o gatillos superiores
 		{
 			if (Pressed(EKeys::Right, EKeys::Gamepad_RightShoulder) || PC->WasInputKeyJustPressed(EKeys::E)) Menu->StepPage(1);
 			else if (Pressed(EKeys::Left, EKeys::Gamepad_LeftShoulder) || PC->WasInputKeyJustPressed(EKeys::Q)) Menu->StepPage(-1);
 		}
 	}
-	else if (PC && PC->WasInputKeyJustPressed(EKeys::G)) ToggleGarage();
+	else if (PC && PC->WasInputKeyJustPressed(DustlineKeys::Get(DustlineKeys::Garage))) ToggleGarage();
 	if (FParse::Param(FCommandLine::Get(), TEXT("uidemo"))) UiDemo();
 	if (FParse::Param(FCommandLine::Get(), TEXT("wheeltest"))) WheelTest();
 	if (FParse::Param(FCommandLine::Get(), TEXT("enginetest"))) EngineTest();

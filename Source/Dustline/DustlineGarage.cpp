@@ -222,24 +222,40 @@ TArray<FPart> MakeParts(int32 Cat, const FDustlineModel& M)
 
 static TWeakPtr<DUI::SAppear> GGarageRoot;
 
+static TFunction<void(int32)> GGarageSetTab; static TSharedPtr<int32> GGarageTab; static TSharedPtr<FLinearColor> GGarageCommitted;
+void ADustlineCar::GarageTabKey(int32 Idx, int32 Delta)
+{
+	if (!GGarageSetTab || !GGarageTab.IsValid()) return;
+	const int32 N = (int32)UE_ARRAY_COUNT(GCatNames);
+	GGarageSetTab(FMath::Clamp(Idx >= 0 ? Idx : (*GGarageTab + Delta + N) % N, 0, N - 1));
+}
+
 TSharedRef<SWidget> ADustlineCar::BuildGarageWidget()
 {
 	using namespace DUI;
 	ADustlineCar* Car = this;
 	FDustlineSettings* St = &FDustlineSettings::Get();
 	TSharedRef<int32> Tab = MakeShared<int32>(0);
+	TSharedRef<TSharedPtr<FPart>> Hover = MakeShared<TSharedPtr<FPart>>();   // pieza bajo el cursor: las cifras muestran cómo quedaría
+	TSharedRef<FLinearColor> Committed = MakeShared<FLinearColor>(Car->Setup.Paint);   // color elegido (la vista previa al pasar el ratón no lo cambia)
 	TSharedRef<TSharedPtr<SBox>> Holder = MakeShared<TSharedPtr<SBox>>();
 
 	// ---- cifras: valor animado, aviso de color al cambiar, barra con marca del valor de serie
 	struct FTileState { float Shown = 0.f, Last = 0.f, Flash = 0.f; bool bInit = false; };
-	auto Tile = [Car](const FString& Caption, TFunction<float()> Target, TFunction<FString(float)> Fmt, TFunction<float(const FGarageStats&)> Norm, bool bHigherBetter) -> TSharedRef<SWidget>
+	auto Tile = [Car, Hover](const FString& Caption, TFunction<float(const FGarageStats&)> Raw, TFunction<FString(float)> Fmt, TFunction<float(const FGarageStats&)> Norm, bool bHigherBetter) -> TSharedRef<SWidget>
 	{
+		TFunction<float()> Target = [Car, Raw]() { return Raw(Car->GarageStats()); };
+		auto Preview = [Car, Hover, Raw](float& Out) -> bool { if (!Hover->IsValid() || (*Hover)->Match(Car->Setup)) return false; FDustlineSetup Cand = Car->Setup; (*Hover)->Apply(Cand); Out = Raw(Car->StatsFor(Cand)); return !FMath::IsNearlyEqual(Out, Raw(Car->GarageStats()), 0.4f); };
 		TSharedRef<FTileState> S = MakeShared<FTileState>();
 		auto FlashColor = [S](const FLinearColor& Base) { const float F = S->Flash; return FMath::Lerp(Base, F > 0.f ? Green() : Orange(), FMath::Clamp(FMath::Abs(F), 0.f, 1.f)); };
 		auto Val = [Car, Norm](bool bStock) { const FGarageStats G = bStock ? Car->StatsFor(StockSetup(Car->Setup.Model)) : Car->GarageStats(); return Norm(G); };
 		return SNew(SBorder).BorderImage(Box(Card(), 4.f, Hair(), 1.f)).Padding(FMargin(14, 6, 14, 9))
 			[ SNew(SVerticalBox)
-				+ SVerticalBox::Slot().AutoHeight()[ Text(Up(Caption), 16.f, Label2(), 2) ]
+				+ SVerticalBox::Slot().AutoHeight()[ SNew(SHorizontalBox)
+						+ SHorizontalBox::Slot().FillWidth(1.f)[ Text(Up(Caption), 16.f, Label2(), 2) ]
+						+ SHorizontalBox::Slot().AutoWidth()[ SNew(STextBlock).Font(Font(18.f, 1)).Visibility_Lambda([Preview]() { float V; return Preview(V) ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+							.ColorAndOpacity_Lambda([Preview, Raw, Car, bHigherBetter]() { float V; if (!Preview(V)) return FSlateColor(Label()); return (V > Raw(Car->GarageStats())) == bHigherBetter ? FSlateColor(Green()) : FSlateColor(Orange()); })
+							.Text_Lambda([Preview, Fmt]() { float V; return Preview(V) ? FText::FromString(FString::Printf(TEXT("\u2192 %s"), *Fmt(V))) : FText(); }) ] ]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 1, 0, 0)[ SNew(STextBlock).Font(Font(32.f, 1))
 					.ColorAndOpacity_Lambda([FlashColor]() { return FlashColor(Label()); })
 					.Text_Lambda([S, Target, Fmt, bHigherBetter]()
@@ -274,7 +290,7 @@ TSharedRef<SWidget> ADustlineCar::BuildGarageWidget()
 				TFunction<FLinearColor()>([=]() { return Good() ? Green() : (Kind == 2 ? Orange() : Red()); }),
 				TFunction<FLinearColor()>([=]() { FLinearColor C = Good() ? Green() : (Kind == 2 ? Orange() : Red()); C.A = 0.16f; return C; }), 16.f) ];
 	};
-	auto PartCard = [Car, DeltaChip, DeltaShown](const FPart& P) -> TSharedRef<SWidget>
+	auto PartCard = [Car, DeltaChip, DeltaShown, Hover](const FPart& P) -> TSharedRef<SWidget>
 	{
 		TSharedPtr<SButton> Btn; TSharedPtr<float> Sel = MakeShared<float>(0.f); TSharedRef<bool> Hov = MakeShared<bool>(false);
 		TSharedRef<SWidget> Chips = SNew(SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(6, 6))
@@ -283,8 +299,8 @@ TSharedRef<SWidget> ADustlineCar::BuildGarageWidget()
 				[ Chip(FText::FromString(TEXT("INSTALADO")), []() { return FLinearColor::Black; }, []() { return Accent(); }, 16.f) ] ]
 			+ SWrapBox::Slot()[ DeltaChip(P, 0) ] + SWrapBox::Slot()[ DeltaChip(P, 1) ] + SWrapBox::Slot()[ DeltaChip(P, 2) ];
 		SAssignNew(Btn, SButton).ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder")).ContentPadding(FMargin(0))
-			.OnHovered(FSimpleDelegate::CreateLambda([Hov]() { *Hov = true; DustlineUiSfx(EDustlineUi::Hover); }))
-			.OnUnhovered(FSimpleDelegate::CreateLambda([Hov]() { *Hov = false; }))
+			.OnHovered(FSimpleDelegate::CreateLambda([Hov, Hover, P]() { *Hov = true; *Hover = MakeShared<FPart>(P); DustlineUiSfx(EDustlineUi::Hover); }))
+			.OnUnhovered(FSimpleDelegate::CreateLambda([Hov, Hover, P]() { *Hov = false; if (Hover->IsValid() && (*Hover)->Name == P.Name) Hover->Reset(); }))
 			.OnClicked(FOnClicked::CreateLambda([Car, P]()
 			{
 				if (P.Match(Car->Setup)) return FReply::Handled();
@@ -309,7 +325,7 @@ TSharedRef<SWidget> ADustlineCar::BuildGarageWidget()
 
 	// contenido de cada pestaña (Dir: sentido del cambio, para que el contenido entre desde el lado correcto)
 	TSharedRef<TSharedPtr<SScrollBox>> Scroller = MakeShared<TSharedPtr<SScrollBox>>();
-	auto BuildTab = [Car, PartCard, Scroller](int32 T, float Dir) -> TSharedRef<SWidget>
+	auto BuildTab = [Car, PartCard, Scroller, Committed](int32 T, float Dir) -> TSharedRef<SWidget>
 	{
 		*Scroller = nullptr;
 		TSharedRef<SVerticalBox> V = SNew(SVerticalBox);
@@ -343,18 +359,18 @@ TSharedRef<SWidget> ADustlineCar::BuildGarageWidget()
 				[ SNew(SAppear).Rise(8.f).Delay(0.035f * SwI++)
 					[ SNew(SLift).Amount(0.10f)
 						[ SNew(SButton).ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder")).ContentPadding(FMargin(0))
-							.OnHovered(FSimpleDelegate::CreateLambda([Hovered, PName]() { *Hovered = PName; DustlineUiSfx(EDustlineUi::Hover); }))
-							.OnUnhovered(FSimpleDelegate::CreateLambda([Hovered, PName]() { if (*Hovered == PName) Hovered->Reset(); }))
-							.OnClicked(FOnClicked::CreateLambda([Car, C]()
+							.OnHovered(FSimpleDelegate::CreateLambda([Hovered, PName, Car, C]() { *Hovered = PName; DustlineUiSfx(EDustlineUi::Hover); Car->Setup.Paint = C; Car->MarkSetupDirty(); }))   // vista previa en el coche
+							.OnUnhovered(FSimpleDelegate::CreateLambda([Hovered, PName, Car, Committed]() { if (*Hovered == PName) { Hovered->Reset(); Car->Setup.Paint = *Committed; Car->MarkSetupDirty(); } }))
+							.OnClicked(FOnClicked::CreateLambda([Car, C, Committed]()
 							{
-								if (FLinearColor::Dist(Car->Setup.Paint, C) < 0.02f) return FReply::Handled();
+								if (FLinearColor::Dist(*Committed, C) < 0.02f) return FReply::Handled();
 								DustlineUiSfx(EDustlineUi::Click);
-								Car->Setup.Paint = C; Car->MarkSetupDirty(); Car->SaveSetupToDisk(); return FReply::Handled();
+								*Committed = C; Car->Setup.Paint = C; Car->MarkSetupDirty(); Car->SaveSetupToDisk(); return FReply::Handled();
 							}))
 							[ SNew(SSkew)[ SNew(SBox).WidthOverride(58.f).HeightOverride(70.f)
 								[ SNew(SOverlay)
 									+ SOverlay::Slot().Padding(4)[ SNew(SBorder).BorderImage(Box(Opaque, 4.f, Col(255, 255, 255, 0.22f), 1.f)) ]
-									+ SOverlay::Slot()[ SNew(SFader).Pop(true).PopFrom(0.85f).Out(Ring).Target_Lambda([Car, C]() { return FLinearColor::Dist(Car->Setup.Paint, C) < 0.02f ? 1.f : 0.f; })
+									+ SOverlay::Slot()[ SNew(SFader).Pop(true).PopFrom(0.85f).Out(Ring).Target_Lambda([Committed, C]() { return FLinearColor::Dist(*Committed, C) < 0.02f ? 1.f : 0.f; })
 										[ SNew(SBorder).Visibility(EVisibility::HitTestInvisible).BorderImage_Lambda([Ring]() { const float A = FMath::RoundToFloat(FMath::Clamp(*Ring, 0.f, 1.f) * 10.f) / 10.f; return A <= 0.f ? Box(DUI::Clear(), 4.f) : Box(DUI::Clear(), 4.f, Col(255, 255, 255, A), 3.f); }) ] ] ] ] ] ] ] ];
 			}
 			V->AddSlot().AutoHeight().Padding(4, 8, 0, 0)[ Text(TEXT("COLOR DE LA CARROCERÍA"), 18.f, Label2(), 2, true) ];
@@ -372,16 +388,17 @@ TSharedRef<SWidget> ADustlineCar::BuildGarageWidget()
 		*Scroller = Sc;
 		return Sc.ToSharedRef();
 	};
-	auto SetTab = [Car, Tab, Holder, BuildTab](int32 T)
+	auto SetTab = [Car, Tab, Holder, BuildTab, Hover, Committed](int32 T)
 	{
 		if (*Tab == T) return;
 		DustlineUiSfx(EDustlineUi::Tick);
 		const float Dir = T > *Tab ? 1.f : -1.f;
-		*Tab = T;
+		*Tab = T; Hover->Reset(); if (Car->Setup.Paint != *Committed) { Car->Setup.Paint = *Committed; Car->MarkSetupDirty(); }
 		static const int32 Focus[] = { 1, 1, 2, 2, 3, 3, 0, 0, 4, 6, 7, 0, 0, 2 };
 		Car->GarageFocus = Focus[T]; Car->SetXRay(T == 0 || T == 1 || T == 4);
 		if (Holder->IsValid()) (*Holder)->SetContent(BuildTab(T, Dir));
 	};
+	GGarageSetTab = SetTab; GGarageTab = Tab; GGarageCommitted = Committed;
 	SAssignNew(*Holder, SBox)[ BuildTab(0, 0.f) ];
 	Car->GarageFocus = 1; Car->SetXRay(true);
 
@@ -404,18 +421,25 @@ TSharedRef<SWidget> ADustlineCar::BuildGarageWidget()
 
 	TSharedRef<SWidget> Stats = SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight()[ SNew(SHorizontalBox)
-			+ SHorizontalBox::Slot().FillWidth(1.f).Padding(0, 0, 6, 0)[ Tile(TEXT("Potencia"), [Car]() { return Car->GarageStats().PeakHP; }, [](float V) { return FString::Printf(TEXT("%.0f CV"), V); },
+			+ SHorizontalBox::Slot().FillWidth(1.f).Padding(0, 0, 6, 0)[ Tile(TEXT("Potencia"), [](const FGarageStats& G) { return G.PeakHP; }, [](float V) { return FString::Printf(TEXT("%.0f CV"), V); },
 				[](const FGarageStats& G) { return G.PeakHP / 900.f; }, true) ]
-			+ SHorizontalBox::Slot().FillWidth(1.f).Padding(6, 0, 0, 0)[ Tile(TEXT("Peso"), [Car]() { return Car->GarageStats().Mass; }, [](float V) { return FString::Printf(TEXT("%.0f kg"), V); },
+			+ SHorizontalBox::Slot().FillWidth(1.f).Padding(6, 0, 0, 0)[ Tile(TEXT("Peso"), [](const FGarageStats& G) { return G.Mass; }, [](float V) { return FString::Printf(TEXT("%.0f kg"), V); },
 				[](const FGarageStats& G) { return G.Mass / 3200.f; }, false) ] ]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 6, 0, 0)[ SNew(SHorizontalBox)
-			+ SHorizontalBox::Slot().FillWidth(1.f).Padding(0, 0, 6, 0)[ Tile(TEXT("Velocidad máxima"), [Car, St]() { const float V2 = Car->GarageStats().VMaxKmh; return St->Units == 1 ? V2 * 0.621371f : V2; }, [St](float V) { return St->Units == 1 ? FString::Printf(TEXT("%.0f mph"), V) : FString::Printf(TEXT("%.0f km/h"), V); },
+			+ SHorizontalBox::Slot().FillWidth(1.f).Padding(0, 0, 6, 0)[ Tile(TEXT("Velocidad máxima"), [St](const FGarageStats& G) { return St->Units == 1 ? G.VMaxKmh * 0.621371f : G.VMaxKmh; }, [St](float V) { return St->Units == 1 ? FString::Printf(TEXT("%.0f mph"), V) : FString::Printf(TEXT("%.0f km/h"), V); },
 				[](const FGarageStats& G) { return G.VMaxKmh / 300.f; }, true) ]
-			+ SHorizontalBox::Slot().FillWidth(1.f).Padding(6, 0, 0, 0)[ Tile(TEXT("Altura libre"), [Car]() { return Car->GarageStats().Clearance; }, [](float V) { return FString::Printf(TEXT("%.0f cm"), V); },
+			+ SHorizontalBox::Slot().FillWidth(1.f).Padding(6, 0, 0, 0)[ Tile(TEXT("Altura libre"), [](const FGarageStats& G) { return G.Clearance; }, [](float V) { return FString::Printf(TEXT("%.0f cm"), V); },
 				[](const FGarageStats& G) { return G.Clearance / 70.f; }, true) ] ];
 
 	TSharedRef<SWidget> Footer = SNew(SHorizontalBox)
-		+ SHorizontalBox::Slot().FillWidth(1.f)[ Button(TEXT("Restaurar coche de serie"), [Car, Tab, SetTab]() { const int32 m = Car->Setup.Model; Car->Setup = StockSetup(m); Car->MarkSetupDirty(); Car->SaveSetupToDisk(); }, EBtn::Secondary, 0.f, 18.f) ];
+		+ SHorizontalBox::Slot().FillWidth(1.f).Padding(0, 0, 8, 0)[ Button(TEXT("Restaurar categoría"), [Car, Tab, Committed]()
+			{
+				const FDustlineSetup Stock = StockSetup(Car->Setup.Model);
+				if (*Tab == CatPaint) { Car->Setup.Paint = Stock.Paint; *Committed = Stock.Paint; }
+				else for (const FPart& P : MakeParts(*Tab, GetModel(Car->Setup.Model))) if (P.Match(Stock)) P.Apply(Car->Setup);   // cada grupo de piezas vuelve a su opción de serie
+				Car->MarkSetupDirty(); Car->SaveSetupToDisk(); DustlineUiSfx(EDustlineUi::Repair);
+			}, EBtn::Secondary, 0.f, 18.f) ]
+		+ SHorizontalBox::Slot().FillWidth(1.f)[ Button(TEXT("Restaurar coche de serie"), [Car, Tab, Committed]() { const int32 m = Car->Setup.Model; Car->Setup = StockSetup(m); *Committed = Car->Setup.Paint; Car->MarkSetupDirty(); Car->SaveSetupToDisk(); }, EBtn::Secondary, 0.f, 18.f) ];
 
 	auto Rise = [](TSharedRef<SWidget> W, float Delay) -> TSharedRef<SWidget> { return SNew(SAppear).Rise(14.f).Delay(Delay)[ W ]; };
 
@@ -434,7 +458,9 @@ TSharedRef<SWidget> ADustlineCar::BuildGarageWidget()
 			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[ KeyCap(TEXT("←"), 17.f) ] + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(4, 0, 0, 0)[ KeyCap(TEXT("→"), 17.f) ]
 			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(10, 0, 18, 0)[ Text(TEXT("O ARRASTRA PARA GIRAR"), 17.f, Label2(), 2) ]
 			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[ KeyCap(TEXT("↑"), 17.f) ] + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(4, 0, 0, 0)[ KeyCap(TEXT("↓"), 17.f) ]
-			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(10, 0, 0, 0)[ Text(TEXT("ACERCAR"), 17.f, Label2(), 2) ], 26.f, FMargin(18, 12)) ];
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(10, 0, 18, 0)[ Text(TEXT("ACERCAR"), 17.f, Label2(), 2) ]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[ KeyCap(TEXT("1-9"), 17.f) ] + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(4, 0, 0, 0)[ KeyCap(TEXT("Q"), 17.f) ] + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(4, 0, 0, 0)[ KeyCap(TEXT("E"), 17.f) ]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(10, 0, 0, 0)[ Text(TEXT("CATEGORÍA"), 17.f, Label2(), 2) ], 26.f, FMargin(18, 12)) ];
 
 	// carrusel de piezas (abajo, a la izquierda del panel): título de la categoría, flechas y tarjetas
 	auto Scroll = [Scroller](float D) { if (TSharedPtr<SScrollBox> S = *Scroller) S->SetScrollOffset(FMath::Max(0.f, S->GetScrollOffset() + D)); DustlineUiSfx(EDustlineUi::Tick); };
@@ -470,6 +496,8 @@ void ADustlineCar::CloseGarage()
 {
 	if (!bGarage) return;
 	bGarage = false;
+	if (GGarageCommitted.IsValid() && Setup.Paint != *GGarageCommitted) { Setup.Paint = *GGarageCommitted; MarkSetupDirty(); }   // si se cierra con el cursor sobre una muestra de color
+	GGarageSetTab = nullptr; GGarageTab.Reset(); GGarageCommitted.Reset();
 	if (GEngine && GEngine->GameViewport && GarageWidget.IsValid())
 	{
 		// el panel se retira con su animación y se quita de la pantalla cuando termina

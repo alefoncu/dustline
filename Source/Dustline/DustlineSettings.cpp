@@ -8,6 +8,7 @@
 #include "JsonObjectConverter.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "InputCoreTypes.h"
 
 FDustlineSettings& FDustlineSettings::Get()
 {
@@ -32,6 +33,41 @@ void FDustlineSettings::ApplyGlobal() const
 {
 	if (IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenPercentage"))) V->Set(RenderScale, ECVF_SetByGameSetting);
 	if (IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(TEXT("r.AntiAliasingMethod"))) V->Set(Aa == 1 ? 4 : 1, ECVF_SetByGameSetting);
+}
+
+namespace DustlineKeys
+{
+	static const TCHAR* GId[Count] = { TEXT("Accel"), TEXT("Brake"), TEXT("Left"), TEXT("Right"), TEXT("Hand"), TEXT("Boost"), TEXT("Reset"), TEXT("Camera"), TEXT("Diff"), TEXT("Low"), TEXT("ShiftUp"), TEXT("ShiftDown"), TEXT("Tire"), TEXT("Winch"), TEXT("WinchIn"), TEXT("WinchOut"), TEXT("Garage"), TEXT("Map"), TEXT("HideHud") };
+	static const TCHAR* GName[Count] = { TEXT("Acelerar"), TEXT("Frenar y marcha atrás"), TEXT("Girar a la izquierda"), TEXT("Girar a la derecha"), TEXT("Freno de mano"), TEXT("Turbo"), TEXT("Enderezar (mantener: campamento)"), TEXT("Cambiar de cámara"), TEXT("Bloquear diferenciales"), TEXT("Reductora (parado o muy despacio)"), TEXT("Cambio manual: subir"), TEXT("Cambio manual: bajar"), TEXT("Presión de neumáticos"), TEXT("Cabrestante: enganchar o soltar"), TEXT("Cabrestante: recoger cable"), TEXT("Cabrestante: soltar cable"), TEXT("Taller"), TEXT("Mapa"), TEXT("Ocultar interfaz (modo foto)") };
+	FKey Default(int32 A)
+	{
+		const FKey D[Count] = { EKeys::W, EKeys::S, EKeys::A, EKeys::D, EKeys::SpaceBar, EKeys::LeftShift, EKeys::R, EKeys::C, EKeys::B, EKeys::L, EKeys::E, EKeys::Q, EKeys::T, EKeys::F, EKeys::V, EKeys::X, EKeys::G, EKeys::M, EKeys::H };
+		return D[FMath::Clamp(A, 0, (int32)Count - 1)];
+	}
+	FKey Get(int32 A)
+	{
+		if (A < 0 || A >= Count) return EKeys::Invalid;
+		if (const FString* V = FDustlineSettings::Get().Keys.Find(GId[A])) { const FKey K(**V); if (K.IsValid()) return K; }
+		return Default(A);
+	}
+	FString Name(int32 A) { return A >= 0 && A < Count ? FString(GName[A]) : FString(); }
+	FString Label(const FKey& K)
+	{
+		if (K == EKeys::SpaceBar) return TEXT("Espacio"); if (K == EKeys::LeftShift) return TEXT("Mayús"); if (K == EKeys::RightShift) return TEXT("Mayús der.");
+		if (K == EKeys::LeftControl || K == EKeys::RightControl) return TEXT("Ctrl"); if (K == EKeys::LeftAlt || K == EKeys::RightAlt) return TEXT("Opción");
+		if (K == EKeys::Tab) return TEXT("Tab"); if (K == EKeys::Enter) return TEXT("Intro"); if (K == EKeys::BackSpace) return TEXT("Borrar");
+		if (K == EKeys::Up) return TEXT("↑"); if (K == EKeys::Down) return TEXT("↓"); if (K == EKeys::Left) return TEXT("←"); if (K == EKeys::Right) return TEXT("→");
+		return K.GetDisplayName(false).ToString();
+	}
+	FString Label(int32 A) { return Label(Get(A)); }
+	void Set(int32 A, const FKey& K)
+	{
+		if (A < 0 || A >= Count || !K.IsValid()) return;
+		FDustlineSettings& S = FDustlineSettings::Get(); const FKey Old = Get(A);
+		for (int32 B = 0; B < Count; ++B) if (B != A && Get(B) == K) S.Keys.Add(GId[B], Old.ToString());   // intercambian
+		S.Keys.Add(GId[A], K.ToString()); S.Save();
+	}
+	void ResetAll() { FDustlineSettings& S = FDustlineSettings::Get(); S.Keys.Empty(); S.Save(); }
 }
 
 namespace DustlineGfx

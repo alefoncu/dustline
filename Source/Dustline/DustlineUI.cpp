@@ -354,7 +354,7 @@ TSharedRef<SWidget> Button(const FString& Caption, TFunction<void()> OnClick, EB
 	const FString Shown = Kind == EBtn::Round ? Caption : Up(Caption);
 	TSharedRef<SWidget> B = SNew(SButton).ButtonStyle(&StyleFor(Kind)).ContentPadding(Pad).HAlign(HAlign_Center).VAlign(VAlign_Center)
 		.OnHovered(FSimpleDelegate::CreateLambda([]() { DustlineUiSfx(EDustlineUi::Hover); }))
-		.OnClicked(FOnClicked::CreateLambda([OnClick]() { DustlineUiSfx(EDustlineUi::Click); OnClick(); return FReply::Handled(); }))
+		.OnClicked(FOnClicked::CreateLambda([OnClick, Caption]() { DustlineUiSfx(EDustlineUi::Click); OnClick(); return FReply::Handled(); }))
 		[ Text(Shown, Kind == EBtn::Round ? Size : Size + 3.f, Fg, Kind == EBtn::Round ? 2 : 1) ];
 	B->SetAccessibleBehavior(EAccessibleBehavior::Summary, FText::FromString(Caption), EAccessibleType::Main);   // VoiceOver lee el rótulo y las pruebas automáticas ven el botón
 	TSharedRef<SWidget> Lifted = SNew(SLift).Amount(0.04f)[ SNew(SSkew)[ B ] ];
