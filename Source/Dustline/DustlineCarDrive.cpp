@@ -544,7 +544,7 @@ void ADustlineCar::StepPhysics(float dt, float Throttle, float Steer, bool bHand
 		const float FW = EffFrontW(), KMul = 2.f * (i < 2 ? FW : 1.f - FW);   // muelles tarados para la carga de cada eje
 		// amortiguador asimétrico: blando al comprimir (absorbe el bache) y ~2,3 veces más duro al extender (no rebota)
 		static const float DcC = []{ float V = 1.0f; FParse::Value(FCommandLine::Get(), TEXT("adc="), V); return V; }(), DcR = []{ float V = 1.8f; FParse::Value(FCommandLine::Get(), TEXT("adr="), V); return V; }();   // pruebas: amortiguación en compresión / extensión
-		const float Cd = Sp.SpringC * FMath::Sqrt(KMul) * (vn < 0.f ? DcC : DcR);
+		const float Cd = Sp.SpringC * FMath::Sqrt(KMul) * (vn < 0.f ? DcC * FMath::Lerp(1.f, 0.75f, Arc) : DcR * FMath::Lerp(1.f, 0.62f, Arc));   // arcade: amortiguador más blando = la carrocería se mueve y rebota con el terreno
 		float fs = Sp.SpringK * KMul * c.Comp - Cd * vn;
 		// tope de goma progresivo en los últimos 10 cm (antes un golpe seco)
 		if (L < 0.1f) { const float q = (0.1f - Lc) / 0.1f; fs += Sp.SpringK * KMul * 0.6f * (0.1f - Lc) * (1.f + 8.f * q * q); }
@@ -571,7 +571,7 @@ void ADustlineCar::StepPhysics(float dt, float Throttle, float Steer, bool bHand
 	for (int32 ax = 0; ax < 2; ++ax)
 	{
 		FC& A = Cw[ax * 2]; FC& B = Cw[ax * 2 + 1];
-		const float Arb = Sp.Arb * 2.f * (ax == 0 ? H.ArbF : 1.f - H.ArbF) * ((A.C ? A.Comp : 0.f) - (B.C ? B.Comp : 0.f));
+		const float Arb = Sp.Arb * FMath::Lerp(1.f, 0.65f, Arc) * 2.f * (ax == 0 ? H.ArbF : 1.f - H.ArbF) * ((A.C ? A.Comp : 0.f) - (B.C ? B.Comp : 0.f));
 		if (A.C) A.Fs += Arb; if (B.C) B.Fs -= Arb;
 	}
 
@@ -720,7 +720,7 @@ void ADustlineCar::StepPhysics(float dt, float Throttle, float Steer, bool bHand
 	}
 
 	// ---------------- fuerzas sobre la carrocería ----------------
-	FVector F = FVector::ZeroVector, T = FVector::ZeroVector;
+	FVector F = FVector::ZeroVector, T = FVector::ZeroVector, FLongSum = FVector::ZeroVector, FLatSum = FVector::ZeroVector;
 	int32 bestW = -1; float bestLoad = -1.f;
 	for (int32 i = 0; i < 4; ++i)
 	{
@@ -741,6 +741,7 @@ void ADustlineCar::StepPhysics(float dt, float Throttle, float Steer, bool bHand
 		static const float PullK = []{ float V = 0.6f; FParse::Value(FCommandLine::Get(), TEXT("apull="), V); return V; }();
 		const float Nb = FMath::Max(c.Fs, -PullK * (float)mass * Gr * 0.25f);
 		const FVector Fv = c.N * Nb + c.Wf * Fx, Fl = c.Lat * Fy;
+		FLongSum += c.Wf * Fx; FLatSum += Fl;
 		F += Fv + Fl; T += FVector::CrossProduct(c.Rc, Fv) + FVector::CrossProduct(c.Rc + UpB * (ZCom / 100.f) * H.Rc, Fl);
 		if (N > bestLoad) { bestLoad = N; bestW = i; }
 	}
@@ -762,6 +763,9 @@ void ADustlineCar::StepPhysics(float dt, float Throttle, float Steer, bool bHand
 			const float RMaxA = 0.9f * Gr / FMath::Max(FMath::Abs(vLong), 3.f);
 			const float RRefA = FMath::Clamp(-vLong * FMath::Tan(SteerAngle) / WBase, -RMaxA, RMaxA);
 			const float RActA = FVector::DotProduct(AngVel, UpB);
+			// cabeceo y balanceo con presencia: la fuerza de las ruedas se aplica más abajo que el centro de masas, así al acelerar el
+			// coche se sienta, al frenar se hunde de morro y en curva se inclina hacia fuera
+			T += (FVector::CrossProduct(-UpB * 0.34f, FLongSum) + FVector::CrossProduct(-UpB * 0.18f, FLatSum)) * Gnd;
 			T -= UpB * ((RActA - RRefA) * (float)mass * 2.2f * Gnd * Smooth(1.5f, 6.f, FMath::Abs(vLong)));
 			const FVector Tgt = (FVector::UpVector * 0.5f + Nsum.GetSafeNormal() * 0.5f).GetSafeNormal();
 			const float Tilt = FMath::Acos(FMath::Clamp((float)FVector::DotProduct(UpB, FVector::UpVector), -1.f, 1.f));
