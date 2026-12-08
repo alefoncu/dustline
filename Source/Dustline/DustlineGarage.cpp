@@ -16,6 +16,7 @@
 #include "GameFramework/Actor.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
+#include "Widgets/Layout/SDPIScaler.h"
 #include "GameFramework/PlayerController.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Input/SSlider.h"
@@ -432,14 +433,14 @@ TSharedRef<SWidget> ADustlineCar::BuildGarageWidget()
 				[](const FGarageStats& G) { return G.Clearance / 70.f; }, true) ] ];
 
 	TSharedRef<SWidget> Footer = SNew(SHorizontalBox)
-		+ SHorizontalBox::Slot().FillWidth(1.f).Padding(0, 0, 8, 0)[ Button(TEXT("Restaurar categoría"), [Car, Tab, Committed]()
+		+ SHorizontalBox::Slot().FillWidth(1.f).Padding(0, 0, 8, 0)[ Button(TEXT("Categoría de serie"), [Car, Tab, Committed]()
 			{
 				const FDustlineSetup Stock = StockSetup(Car->Setup.Model);
 				if (*Tab == CatPaint) { Car->Setup.Paint = Stock.Paint; *Committed = Stock.Paint; }
 				else for (const FPart& P : MakeParts(*Tab, GetModel(Car->Setup.Model))) if (P.Match(Stock)) P.Apply(Car->Setup);   // cada grupo de piezas vuelve a su opción de serie
 				Car->MarkSetupDirty(); Car->SaveSetupToDisk(); DustlineUiSfx(EDustlineUi::Repair);
-			}, EBtn::Secondary, 0.f, 18.f) ]
-		+ SHorizontalBox::Slot().FillWidth(1.f)[ Button(TEXT("Restaurar coche de serie"), [Car, Tab, Committed]() { const int32 m = Car->Setup.Model; Car->Setup = StockSetup(m); *Committed = Car->Setup.Paint; Car->MarkSetupDirty(); Car->SaveSetupToDisk(); }, EBtn::Secondary, 0.f, 18.f) ];
+			}, EBtn::Secondary, 0.f, 15.f) ]
+		+ SHorizontalBox::Slot().FillWidth(1.f)[ Button(TEXT("Todo de serie"), [Car, Tab, Committed]() { const int32 m = Car->Setup.Model; Car->Setup = StockSetup(m); *Committed = Car->Setup.Paint; Car->MarkSetupDirty(); Car->SaveSetupToDisk(); }, EBtn::Secondary, 0.f, 15.f) ];
 
 	auto Rise = [](TSharedRef<SWidget> W, float Delay) -> TSharedRef<SWidget> { return SNew(SAppear).Rise(14.f).Delay(Delay)[ W ]; };
 
@@ -474,10 +475,21 @@ TSharedRef<SWidget> ADustlineCar::BuildGarageWidget()
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(10, 0, 0, 0)[ Button(TEXT(">"), [Scroll]() { Scroll(336.f); }, EBtn::Round, 0.f, 30.f) ] ]
 			+ SVerticalBox::Slot().AutoHeight()[ Holder->ToSharedRef() ] ];
 
-	return SNew(SOverlay)
+	// en ventanas pequeñas todo el taller se reduce en proporción (diseñado para ~1700x950)
+	auto FitScale = []() -> float
+	{
+		if (GEngine && GEngine->GameViewport && GEngine->GameViewport->GetGameViewportWidget().IsValid())
+		{
+			const FVector2D Z = GEngine->GameViewport->GetGameViewportWidget()->GetCachedGeometry().GetLocalSize();
+			if (Z.X > 100.f && Z.Y > 100.f) return FMath::Clamp(FMath::Min(Z.X / 1700.f, Z.Y / 950.f), 0.62f, 1.f);
+		}
+		return 1.f;
+	};
+	return SNew(SDPIScaler).DPIScale_Lambda(FitScale)
+	[ SNew(SOverlay)
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(FMargin(0, 28, 28, 0))[ Root ]
 		+ SOverlay::Slot().HAlign(HAlign_Fill).VAlign(VAlign_Bottom).Padding(FMargin(36, 0, 700, 30))[ Carousel ]
-		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(FMargin(36, 30, 0, 0))[ Hints ];
+		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(FMargin(36, 30, 0, 0))[ Hints ] ];
 }
 
 void ADustlineCar::OpenGarage(TFunction<void()> OnClose)
@@ -835,7 +847,7 @@ void ADustlineCar::SetGarageDof(float A)
 	const bool bOn = A > 0.002f;
 	P.bOverride_DepthOfFieldFstop = P.bOverride_DepthOfFieldFocalDistance = P.bOverride_DepthOfFieldSensorWidth = P.bOverride_DepthOfFieldMinFstop = P.bOverride_VignetteIntensity = bOn;
 	if (!bOn) return;
-	static const float Fst = [] { float f = 0.14f; FParse::Value(FCommandLine::Get(), TEXT("gdof="), f); return f; }();
+	static const float Fst = [] { float f = 0.4f; FParse::Value(FCommandLine::Get(), TEXT("gdof="), f); return f; }();
 	P.DepthOfFieldMinFstop = 0.1f; P.DepthOfFieldSensorWidth = 24.576f;
 	P.DepthOfFieldFstop = FMath::Lerp(48.f, Fst, A);
 	P.DepthOfFieldFocalDistance = FMath::Max(50.f, FVector::Dist(GarageCamPos, GarageCamTgt));
@@ -919,6 +931,21 @@ void ADustlineCar::UpdateGarageCamera(float Dt)
 		const FVector Axis = FVector::CrossProduct(Rel, FVector::UpVector).GetSafeNormal();
 		if (!Axis.IsNearlyZero()) Rel = FQuat(Axis, FMath::DegreesToRadians(-UserPitch)).RotateVector(Rel);
 		Pos = Tgt + Rel * UserZoom;
+	}
+	// el panel (derecha) y las tarjetas (abajo) tapan parte de la pantalla: se desplaza la vista para que el coche quede centrado en el hueco libre
+	if (bGarage && GEngine && GEngine->GameViewport && GEngine->GameViewport->GetGameViewportWidget().IsValid())
+	{
+		const FVector2D Z = GEngine->GameViewport->GetGameViewportWidget()->GetCachedGeometry().GetLocalSize();
+		if (Z.X > 100.f && Z.Y > 100.f)
+		{
+			const float Sc = FMath::Clamp(FMath::Min(Z.X / 1700.f, Z.Y / 950.f), 0.62f, 1.f);
+			const float Cx = (Z.X - 690.f * Sc) * 0.5f, Cy = (90.f * Sc + Z.Y - 380.f * Sc) * 0.5f;
+			const float NdcX = (Cx - Z.X * 0.5f) / (Z.X * 0.5f), NdcY = (Cy - Z.Y * 0.5f) / (Z.Y * 0.5f);
+			const float HalfW = FVector::Dist(Pos, Tgt) * FMath::Tan(FMath::DegreesToRadians(FDustlineSettings::Get().Fov * 0.5f)), HalfH = HalfW * Z.Y / Z.X;
+			const FVector Right = FVector::CrossProduct(FVector::UpVector, (Tgt - Pos).GetSafeNormal()).GetSafeNormal();
+			Pos -= Right * (NdcX * HalfW); Tgt -= Right * (NdcX * HalfW);
+			Pos.Z += NdcY * HalfH; Tgt.Z += NdcY * HalfH;
+		}
 	}
 	// nunca dentro del terreno: si el suelo sube más que la cámara, se levanta sobre él
 	{
