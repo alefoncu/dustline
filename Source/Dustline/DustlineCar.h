@@ -224,6 +224,8 @@ public:
 	void UpdateState(float Dt);
 	// ---- obstáculos del mundo (DustlineProps.cpp): ligeros con física que se empujan y sólidos que paran el coche ----
 	void UpdateProps(float Dt);
+	void UpdateTrailProps(const FVector& Pc);   // obstáculos a lo largo de las pistas (rocas, conos, barriles, bloques, troncos, rampas, carteles)
+	TMap<int32, TArray<TWeakObjectPtr<AActor>>> TrailPropActors;
 	bool TryPushLight(const FHitResult& Hit);
 	void RunScanTest(const FString& ScanK, float& Throttle, float& Steer);   // solo pruebas (-dscan=cliff|side)
 	TMap<int64, TArray<TWeakObjectPtr<AActor>>> PropCells; float PropTimer = 0.f;

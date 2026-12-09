@@ -7,6 +7,8 @@
 #include "Components/StaticMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Math/RandomStream.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 
 using namespace DustlineWorld;
 
@@ -53,6 +55,143 @@ static AStaticMeshActor* SpawnProp(UWorld* W, const TCHAR* Shape, const FVector&
 	return A;
 }
 
+namespace
+{
+	struct FTrailObs { FVector2D P; float Yaw; int32 Kind; int32 Seed; };
+	TArray<FTrailObs>& TrailObstacles()
+	{
+		static TArray<FTrailObs> Obs; static bool bBuilt = false;
+		if (bBuilt) return Obs;
+		bBuilt = true;
+		TArray<FString> Lines; FFileHelper::LoadFileToStringArray(Lines, *(FPaths::ProjectContentDir() / TEXT("Data") / TEXT("trails.txt")));
+		int32 Id = 0;
+		for (const FString& Ln : Lines)
+		{
+			TArray<FString> Pts; Ln.ParseIntoArray(Pts, TEXT(";"));
+			TArray<FVector2D> L;
+			for (const FString& Pt : Pts) { FString A, B; if (Pt.Split(TEXT(","), &A, &B)) L.Add(FVector2D(FCString::Atof(*A), FCString::Atof(*B))); }
+			if (L.Num() < 40) continue;
+			FRandomStream R(1234 + Id * 77);
+			double Acc = 0.0, Next = 6000.0 + R.FRand() * 2000.0;   // primer obstáculo a 60-80 m del campamento
+			double Total = 0.0; for (int32 i = 0; i + 1 < L.Num(); ++i) Total += FVector2D::Distance(L[i], L[i + 1]);
+			for (int32 i = 0; i + 1 < L.Num(); ++i)
+			{
+				const double Seg = FVector2D::Distance(L[i], L[i + 1]);
+				while (Acc + Seg >= Next)
+				{
+					const double T = (Next - Acc) / FMath::Max(Seg, 1.0);
+					const FVector2D Pt = FMath::Lerp(L[i], L[i + 1], (float)T), Dir = (L[i + 1] - L[i]).GetSafeNormal();
+					if (Next < Total - 6000.0)   // tampoco en los últimos 60 m (el punto de interés)
+					{
+						const int32 Kind = R.RandRange(0, 99) < 24 ? 0 : (R.RandRange(0, 99) < 25 ? 1 : (R.RandRange(0, 99) < 35 ? 2 : (R.RandRange(0, 99) < 45 ? 3 : (R.RandRange(0, 99) < 60 ? 4 : (R.RandRange(0, 99) < 60 ? 5 : 6)))));
+						Obs.Add({ Pt, FMath::RadiansToDegrees(FMath::Atan2(Dir.Y, Dir.X)), Kind, Id * 1000 + Obs.Num() });
+					}
+					Next += 3200.0 + R.FRand() * 3200.0;   // cada 32-64 m
+				}
+				Acc += Seg;
+			}
+			++Id;
+		}
+		UE_LOG(LogTemp, Display, TEXT("DUSTLINE obstaculos de pista: %d"), Obs.Num());
+		return Obs;
+	}
+	AStaticMeshActor* SpawnSolidMesh(UWorld* W, const TCHAR* Path, const FVector& Loc, const FRotator& Rot, float TargetH)
+	{
+		UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, Path); if (!M) return nullptr;
+		FActorSpawnParameters Sp; Sp.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		AStaticMeshActor* A = W->SpawnActor<AStaticMeshActor>(Loc, Rot, Sp); if (!A) return nullptr;
+		UStaticMeshComponent* C = A->GetStaticMeshComponent(); C->SetMobility(EComponentMobility::Movable); C->SetStaticMesh(M);
+		const float H = FMath::Max(M->GetBounds().BoxExtent.Z * 2.f, 1.f); const float S = TargetH / H;
+		C->SetWorldScale3D(FVector(S)); C->SetCollisionProfileName(TEXT("BlockAll")); A->Tags.Add(TEXT("DSolid")); A->SetActorEnableCollision(true);
+		A->SetActorLocation(Loc + FVector(0, 0, -M->GetBounds().Origin.Z * S + M->GetBounds().BoxExtent.Z * S * 0.82f));   // hundida un poco en el suelo
+		return A;
+	}
+}
+
+void ADustlineCar::UpdateTrailProps(const FVector& Pc)
+{
+	UWorld* W = GetWorld(); if (!W) return;
+	TArray<FTrailObs>& Obs = TrailObstacles();
+	// quitar los lejanos
+	for (auto It = TrailPropActors.CreateIterator(); It; ++It)
+	{
+		const FTrailObs& O = Obs[It.Key()];
+		if (FVector2D::DistSquared(O.P, FVector2D(Pc.X, Pc.Y)) > KeepR * KeepR) { for (TWeakObjectPtr<AActor>& A : It.Value()) if (A.IsValid()) A->Destroy(); It.RemoveCurrent(); }
+	}
+	int32 Made = 0;
+	for (int32 k = 0; k < Obs.Num() && Made < 2; ++k)
+	{
+		const FTrailObs& O = Obs[k];
+		if (TrailPropActors.Contains(k) || FVector2D::DistSquared(O.P, FVector2D(Pc.X, Pc.Y)) > SpawnR * SpawnR) continue;
+		float Lvl; FVector2D Flow; const float Zc = UDustlineTerrainLibrary::GetTerrainHeight(W, O.P.X, O.P.Y);
+		TArray<TWeakObjectPtr<AActor>>& List = TrailPropActors.Add(k); ++Made;
+		if (Zc < -1e8f || (WaterAt(O.P.X, O.P.Y, Lvl, Flow) && Lvl > Zc - 15.f)) continue;   // en vados no
+		FRandomStream R(O.Seed);
+		const float Yr = FMath::DegreesToRadians(O.Yaw);
+		const FVector Fw(FMath::Cos(Yr), FMath::Sin(Yr), 0.f), Sd(-Fw.Y, Fw.X, 0.f);
+		auto Pos = [&](float Along, float Lat) { return FVector2D(O.P.X + Fw.X * Along + Sd.X * Lat, O.P.Y + Fw.Y * Along + Sd.Y * Lat); };
+		auto ZAt = [&](const FVector2D& P) { const float G = UDustlineTerrainLibrary::GetTerrainHeight(W, P.X, P.Y); return G > -1e8f ? G : Zc; };
+		auto Add = [&](AStaticMeshActor* A) { if (A) List.Add(A); };
+		const float Side = R.FRand() < 0.5f ? -1.f : 1.f;
+		switch (O.Kind)
+		{
+		case 0: case 1:   // roca grande que tapa medio camino: hay que rodearla (se para en seco contra ella)
+		{
+			static const TCHAR* Rocks[] = { TEXT("/Game/Vegetation/boulder_01/boulder_01_1k.boulder_01_1k"), TEXT("/Game/Vegetation/stone_01/stone_01_1k.stone_01_1k"), TEXT("/Game/Vegetation/rock_07/rock_07_1k.rock_07_1k") };
+			const FVector2D P = Pos(0.f, Side * R.FRandRange(60.f, 160.f));
+			Add(SpawnSolidMesh(W, Rocks[R.RandRange(0, 2)], FVector(P.X, P.Y, ZAt(P)), FRotator(0.f, R.FRand() * 360.f, 0.f), R.FRandRange(140.f, 260.f)));
+			if (O.Kind == 1) { const FVector2D P2 = Pos(R.FRandRange(300.f, 500.f), -Side * R.FRandRange(60.f, 160.f)); Add(SpawnSolidMesh(W, Rocks[R.RandRange(0, 2)], FVector(P2.X, P2.Y, ZAt(P2)), FRotator(0.f, R.FRand() * 360.f, 0.f), R.FRandRange(120.f, 220.f))); }   // dos rocas alternas: chicane
+			break;
+		}
+		case 2:   // eslalon de conos naranjas
+		{
+			const int32 N = 5 + R.RandRange(0, 2);
+			for (int32 i = 0; i < N; ++i)
+			{
+				const FVector2D P = Pos(i * 380.f - 600.f, (i & 1) ? 140.f : -140.f);
+				Add(SpawnProp(W, TEXT("/Engine/BasicShapes/Cone.Cone"), FVector(P.X, P.Y, ZAt(P) + 36.f), FRotator::ZeroRotator, FVector(0.38f, 0.38f, 0.72f), FLinearColor(0.9f, 0.20f, 0.02f), 0.7f, 3.f, true));
+			}
+			break;
+		}
+		case 3:   // barriles rojos (ligeros: salen volando)
+		{
+			const int32 N = 3 + R.RandRange(0, 2);
+			for (int32 i = 0; i < N; ++i)
+			{
+				const FVector2D P = Pos(R.FRandRange(-100.f, 100.f), Side * 150.f + R.FRandRange(-110.f, 110.f));
+				Add(SpawnProp(W, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"), FVector(P.X, P.Y, ZAt(P) + 46.f), FRotator::ZeroRotator, FVector(0.58f, 0.58f, 0.90f), FLinearColor(0.60f, 0.03f, 0.02f), 0.55f, 22.f, true));
+			}
+			break;
+		}
+		case 4:   // bloques amarillos tipo jersey con un hueco para pasar
+		{
+			for (int32 i = 0; i < 2; ++i)
+			{
+				const FVector2D P = Pos(0.f, Side * (i ? 420.f : 140.f) * (i ? -1.f : 1.f) * 0.5f + (i ? -Side * 200.f : Side * 200.f));
+				Add(SpawnProp(W, TEXT("/Engine/BasicShapes/Cube.Cube"), FVector(P.X, P.Y, ZAt(P) + 42.f), FRotator(0.f, O.Yaw + 90.f + R.FRandRange(-12.f, 12.f), 0.f), FVector(0.9f, 2.2f, 0.85f), FLinearColor(0.85f, 0.62f, 0.02f), 0.9f, 0.f, false));
+			}
+			break;
+		}
+		case 5:   // tronco atravesado, corto: se puede rodear o subir con tracción
+		{
+			const FVector2D P = Pos(0.f, Side * 120.f); const float Th = R.FRandRange(0.4f, 0.7f);
+			Add(SpawnProp(W, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"), FVector(P.X, P.Y, ZAt(P) + Th * 50.f - 4.f), FRotator(90.f, O.Yaw + 90.f + R.FRandRange(-25.f, 25.f), 0.f), FVector(Th, Th, R.FRandRange(3.5f, 5.0f)), FLinearColor(0.14f, 0.08f, 0.04f), 0.97f, 0.f, false));
+			break;
+		}
+		default:   // rampa de tablones con cartel de aviso: se sube y se salta un poco
+		{
+			const FVector2D P = Pos(0.f, 0.f);
+			Add(SpawnProp(W, TEXT("/Engine/BasicShapes/Cube.Cube"), FVector(P.X, P.Y, ZAt(P) + 20.f), FRotator(-11.f, O.Yaw, 0.f), FVector(3.2f, 3.4f, 0.35f), FLinearColor(0.30f, 0.17f, 0.07f), 0.9f, 0.f, false));
+			const FVector2D Ps = Pos(-900.f, Side * 330.f);
+			Add(SpawnProp(W, TEXT("/Engine/BasicShapes/Cube.Cube"), FVector(Ps.X, Ps.Y, ZAt(Ps) + 70.f), FRotator(0.f, O.Yaw + 90.f, 0.f), FVector(0.06f, 0.06f, 1.4f), FLinearColor(0.15f, 0.15f, 0.15f), 0.8f, 0.f, false));
+			const FVector2D Pb = Pos(-900.f, Side * 330.f);
+			Add(SpawnProp(W, TEXT("/Engine/BasicShapes/Cube.Cube"), FVector(Pb.X, Pb.Y, ZAt(Pb) + 150.f), FRotator(0.f, O.Yaw + 90.f, 45.f), FVector(0.05f, 0.7f, 0.7f), FLinearColor(0.90f, 0.62f, 0.02f), 0.6f, 0.f, false));   // rombo amarillo de aviso
+			break;
+		}
+		}
+	}
+}
+
 void ADustlineCar::UpdateProps(float Dt)
 {
 	static const bool bOff = FParse::Param(FCommandLine::Get(), TEXT("noprops")) || FParse::Param(FCommandLine::Get(), TEXT("arena")) || FParse::Param(FCommandLine::Get(), TEXT("bodytest"));
@@ -62,6 +201,7 @@ void ADustlineCar::UpdateProps(float Dt)
 	PropTimer -= Dt; if (PropTimer > 0.f) return;
 	PropTimer = 0.4f;
 	const FVector Pc = GetActorLocation();
+	UpdateTrailProps(Pc);
 	// borrar lo lejano
 	for (auto It = PropCells.CreateIterator(); It; ++It)
 	{
