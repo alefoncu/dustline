@@ -1639,6 +1639,15 @@ void ADustlineCar::Tick(float DeltaTime)
 			FPlatformMisc::RequestExit(false);
 		}
 	}
+	if (FParse::Param(FCommandLine::Get(), TEXT("hudtest")) && !bGarage && Clock > 5.f)
+	{
+		// banco: fuerza todos los avisos del HUD a la vez; cambia de combinación cada 6 s
+		const int32 Ph = ((int32)((Clock - 5.f) / 6.f)) % 3;
+		WarnLevel = Ph == 1 ? 2 : 1; WarnText = Ph == 1 ? TEXT("Peligro de vuelco") : TEXT("Zona de barro"); WarnSub = TEXT("Mantén el ritmo y baja la presión de los neumáticos (T)");
+		StuckKind = Ph == 0 ? 0 : 1; bStalled = Ph == 2; bHydrolock = Ph == 1;
+		Damage[0] = 0.6f; Damage[2] = 0.4f;
+		if (Clock - ToastT > 3.f) { Toast = Ph == 2 ? TEXT("Cabrestante enganchado a 24 m  \u00B7  V recoger, X soltar cable, F soltar") : TEXT("Neumáticos: presión reducida (más agarre en blando, más flexión en duro)"); ToastT = Clock; }
+	}
 	if (FParse::Param(FCommandLine::Get(), TEXT("gtabs")))
 	{
 		// banco: abre el taller y pasa por las 14 pestañas, una cada 5 s
