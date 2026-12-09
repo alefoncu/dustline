@@ -1067,7 +1067,7 @@ TSharedRef<SWidget> FDustlineMenu::BuildHud()
 		.RenderTransform_Lambda([C]() { const float T = C ? C->Clock - C->ToastT : 9.f; const float U = FMath::Clamp(T / 0.35f, 0.f, 1.f); return TOptional<FSlateRenderTransform>(FSlateRenderTransform(FVector2f((1.f - U * (2.f - U)) * 220.f, 0.f))); })
 		[ SNew(SSkew)[ SNew(SHorizontalBox)
 			+ SHorizontalBox::Slot().AutoWidth()[ SNew(SBox).WidthOverride(9.f)[ SNew(SBorder).BorderImage(Box(Accent2(), 1.f)) ] ]
-			+ SHorizontalBox::Slot().AutoWidth()[ SNew(SBorder).BorderImage(Box(Col(12, 13, 16, 0.88f), 1.f)).Padding(FMargin(26, 9, 32, 12))[ SNew(STextBlock).Font(Font(40.f, 1)).ColorAndOpacity(Label()).Text_Lambda([C]() { return FText::FromString(C ? Up(C->Toast) : FString()); }) ] ] ] ];
+			+ SHorizontalBox::Slot().AutoWidth()[ SNew(SBorder).BorderImage(Box(Col(12, 13, 16, 0.88f), 1.f)).Padding(FMargin(20, 7, 26, 9))[ SNew(SBox).MaxDesiredWidth(480.f)[ SNew(STextBlock).Font(Font(24.f, 1)).AutoWrapText(true).ColorAndOpacity(Label()).Text_Lambda([C]() { return FText::FromString(C ? Up(C->Toast) : FString()); }) ] ] ] ] ];
 
 	// mapa a pantalla completa (M): relieve, agua y pistas, puntos de interés y el coche
 	static FSlateBrush MapBrush;

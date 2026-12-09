@@ -57,14 +57,16 @@ static AStaticMeshActor* SpawnProp(UWorld* W, const TCHAR* Shape, const FVector&
 
 namespace
 {
-	struct FTrailObs { FVector2D P; float Yaw; int32 Kind; int32 Seed; };
+	// Obstáculos de pista diseñados: composiciones con intención (puerta de rocas, chicane, jardín de rocas, paso estrecho, salto...),
+	// colocadas a lo largo de las pistas con aviso previo y más difíciles cuanto más lejos del campamento.
+	struct FTrailObs { FVector2D P; float Yaw; int32 Kind; int32 Seed; float Diff; };
 	TArray<FTrailObs>& TrailObstacles()
 	{
 		static TArray<FTrailObs> Obs; static bool bBuilt = false;
 		if (bBuilt) return Obs;
 		bBuilt = true;
 		TArray<FString> Lines; FFileHelper::LoadFileToStringArray(Lines, *(FPaths::ProjectContentDir() / TEXT("Data") / TEXT("trails.txt")));
-		int32 Id = 0;
+		int32 Id = 0; const FVector2D Camp(0, 0);
 		for (const FString& Ln : Lines)
 		{
 			TArray<FString> Pts; Ln.ParseIntoArray(Pts, TEXT(";"));
@@ -72,8 +74,9 @@ namespace
 			for (const FString& Pt : Pts) { FString A, B; if (Pt.Split(TEXT(","), &A, &B)) L.Add(FVector2D(FCString::Atof(*A), FCString::Atof(*B))); }
 			if (L.Num() < 40) continue;
 			FRandomStream R(1234 + Id * 77);
-			double Acc = 0.0, Next = 6000.0 + R.FRand() * 2000.0;   // primer obstáculo a 60-80 m del campamento
+			double Acc = 0.0, Next = 7000.0 + R.FRand() * 2000.0;   // la primera pieza a 70-90 m
 			double Total = 0.0; for (int32 i = 0; i + 1 < L.Num(); ++i) Total += FVector2D::Distance(L[i], L[i + 1]);
+			int32 Last = -1;
 			for (int32 i = 0; i + 1 < L.Num(); ++i)
 			{
 				const double Seg = FVector2D::Distance(L[i], L[i + 1]);
@@ -81,12 +84,14 @@ namespace
 				{
 					const double T = (Next - Acc) / FMath::Max(Seg, 1.0);
 					const FVector2D Pt = FMath::Lerp(L[i], L[i + 1], (float)T), Dir = (L[i + 1] - L[i]).GetSafeNormal();
-					if (Next < Total - 6000.0)   // tampoco en los últimos 60 m (el punto de interés)
+					if (Next < Total - 7000.0)
 					{
-						const int32 Kind = R.RandRange(0, 99) < 24 ? 0 : (R.RandRange(0, 99) < 25 ? 1 : (R.RandRange(0, 99) < 35 ? 2 : (R.RandRange(0, 99) < 45 ? 3 : (R.RandRange(0, 99) < 60 ? 4 : (R.RandRange(0, 99) < 60 ? 5 : 6)))));
-						Obs.Add({ Pt, FMath::RadiansToDegrees(FMath::Atan2(Dir.Y, Dir.X)), Kind, Id * 1000 + Obs.Num() });
+						const float Diff = FMath::Clamp((float)(Next / 100.0) / 500.f * 0.5f + (float)(Pt.Size() / 100.0) / 600.f * 0.5f, 0.f, 1.f);   // lejos de la pista y del campamento = más duro
+						int32 K; do { K = R.RandRange(0, 8); } while (K == Last || (Diff < 0.25f && (K == 2 || K == 8)));   // sin repetir y lo duro más lejos
+						Last = K;
+						Obs.Add({ Pt, FMath::RadiansToDegrees(FMath::Atan2(Dir.Y, Dir.X)), K, Id * 1000 + Obs.Num(), Diff });
 					}
-					Next += 3200.0 + R.FRand() * 3200.0;   // cada 32-64 m
+					Next += 5500.0 + R.FRand() * 3000.0;   // cada 55-85 m
 				}
 				Acc += Seg;
 			}
@@ -112,7 +117,6 @@ void ADustlineCar::UpdateTrailProps(const FVector& Pc)
 {
 	UWorld* W = GetWorld(); if (!W) return;
 	TArray<FTrailObs>& Obs = TrailObstacles();
-	// quitar los lejanos
 	for (auto It = TrailPropActors.CreateIterator(); It; ++It)
 	{
 		const FTrailObs& O = Obs[It.Key()];
@@ -129,63 +133,74 @@ void ADustlineCar::UpdateTrailProps(const FVector& Pc)
 		FRandomStream R(O.Seed);
 		const float Yr = FMath::DegreesToRadians(O.Yaw);
 		const FVector Fw(FMath::Cos(Yr), FMath::Sin(Yr), 0.f), Sd(-Fw.Y, Fw.X, 0.f);
-		auto Pos = [&](float Along, float Lat) { return FVector2D(O.P.X + Fw.X * Along + Sd.X * Lat, O.P.Y + Fw.Y * Along + Sd.Y * Lat); };
+		const float D = O.Diff;
+		auto Pos = [&](float AlongM, float LatM) { return FVector2D(O.P.X + Fw.X * AlongM * 100.f + Sd.X * LatM * 100.f, O.P.Y + Fw.Y * AlongM * 100.f + Sd.Y * LatM * 100.f); };
 		auto ZAt = [&](const FVector2D& P) { const float G = UDustlineTerrainLibrary::GetTerrainHeight(W, P.X, P.Y); return G > -1e8f ? G : Zc; };
 		auto Add = [&](AStaticMeshActor* A) { if (A) List.Add(A); };
+		static const TCHAR* Rocks[] = { TEXT("/Game/Vegetation/boulder_01/boulder_01_1k.boulder_01_1k"), TEXT("/Game/Vegetation/stone_01/stone_01_1k.stone_01_1k"), TEXT("/Game/Vegetation/rock_07/rock_07_1k.rock_07_1k") };
+		auto Rock = [&](float AlongM, float LatM, float HeightM) { const FVector2D P = Pos(AlongM, LatM); Add(SpawnSolidMesh(W, Rocks[R.RandRange(0, 2)], FVector(P.X, P.Y, ZAt(P)), FRotator(0.f, R.FRand() * 360.f, 0.f), HeightM * 100.f)); };
+		auto Cone = [&](float AlongM, float LatM) { const FVector2D P = Pos(AlongM, LatM); Add(SpawnProp(W, TEXT("/Engine/BasicShapes/Cone.Cone"), FVector(P.X, P.Y, ZAt(P) + 36.f), FRotator::ZeroRotator, FVector(0.38f, 0.38f, 0.72f), FLinearColor(0.9f, 0.20f, 0.02f), 0.7f, 3.f, true)); };
+		auto Barrel = [&](float AlongM, float LatM, bool bRed) { const FVector2D P = Pos(AlongM, LatM); Add(SpawnProp(W, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"), FVector(P.X, P.Y, ZAt(P) + 46.f), FRotator::ZeroRotator, FVector(0.58f, 0.58f, 0.90f), bRed ? FLinearColor(0.60f, 0.03f, 0.02f) : FLinearColor(0.02f, 0.10f, 0.45f), 0.55f, 22.f, true)); };
+		auto Block = [&](float AlongM, float LatM, float YawOff) { const FVector2D P = Pos(AlongM, LatM); Add(SpawnProp(W, TEXT("/Engine/BasicShapes/Cube.Cube"), FVector(P.X, P.Y, ZAt(P) + 42.f), FRotator(0.f, O.Yaw + 90.f + YawOff, 0.f), FVector(0.9f, 2.2f, 0.85f), FLinearColor(0.85f, 0.62f, 0.02f), 0.9f, 0.f, false)); };
+		auto Sign = [&](float AlongM, float LatM) {   // cartel de aviso: poste y rombo amarillo
+			const FVector2D P = Pos(AlongM, LatM);
+			Add(SpawnProp(W, TEXT("/Engine/BasicShapes/Cube.Cube"), FVector(P.X, P.Y, ZAt(P) + 90.f), FRotator(0.f, O.Yaw + 90.f, 0.f), FVector(0.06f, 0.06f, 1.8f), FLinearColor(0.15f, 0.15f, 0.15f), 0.8f, 0.f, false));
+			Add(SpawnProp(W, TEXT("/Engine/BasicShapes/Cube.Cube"), FVector(P.X, P.Y, ZAt(P) + 190.f), FRotator(0.f, O.Yaw + 90.f, 45.f), FVector(0.05f, 0.7f, 0.7f), FLinearColor(0.90f, 0.62f, 0.02f), 0.6f, 0.f, false)); };
 		const float Side = R.FRand() < 0.5f ? -1.f : 1.f;
+		Sign(-32.f, 4.2f);   // aviso previo, a la derecha, 32 m antes
 		switch (O.Kind)
 		{
-		case 0: case 1:   // roca grande que tapa medio camino: hay que rodearla (se para en seco contra ella)
+		case 0:   // PUERTA DE ROCAS: dos rocas grandes y un paso; más estrecho cuanto más difícil
 		{
-			static const TCHAR* Rocks[] = { TEXT("/Game/Vegetation/boulder_01/boulder_01_1k.boulder_01_1k"), TEXT("/Game/Vegetation/stone_01/stone_01_1k.stone_01_1k"), TEXT("/Game/Vegetation/rock_07/rock_07_1k.rock_07_1k") };
-			const FVector2D P = Pos(0.f, Side * R.FRandRange(60.f, 160.f));
-			Add(SpawnSolidMesh(W, Rocks[R.RandRange(0, 2)], FVector(P.X, P.Y, ZAt(P)), FRotator(0.f, R.FRand() * 360.f, 0.f), R.FRandRange(140.f, 260.f)));
-			if (O.Kind == 1) { const FVector2D P2 = Pos(R.FRandRange(300.f, 500.f), -Side * R.FRandRange(60.f, 160.f)); Add(SpawnSolidMesh(W, Rocks[R.RandRange(0, 2)], FVector(P2.X, P2.Y, ZAt(P2)), FRotator(0.f, R.FRand() * 360.f, 0.f), R.FRandRange(120.f, 220.f))); }   // dos rocas alternas: chicane
+			const float G = FMath::Lerp(3.4f, 2.5f, D);
+			Rock(0.f, -(G * 0.5f + 1.1f), R.FRandRange(1.9f, 2.5f)); Rock(R.FRandRange(-1.5f, 1.5f), (G * 0.5f + 1.1f), R.FRandRange(1.9f, 2.5f));
+			Rock(-3.f, -(G * 0.5f + 2.2f), 1.3f); Rock(3.f, (G * 0.5f + 2.2f), 1.3f);
 			break;
 		}
-		case 2:   // eslalon de conos naranjas
+		case 1:   // CHICANE DE ROCAS: tres rocas alternas a ambos lados cada 13 m
 		{
-			const int32 N = 5 + R.RandRange(0, 2);
-			for (int32 i = 0; i < N; ++i)
-			{
-				const FVector2D P = Pos(i * 380.f - 600.f, (i & 1) ? 140.f : -140.f);
-				Add(SpawnProp(W, TEXT("/Engine/BasicShapes/Cone.Cone"), FVector(P.X, P.Y, ZAt(P) + 36.f), FRotator::ZeroRotator, FVector(0.38f, 0.38f, 0.72f), FLinearColor(0.9f, 0.20f, 0.02f), 0.7f, 3.f, true));
-			}
+			for (int32 i = 0; i < 3; ++i) Rock(i * 13.f, ((i & 1) ? 1.f : -1.f) * Side * FMath::Lerp(1.5f, 2.1f, D), R.FRandRange(1.5f, 2.3f));
 			break;
 		}
-		case 3:   // barriles rojos (ligeros: salen volando)
+		case 2:   // JARDÍN DE ROCAS: 7-10 rocas medianas repartidas en 30 m, hay que buscar la línea
 		{
-			const int32 N = 3 + R.RandRange(0, 2);
-			for (int32 i = 0; i < N; ++i)
-			{
-				const FVector2D P = Pos(R.FRandRange(-100.f, 100.f), Side * 150.f + R.FRandRange(-110.f, 110.f));
-				Add(SpawnProp(W, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"), FVector(P.X, P.Y, ZAt(P) + 46.f), FRotator::ZeroRotator, FVector(0.58f, 0.58f, 0.90f), FLinearColor(0.60f, 0.03f, 0.02f), 0.55f, 22.f, true));
-			}
+			const int32 N = 7 + (int32)(D * 3.f);
+			for (int32 i = 0; i < N; ++i) Rock(-10.f + i * (30.f / N) + R.FRandRange(-1.f, 1.f), R.FRandRange(-3.2f, 3.2f), R.FRandRange(0.7f, 1.4f));
 			break;
 		}
-		case 4:   // bloques amarillos tipo jersey con un hueco para pasar
+		case 3:   // ESLALON DE CONOS: 8 conos alternos, 6 m entre ellos
 		{
-			for (int32 i = 0; i < 2; ++i)
-			{
-				const FVector2D P = Pos(0.f, Side * (i ? 420.f : 140.f) * (i ? -1.f : 1.f) * 0.5f + (i ? -Side * 200.f : Side * 200.f));
-				Add(SpawnProp(W, TEXT("/Engine/BasicShapes/Cube.Cube"), FVector(P.X, P.Y, ZAt(P) + 42.f), FRotator(0.f, O.Yaw + 90.f + R.FRandRange(-12.f, 12.f), 0.f), FVector(0.9f, 2.2f, 0.85f), FLinearColor(0.85f, 0.62f, 0.02f), 0.9f, 0.f, false));
-			}
+			for (int32 i = 0; i < 8; ++i) Cone(-14.f + i * 4.f, (i & 1) ? 1.6f : -1.6f);
 			break;
 		}
-		case 5:   // tronco atravesado, corto: se puede rodear o subir con tracción
+		case 4:   // MURO DE BARRILES: línea de barriles que cubre casi todo el ancho; un hueco, o se empuja de frente
 		{
-			const FVector2D P = Pos(0.f, Side * 120.f); const float Th = R.FRandRange(0.4f, 0.7f);
-			Add(SpawnProp(W, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"), FVector(P.X, P.Y, ZAt(P) + Th * 50.f - 4.f), FRotator(90.f, O.Yaw + 90.f + R.FRandRange(-25.f, 25.f), 0.f), FVector(Th, Th, R.FRandRange(3.5f, 5.0f)), FLinearColor(0.14f, 0.08f, 0.04f), 0.97f, 0.f, false));
+			const float Gap = R.FRandRange(-2.f, 2.f);
+			for (int32 i = -4; i <= 4; ++i) { const float Lat = i * 0.95f; if (FMath::Abs(Lat - Gap) < 1.6f) continue; Barrel(0.f, Lat, (i & 1) != 0); Barrel(1.2f, Lat + 0.4f, (i & 1) == 0); }
 			break;
 		}
-		default:   // rampa de tablones con cartel de aviso: se sube y se salta un poco
+		case 5:   // BLOQUES TIPO JERSEY en zigzag: tres bloques alternos cada 12 m
+		{
+			for (int32 i = 0; i < 3; ++i) Block(i * 12.f, ((i & 1) ? 1.f : -1.f) * Side * 2.0f, 0.f);
+			break;
+		}
+		case 6:   // TRONCO ATRAVESADO: de lado a lado, bajo (subible) y más grueso cuanto más duro
+		{
+			const float Th = FMath::Lerp(0.34f, 0.8f, D);
+			for (int32 i = 0; i < 2; ++i) { const FVector2D P = Pos(i * 4.f, -3.5f + i * 3.5f); Add(SpawnProp(W, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"), FVector(P.X, P.Y, ZAt(P) + Th * 50.f - 4.f), FRotator(90.f, O.Yaw + 90.f + R.FRandRange(-12.f, 12.f), 0.f), FVector(Th, Th, 4.5f), FLinearColor(0.14f, 0.08f, 0.04f), 0.97f, 0.f, false)); }
+			break;
+		}
+		case 7:   // SALTO: rampa de tablones larga, con conos a los lados
 		{
 			const FVector2D P = Pos(0.f, 0.f);
-			Add(SpawnProp(W, TEXT("/Engine/BasicShapes/Cube.Cube"), FVector(P.X, P.Y, ZAt(P) + 20.f), FRotator(-11.f, O.Yaw, 0.f), FVector(3.2f, 3.4f, 0.35f), FLinearColor(0.30f, 0.17f, 0.07f), 0.9f, 0.f, false));
-			const FVector2D Ps = Pos(-900.f, Side * 330.f);
-			Add(SpawnProp(W, TEXT("/Engine/BasicShapes/Cube.Cube"), FVector(Ps.X, Ps.Y, ZAt(Ps) + 70.f), FRotator(0.f, O.Yaw + 90.f, 0.f), FVector(0.06f, 0.06f, 1.4f), FLinearColor(0.15f, 0.15f, 0.15f), 0.8f, 0.f, false));
-			const FVector2D Pb = Pos(-900.f, Side * 330.f);
-			Add(SpawnProp(W, TEXT("/Engine/BasicShapes/Cube.Cube"), FVector(Pb.X, Pb.Y, ZAt(Pb) + 150.f), FRotator(0.f, O.Yaw + 90.f, 45.f), FVector(0.05f, 0.7f, 0.7f), FLinearColor(0.90f, 0.62f, 0.02f), 0.6f, 0.f, false));   // rombo amarillo de aviso
+			Add(SpawnProp(W, TEXT("/Engine/BasicShapes/Cube.Cube"), FVector(P.X, P.Y, ZAt(P) + 20.f), FRotator(-FMath::Lerp(9.f, 14.f, D), O.Yaw, 0.f), FVector(3.6f, 3.4f, 0.35f), FLinearColor(0.30f, 0.17f, 0.07f), 0.9f, 0.f, false));
+			for (int32 i = 0; i < 3; ++i) { Cone(-6.f + i * 4.f, -2.6f); Cone(-6.f + i * 4.f, 2.6f); }
+			break;
+		}
+		default:   // PASO ESTRECHO: dos hileras de bloques que forman un pasillo de ~3,6 m y 26 m
+		{
+			for (int32 i = 0; i < 5; ++i) { Block(-10.f + i * 5.f, 2.9f, 90.f); Block(-10.f + i * 5.f, -2.9f, 90.f); }
+			Rock(18.f, -Side * 1.6f, 1.8f);   // y una roca justo a la salida para obligar a corregir
 			break;
 		}
 		}
