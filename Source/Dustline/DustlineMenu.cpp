@@ -1117,7 +1117,11 @@ TSharedRef<SWidget> FDustlineMenu::BuildHud()
 			+ SOverlay::Slot()
 			[ SNew(SBorder).BorderImage(Box(DUI::Clear(), 0.f)).Padding(0).Visibility_Lambda([C, S]() { return S->bHUD && C && !C->bMapOpen ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; })
 				.ColorAndOpacity_Lambda([S]() { return FLinearColor(1.f, 1.f, 1.f, FMath::Clamp(S->HudOpacity / 100.f, 0.3f, 1.f)); })
-				[ SNew(SDPIScaler).DPIScale_Lambda([S]() { return FMath::Clamp(S->HudScale / 100.f, 0.6f, 1.5f); })
+				[ SNew(SDPIScaler).DPIScale_Lambda([S]() {
+					float Fit = 1.f;
+					if (GEngine && GEngine->GameViewport && GEngine->GameViewport->GetGameViewportWidget().IsValid())
+					{ const FVector2D Z = GEngine->GameViewport->GetGameViewportWidget()->GetCachedGeometry().GetLocalSize(); if (Z.X > 100.f && Z.Y > 100.f) Fit = FMath::Clamp(FMath::Min(Z.X / 1500.f, Z.Y / 850.f), 0.6f, 1.f); }
+					return FMath::Clamp(S->HudScale / 100.f, 0.6f, 1.5f) * Fit; })
 				[ SNew(SOverlay)
 			+ SOverlay::Slot()[ SNew(SBox).Visibility_Lambda([S]() { return S->bSpeedFx ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })[ SNew(SSpeedFx).Speed_Lambda([C]() { return C ? C->SpeedKmh : 0.f; }) ] ]
 			+ SOverlay::Slot().HAlign(HAlign_Left)[ SNew(SBox).WidthOverride(180.f)[ SlipEdge(true) ] ]
