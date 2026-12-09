@@ -735,6 +735,23 @@ namespace
 				}
 			UE_LOG(LogDustlineTerrain, Display, TEXT("TRAILS rampa por celdas: %d celdas, %d barridos, desmonte %.1f m, terraplen %.1f m, %d celdas de agua rebajadas"), Dom.Num(), Sweeps, -MaxCut, MaxFill, Drained);
 		}
+		// desfiladeros: tramos (~30 % de las pistas) donde el terreno se alza en paredes casi verticales a ambos lados de la calzada
+		// (calzada ~7 m libre, pared de hasta 8 m a partir de los 3,8 m del eje); nunca en vados, agua ni cerca de los puntos de interés
+		{
+			int32 Walls = 0;
+			for (int32 q = 0; q < NN; ++q)
+			{
+				const float Td = GTrailDistM[q]; if (Td < 3.8f || Td >= 26.f || GFord[q] || IsWater(q)) continue;
+				const int32 x = q % N, y = q / N; const float Xc = Origin.X + x * XYScale, Yc = Origin.Y + y * XYScale;
+				bool bNearPoi = false; for (const FPoi& Pp : GPois) if (FVector2D::DistSquared(Pp.P, FVector2D(Xc, Yc)) < 8000.f * 8000.f) { bNearPoi = true; break; }
+				if (bNearPoi) continue;
+				const float Patch = SmoothStep(0.50f, 0.60f, Fbm(Xc * 0.00055f + 3.f, Yc * 0.00055f - 5.f, 3, 9001u));
+				if (Patch <= 0.f) continue;
+				const float Rough = 0.65f + 0.7f * Fbm(Xc * 0.004f, Yc * 0.004f, 2, 9002u);
+				Hm[q] += 8.f * Patch * Rough * SmoothStep(3.8f, 7.5f, Td) * (1.f - SmoothStep(11.f, 24.f, Td)); ++Walls;
+			}
+			UE_LOG(LogDustlineTerrain, Display, TEXT("TRAILS desfiladeros: %d celdas elevadas"), Walls);
+		}
 		// la salida: en el campamento, mirando hacia donde arranca la primera pista
 		GSpawnYaw = 0.f;
 		for (const TArray<FVector2D>& L : GTrailLines)
@@ -1179,8 +1196,13 @@ int32 UDustlineTerrainLibrary::BakeWorldData(UObject* WorldContextObject, UMater
 				const float Road = Sm(4.4f, 3.0f, Td), Shoulder = Sm(7.5f, 4.0f, Td);
 				Dirt = FMath::Max(Dirt, 0.92f * Road); Grav = FMath::Max(Grav * (1.f - Road), 0.45f * Sm(1.6f, 0.4f, Td) + 0.25f * Road);
 				Mud *= 1.f - 0.6f * Road; Tall *= 1.f - Shoulder;
+				{   // barrizales: tramos de la calzada (~20 %) con barro profundo y suelo batido, de 10-25 m
+					const float Patch = SmoothStep(0.55f, 0.62f, Fbm(X * 0.0009f - 11.f, Y * 0.0009f + 7.f, 2, 9101u));
+					if (Patch > 0.f && Td < 3.6f) { const float Pm = Patch * Sm(3.6f, 2.2f, Td); Mud = FMath::Max(Mud, 0.95f * Pm); Dirt *= 1.f - Pm; }
+				}
 				const int32 gx = FMath::Clamp(FMath::RoundToInt((X - GOrigin.X) / GXYScale), 0, N - 1), gy = FMath::Clamp(FMath::RoundToInt((Y - GOrigin.Y) / GXYScale), 0, N - 1);
 				if (GFord.Num() == N * N && GFord[gy * N + gx]) { Grav = 1.f; Mud = 0.f; }
+				else if (Mud > 0.5f) Grav = 0.f;   // en el barrizal no hay grava
 				for (const FPoi& Pp : GPois) { const float D = FVector2D::Distance(Pp.P, FVector2D(X, Y)) / 100.f; if (D < 30.f) { Tall *= Sm(14.f, 30.f, D); Dirt = FMath::Max(Dirt, 0.35f * Sm(18.f, 8.f, D)); } }
 			}
 			Dirt = FMath::Clamp(Dirt, 0.f, 1.f); Mud = FMath::Clamp(Mud, 0.f, 1.f); Grav = FMath::Clamp(Grav, 0.f, 1.f);
