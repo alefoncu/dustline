@@ -1424,6 +1424,7 @@ void ADustlineCar::Tick(float DeltaTime)
 		}
 		if (bPlaced) { const float W = FMath::RadiansToDegrees(FMath::Atan2(Tgt.Y - GetActorLocation().Y, Tgt.X - GetActorLocation().X)); Steer = FMath::Clamp(-FMath::FindDeltaAngleDegrees(GetActorRotation().Yaw, W) / 20.f, -1.f, 1.f); Throttle = 1.f; }
 	}
+	else if (FParse::Param(FCommandLine::Get(), TEXT("obstest"))) RunObsTest(Throttle, Steer);
 	else if (FString ScanK; FParse::Value(FCommandLine::Get(), TEXT("dscan="), ScanK)) RunScanTest(ScanK, Throttle, Steer);
 	else if (int32 PropK = -1; FParse::Value(FCommandLine::Get(), TEXT("dproptest="), PropK))
 	{

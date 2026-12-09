@@ -120,6 +120,42 @@ bool ADustlineCar::GetTrailObstacle(int32 N, FVector2D& P, float& Yaw, int32& Ki
 	P = Obs[N].P; Yaw = Obs[N].Yaw; Kind = Obs[N].Kind; return true;
 }
 
+void ADustlineCar::RunObsTest(float& Throttle, float& Steer)
+{
+	// Conduce a ~8 km/h por la pista hacia el obstáculo -dobs=N, esquivando con un abanico de trazas, y dice si pasa, se atasca o vuelca.
+	static bool bInit = false, bDone = false; static FVector2D P0, Fw; static float Yw = 0.f, T0 = 0.f, LastMoveT = 0.f, MaxRoll = 0.f; static int32 Kind = -1, N = -1; static FVector2D LastPos;
+	if (bDone) { Throttle = 0.f; Steer = 0.f; return; }
+	if (Clock < 4.f) { Throttle = 0.f; return; }
+	if (!bInit)
+	{
+		bInit = true; int32 Cnt; FParse::Value(FCommandLine::Get(), TEXT("dobs="), N); if (!GetTrailObstacle(N, P0, Yw, Kind, Cnt)) { bDone = true; UE_LOG(LogTemp, Display, TEXT("OBS %d: no existe"), N); FPlatformMisc::RequestExit(false); return; }
+		Fw = FVector2D(FMath::Cos(FMath::DegreesToRadians(Yw)), FMath::Sin(FMath::DegreesToRadians(Yw))); T0 = Clock; LastMoveT = Clock; LastPos = FVector2D(GetActorLocation());
+	}
+	const FVector2D L(GetActorLocation()); const FVector2D Sd(-Fw.Y, Fw.X);
+	const float Along = FVector2D::DotProduct(L - P0, Fw) / 100.f, Lat = FVector2D::DotProduct(L - P0, Sd) / 100.f;
+	MaxRoll = FMath::Max(MaxRoll, FMath::Abs(GetActorRotation().Roll));
+	// rumbo deseado: el de la pista, corrigiendo la desviación lateral; y el abanico elige el ángulo más despejado
+	const float Base = Yw - FMath::Clamp(Lat / 8.f, -1.f, 1.f) * 25.f;
+	FCollisionQueryParams Q(SCENE_QUERY_STAT(DustlineObsTest), false, this); float BestA = 0.f, BestS = -1e9f;
+	for (int32 a = -40; a <= 40; a += 10)
+	{
+		const float Ang = FMath::DegreesToRadians(Base + a); const FVector O = GetActorLocation() + FVector(0, 0, 70), E = O + FVector(FMath::Cos(Ang), FMath::Sin(Ang), 0.f) * 1500.f;
+		FHitResult H; const bool bHit = GetWorld()->LineTraceSingleByChannel(H, O, E, ECC_WorldStatic, Q);
+		const float Dist = bHit ? H.Distance : 1500.f; const float Sc = FMath::Min(Dist, 1000.f) - 4.f * FMath::Abs((float)a);
+		if (Sc > BestS) { BestS = Sc; BestA = (float)a; }
+	}
+	const float Err = FMath::FindDeltaAngleDegrees(GetActorRotation().Yaw, Base + BestA);
+	Steer = FMath::Clamp(-Err / 22.f, -1.f, 1.f);
+	Throttle = FMath::Clamp((8.f - SpeedKmh) * 0.25f, 0.f, 0.7f);
+	if (FVector2D::Distance(L, LastPos) > 100.f) { LastPos = L; LastMoveT = Clock; }
+	auto End = [&](const TCHAR* Res) { bDone = true; UE_LOG(LogTemp, Display, TEXT("OBS %d tipo %d: %s  along=%.0f m lat=%.1f roll_max=%.0f t=%.0f s daño=%.2f"), N, Kind, Res, Along, Lat, MaxRoll, Clock - T0, 0.f); FPlatformMisc::RequestExit(false); };
+	if (Along > 30.f) End(TEXT("PASA"));
+	else if (FMath::Abs(GetActorRotation().Roll) > 60.f || FMath::Abs(GetActorRotation().Pitch) > 60.f) End(TEXT("VUELCA"));
+	else if (Clock - LastMoveT > 15.f) End(TEXT("ATASCADO"));
+	else if (Clock - T0 > 150.f) End(TEXT("TIEMPO"));
+	if (FMath::Fmod(Clock, 2.f) < 0.02f) UE_LOG(LogTemp, Display, TEXT("OBS %d: along=%.1f lat=%.1f v=%.1f roll=%.0f"), N, Along, Lat, SpeedKmh, GetActorRotation().Roll);
+}
+
 void ADustlineCar::UpdateTrailProps(const FVector& Pc)
 {
 	UWorld* W = GetWorld(); if (!W) return;
