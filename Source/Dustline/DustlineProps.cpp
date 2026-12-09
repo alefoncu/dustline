@@ -107,7 +107,8 @@ namespace
 		AStaticMeshActor* A = W->SpawnActor<AStaticMeshActor>(Loc, Rot, Sp); if (!A) return nullptr;
 		UStaticMeshComponent* C = A->GetStaticMeshComponent(); C->SetMobility(EComponentMobility::Movable); C->SetStaticMesh(M);
 		const float H = FMath::Max(M->GetBounds().BoxExtent.Z * 2.f, 1.f); const float S = TargetH / H;
-		C->SetWorldScale3D(FVector(S)); C->SetCollisionProfileName(TEXT("BlockAll")); A->Tags.Add(TEXT("DSolid")); A->SetActorEnableCollision(true);
+		C->SetWorldScale3D(FVector(S)); C->SetCollisionProfileName(TEXT("BlockAll")); C->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);   // las ruedas no trepan por la roca: solo la carrocería choca y se para en seco
+		 A->Tags.Add(TEXT("DSolid")); A->SetActorEnableCollision(true);
 		A->SetActorLocation(Loc + FVector(0, 0, -M->GetBounds().Origin.Z * S + M->GetBounds().BoxExtent.Z * S * 0.82f));   // hundida un poco en el suelo
 		return A;
 	}
@@ -147,7 +148,7 @@ void ADustlineCar::UpdateTrailProps(const FVector& Pc)
 		auto Rock = [&](float AlongM, float LatM, float HeightM) { const FVector2D P = Pos(AlongM, LatM); Add(SpawnSolidMesh(W, Rocks[R.RandRange(0, 2)], FVector(P.X, P.Y, ZAt(P)), FRotator(0.f, R.FRand() * 360.f, 0.f), HeightM * 100.f)); };
 		auto Cone = [&](float AlongM, float LatM) { const FVector2D P = Pos(AlongM, LatM); Add(SpawnProp(W, TEXT("/Engine/BasicShapes/Cone.Cone"), FVector(P.X, P.Y, ZAt(P) + 36.f), FRotator::ZeroRotator, FVector(0.38f, 0.38f, 0.72f), FLinearColor(0.9f, 0.20f, 0.02f), 0.7f, 3.f, true)); };
 		auto Barrel = [&](float AlongM, float LatM, bool bRed) { const FVector2D P = Pos(AlongM, LatM); Add(SpawnProp(W, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"), FVector(P.X, P.Y, ZAt(P) + 46.f), FRotator::ZeroRotator, FVector(0.58f, 0.58f, 0.90f), bRed ? FLinearColor(0.60f, 0.03f, 0.02f) : FLinearColor(0.02f, 0.10f, 0.45f), 0.55f, 22.f, true)); };
-		auto Block = [&](float AlongM, float LatM, float YawOff) { const FVector2D P = Pos(AlongM, LatM); Add(SpawnProp(W, TEXT("/Engine/BasicShapes/Cube.Cube"), FVector(P.X, P.Y, ZAt(P) + 42.f), FRotator(0.f, O.Yaw + 90.f + YawOff, 0.f), FVector(0.9f, 2.2f, 0.85f), FLinearColor(0.85f, 0.62f, 0.02f), 0.9f, 0.f, false)); };
+		auto Block = [&](float AlongM, float LatM, float YawOff) { const FVector2D P = Pos(AlongM, LatM); AStaticMeshActor* Bk = SpawnProp(W, TEXT("/Engine/BasicShapes/Cube.Cube"), FVector(P.X, P.Y, ZAt(P) + 42.f), FRotator(0.f, O.Yaw + 90.f + YawOff, 0.f), FVector(0.9f, 2.2f, 0.85f), FLinearColor(0.85f, 0.62f, 0.02f), 0.9f, 0.f, false); if (Bk) Bk->GetStaticMeshComponent()->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore); Add(Bk); };
 		auto Sign = [&](float AlongM, float LatM) {   // cartel de aviso: poste y rombo amarillo
 			const FVector2D P = Pos(AlongM, LatM);
 			Add(SpawnProp(W, TEXT("/Engine/BasicShapes/Cube.Cube"), FVector(P.X, P.Y, ZAt(P) + 90.f), FRotator(0.f, O.Yaw + 90.f, 0.f), FVector(0.06f, 0.06f, 1.8f), FLinearColor(0.15f, 0.15f, 0.15f), 0.8f, 0.f, false));
