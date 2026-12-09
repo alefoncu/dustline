@@ -952,6 +952,25 @@ void ADustlineCar::StepPhysics(float dt, float Throttle, float Steer, bool bHand
 		F += Fa; T += FVector::CrossProduct(Q.RotateVector(FVector(-0.12f * Sp.BodyL, 0.f, 0.1f)), Q.RotateVector(FVector(0.f, Fab.Y, 0.f)));
 	}
 	F += FVector(0, 0, -Gr * mass);
+	// arcade (medido en el original, nivel 1: 3-10 km/h por la pista, se para en seco contra rocas y al soltar el gas se detiene en ~2 s):
+	// limitador de velocidad según el suelo (duro 45 km/h, blando 20) y retención al soltar el gas
+	if (bArcade)
+	{
+		int32 Ng = 0; float Soft = 0.f;
+		for (int32 i = 0; i < 4; ++i) if (Cw[i].C) { ++Ng; Soft += FMath::Clamp(DustlineWorld::SoftWeight(Cw[i].G), 0.f, 1.f); }
+		if (Ng >= 2)
+		{
+			Soft /= (float)Ng;
+			const float VCap = FMath::Lerp(45.f, 20.f, Soft) / 3.6f * (bLowRange ? 0.6f : 1.f);
+			const float Vf = FVector::DotProduct(Vel, Fwd);
+			if (Vf > VCap) F -= Fwd * (float)mass * FMath::Min(5.f * (Vf - VCap), 12.f);
+			if (thr < 0.02f && brake < 0.02f && !bHandbrake)
+			{
+				const float Vh = FVector(Vel.X, Vel.Y, 0.f).Size();
+				if (Vh > 0.05f) F -= FVector(Vel.X, Vel.Y, 0.f) / Vh * (float)mass * 1.1f * FMath::Min(1.f, Vh / 1.5f) * (Ng >= 3 ? 1.f : 0.5f);
+			}
+		}
+	}
 	Vel += F / mass * dt;
 	if (static const bool bTDbg = FParse::Param(FCommandLine::Get(), TEXT("tdbg")); bTDbg && (F / mass * dt).Size() > 1.0)
 	{
