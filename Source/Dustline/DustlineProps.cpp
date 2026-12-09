@@ -113,6 +113,12 @@ namespace
 	}
 }
 
+bool ADustlineCar::GetTrailObstacle(int32 N, FVector2D& P, float& Yaw, int32& Kind, int32& Count)
+{
+	TArray<FTrailObs>& Obs = TrailObstacles(); Count = Obs.Num(); if (N < 0 || N >= Obs.Num()) return false;
+	P = Obs[N].P; Yaw = Obs[N].Yaw; Kind = Obs[N].Kind; return true;
+}
+
 void ADustlineCar::UpdateTrailProps(const FVector& Pc)
 {
 	UWorld* W = GetWorld(); if (!W) return;
