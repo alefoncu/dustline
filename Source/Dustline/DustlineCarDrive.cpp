@@ -160,7 +160,7 @@ void ADustlineCar::BeginPlay()
 	FString PosS; if (FParse::Value(Cmd, TEXT("dpos="), PosS, false)) { FString A, B; if (PosS.Split(TEXT(","), &A, &B)) SetActorLocation(FVector(FCString::Atof(*A), FCString::Atof(*B), 60000.f)); }
 	{ float Yaw = 0.f; if (FParse::Value(Cmd, TEXT("dyaw="), Yaw)) SetActorRotation(FRotator(0.f, Yaw, 0.f)); }
 	{   // -dobs=N: 40 m antes del obstáculo de pista N, mirando por la pista (para ver y probar las composiciones)
-		int32 N = -1; if (FParse::Value(Cmd, TEXT("dobs="), N)) { FVector2D P; float Yw; int32 K, Cnt; if (GetTrailObstacle(N, P, Yw, K, Cnt)) { const float R = FMath::DegreesToRadians(Yw); SetActorLocation(FVector(P.X - FMath::Cos(R) * 4000.f, P.Y - FMath::Sin(R) * 4000.f, 60000.f)); SetActorRotation(FRotator(0.f, Yw, 0.f)); UE_LOG(LogDustlineDrive, Display, TEXT("DOBS %d de %d: tipo %d en (%.0f, %.0f) yaw %.0f"), N, Cnt, K, P.X, P.Y, Yw); } } }
+		int32 N = -1; if (FParse::Value(Cmd, TEXT("dobs="), N)) { FVector2D P, S0; float Yw, SY; int32 K, Cnt; if (GetTrailObstacle(N, P, Yw, K, Cnt, &S0, &SY)) { SetActorLocation(FVector(S0.X, S0.Y, 60000.f)); SetActorRotation(FRotator(0.f, SY, 0.f)); UE_LOG(LogDustlineDrive, Display, TEXT("DOBS %d de %d: tipo %d en (%.0f, %.0f) yaw %.0f"), N, Cnt, K, P.X, P.Y, Yw); } } }
 	// -droll=GRADOS: empieza tumbado (90 = de lado, 180 = boca abajo) para probar que volcado no se conduce
 	float RollDeg = 0.f; const bool bRollTest = FParse::Value(Cmd, TEXT("droll="), RollDeg);
 	// -dpool=PROFUNDIDAD,CORRIENTE: charca de prueba de 18 m de radio que empieza 14 m por delante del coche; la corriente va de izquierda a derecha

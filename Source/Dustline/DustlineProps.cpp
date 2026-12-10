@@ -59,7 +59,7 @@ namespace
 {
 	// Obstáculos de pista diseñados: composiciones con intención (puerta de rocas, chicane, jardín de rocas, paso estrecho, salto...),
 	// colocadas a lo largo de las pistas con aviso previo y más difíciles cuanto más lejos del campamento.
-	struct FTrailObs { FVector2D P; float Yaw; int32 Kind; int32 Seed; float Diff; };
+	struct FTrailObs { FVector2D P; float Yaw; int32 Kind; int32 Seed; float Diff; FVector2D S; float SYaw; };   // S/SYaw: punto de la pista 40 m antes (para los bancos)
 	TArray<FTrailObs>& TrailObstacles()
 	{
 		static TArray<FTrailObs> Obs; static bool bBuilt = false;
@@ -77,6 +77,13 @@ namespace
 			double Acc = 0.0, Next = 7000.0 + R.FRand() * 2000.0;   // la primera pieza a 70-90 m
 			double Total = 0.0; for (int32 i = 0; i + 1 < L.Num(); ++i) Total += FVector2D::Distance(L[i], L[i + 1]);
 			int32 Last = -1;
+			TArray<double> Cum; Cum.Add(0.0); for (int32 i = 0; i + 1 < L.Num(); ++i) Cum.Add(Cum.Last() + FVector2D::Distance(L[i], L[i + 1]));
+			auto BackPt = [&](double Sa, FVector2D& Pp, float& Yy)   // punto y rumbo de la pista a Sa cm de recorrido
+			{
+				int32 j = 0; while (j + 2 < L.Num() && Cum[j + 1] < Sa) ++j;
+				const double Sg = FMath::Max(Cum[j + 1] - Cum[j], 1.0); const float T = FMath::Clamp((float)((Sa - Cum[j]) / Sg), 0.f, 1.f);
+				Pp = FMath::Lerp(L[j], L[j + 1], T); const FVector2D D = (L[j + 1] - L[j]).GetSafeNormal(); Yy = FMath::RadiansToDegrees(FMath::Atan2(D.Y, D.X));
+			};
 			for (int32 i = 0; i + 1 < L.Num(); ++i)
 			{
 				const double Seg = FVector2D::Distance(L[i], L[i + 1]);
@@ -89,7 +96,8 @@ namespace
 						const float Diff = FMath::Clamp((float)(Next / 100.0) / 500.f * 0.5f + (float)(Pt.Size() / 100.0) / 600.f * 0.5f, 0.f, 1.f);   // lejos de la pista y del campamento = más duro
 						int32 K; do { K = R.RandRange(0, 8); } while (K == Last || (Diff < 0.25f && (K == 2 || K == 8)));   // sin repetir y lo duro más lejos
 						Last = K;
-						Obs.Add({ Pt, FMath::RadiansToDegrees(FMath::Atan2(Dir.Y, Dir.X)), K, Id * 1000 + Obs.Num(), Diff });
+						FVector2D Sp; float Sy; BackPt(FMath::Max(Next - 4000.0, 0.0), Sp, Sy);
+						Obs.Add({ Pt, FMath::RadiansToDegrees(FMath::Atan2(Dir.Y, Dir.X)), K, Id * 1000 + Obs.Num(), Diff, Sp, Sy });
 					}
 					Next += 5500.0 + R.FRand() * 3000.0;   // cada 55-85 m
 				}
@@ -114,28 +122,30 @@ namespace
 	}
 }
 
-bool ADustlineCar::GetTrailObstacle(int32 N, FVector2D& P, float& Yaw, int32& Kind, int32& Count)
+bool ADustlineCar::GetTrailObstacle(int32 N, FVector2D& P, float& Yaw, int32& Kind, int32& Count, FVector2D* Start, float* StartYaw)
 {
 	TArray<FTrailObs>& Obs = TrailObstacles(); Count = Obs.Num(); if (N < 0 || N >= Obs.Num()) return false;
-	P = Obs[N].P; Yaw = Obs[N].Yaw; Kind = Obs[N].Kind; return true;
+	P = Obs[N].P; Yaw = Obs[N].Yaw; Kind = Obs[N].Kind; if (Start) *Start = Obs[N].S; if (StartYaw) *StartYaw = Obs[N].SYaw; return true;
 }
 
 void ADustlineCar::RunObsTest(float& Throttle, float& Steer)
 {
 	// Conduce a ~8 km/h por la pista hacia el obstáculo -dobs=N, esquivando con un abanico de trazas, y dice si pasa, se atasca o vuelca.
-	static bool bInit = false, bDone = false; static FVector2D P0, Fw; static float Yw = 0.f, T0 = 0.f, LastMoveT = 0.f, MaxRoll = 0.f; static int32 Kind = -1, N = -1; static FVector2D LastPos;
+	static bool bInit = false, bDone = false; static FVector2D P0, Fw; static float Yw = 0.f, T0 = 0.f, LastMoveT = 0.f, MaxRoll = 0.f; static int32 Kind = -1, N = -1; static FVector2D LastPos; static float SYaw = 0.f;
 	if (bDone) { Throttle = 0.f; Steer = 0.f; return; }
 	if (Clock < 4.f) { Throttle = 0.f; return; }
 	if (!bInit)
 	{
-		bInit = true; int32 Cnt; FParse::Value(FCommandLine::Get(), TEXT("dobs="), N); if (!GetTrailObstacle(N, P0, Yw, Kind, Cnt)) { bDone = true; UE_LOG(LogTemp, Display, TEXT("OBS %d: no existe"), N); FPlatformMisc::RequestExit(false); return; }
+		bInit = true; int32 Cnt; FParse::Value(FCommandLine::Get(), TEXT("dobs="), N); FVector2D S0; if (!GetTrailObstacle(N, P0, Yw, Kind, Cnt, &S0, &SYaw)) { bDone = true; UE_LOG(LogTemp, Display, TEXT("OBS %d: no existe"), N); FPlatformMisc::RequestExit(false); return; }
 		Fw = FVector2D(FMath::Cos(FMath::DegreesToRadians(Yw)), FMath::Sin(FMath::DegreesToRadians(Yw))); T0 = Clock; LastMoveT = Clock; LastPos = FVector2D(GetActorLocation());
 	}
 	const FVector2D L(GetActorLocation()); const FVector2D Sd(-Fw.Y, Fw.X);
 	const float Along = FVector2D::DotProduct(L - P0, Fw) / 100.f, Lat = FVector2D::DotProduct(L - P0, Sd) / 100.f;
+	if (Clock - T0 < 0.1f && (FMath::Abs(GetActorRotation().Roll) > 45.f || FMath::Abs(GetActorRotation().Pitch) > 45.f)) { bDone = true; UE_LOG(LogTemp, Display, TEXT("OBS %d tipo %d: COLOCACION  along=%.0f m lat=%.1f roll_max=%.0f t=0 s daño=0.00"), N, Kind, Along, Lat, FMath::Abs(GetActorRotation().Roll)); FPlatformMisc::RequestExit(false); return; }
 	MaxRoll = FMath::Max(MaxRoll, FMath::Abs(GetActorRotation().Roll));
 	// rumbo deseado: el de la pista, corrigiendo la desviación lateral; y el abanico elige el ángulo más despejado
-	const float Base = Yw - FMath::Clamp(Lat / 8.f, -1.f, 1.f) * 25.f;
+	const float Prog = FMath::Clamp((Along + 40.f) / 40.f, 0.f, 1.f), Hd = SYaw + FMath::FindDeltaAngleDegrees(SYaw, Yw) * Prog;   // el rumbo pasa del de salida al del obstáculo
+	const float Base = Hd - (Along > -15.f ? FMath::Clamp(Lat / 8.f, -1.f, 1.f) * 25.f : 0.f);
 	FCollisionQueryParams Q(SCENE_QUERY_STAT(DustlineObsTest), false, this); float BestA = 0.f, BestS = -1e9f;
 	for (int32 a = -40; a <= 40; a += 10)
 	{
