@@ -1,5 +1,9 @@
 # Dustline
 
+Juego de conducción todoterreno en un mundo abierto para Mac, hecho con Unreal Engine 5.8: mundo generado por código, clima, barro, agua y coches personalizables.
+
+📄 **[Briefing de producto (PDF)](Dustline-Briefing-de-producto.pdf)**
+
 Juego de conducción **off-road de mundo abierto** para macOS, hecho con Unreal Engine 5.8 (Apple Silicon).
 
 > Inspirado en el género de los simuladores off-road de móvil, pero **sin código ni recursos de ningún juego existente**: todo lo de este repositorio es propio o de licencia libre (ver [CREDITS.md](CREDITS.md)).
