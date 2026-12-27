@@ -1,9 +1,11 @@
-# Rama interfaz-plan: pendiente de compilar y probar
+# Interfaz nueva: pendiente de compilar y probar
+
+El plan completo está en [docs/interfaz/Plan_de_accion.md](docs/interfaz/Plan_de_accion.md).
 
 Estos cambios se escribieron sin Unreal Engine a mano: **nada está compilado ni probado**.
 
 ## Al volver (con el SSD)
-1. `git fetch && git checkout interfaz-plan`
+1. `git checkout main && git pull`
 2. `tools/ship_fast.sh` y arreglar lo que no compile.
 3. Probar:
    - Con manejo realista: el teclado acelera y gira.
@@ -26,9 +28,6 @@ Estos cambios se escribieron sin Unreal Engine a mano: **nada está compilado ni
 - Coche al conducir, de día, nublado y de noche: que no salga negro ni parezca que brilla (`DriveFill` en `DustlineCar.h`).
 - Taller: el coche centrado en el hueco que dejan las tarjetas y el panel (el 300 de `UpdateGarageCamera`).
 
-4. Si todo va bien, fusionar en `main`.
-
 ## Sin hacer
-- Encuadre y paneles más bajos en el Taller (necesita verse).
-- Luz de relleno del coche al conducir.
+- Paneles más bajos y que la hierba no tape el coche en el Taller.
 - Mirar en pantalla los colores de cuentarrevoluciones, minimapa, mapa y silueta de daños (ahora más saturados).
