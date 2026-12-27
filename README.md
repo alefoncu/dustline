@@ -12,10 +12,10 @@ Juego de conducción **off-road de mundo abierto** para macOS, hecho con Unreal 
 
 - **Mundo** de unos 4 × 4 km generado por código (ruido fractal + erosión hidráulica), con lagos, ~27 000 abetos propios de bajo poligonaje, rocas, troncos y material de terreno automático (hierba, tierra, barro, arena, roca, nieve).
 - **Pistas para conducir**: una red de ~20 km de pistas de tierra y grava une diez **puntos de interés** (campamento base, miradores, lagos, vados y valles). Se trazan con búsqueda de caminos que penaliza la pendiente y la ladera, se suavizan para que las curvas se puedan tomar (radio ≥ ~6-7 m) y se excavan en el terreno con la rampa limitada (~20 %), calzada de 8 m sin árboles ni rocas y **vados de grava** de 40 cm donde cruzan un río. Alrededor de cada punto hay un claro. Fuera de las pistas sigue el campo a través.
-- **Explorar**: brújula y minimapa en el HUD, objetivo con distancia, aviso al descubrir cada punto de interés y **mapa** a pantalla completa (tecla **M**) con relieve, agua, pistas, puntos descubiertos, tu posición y una marca propia.
+- **Explorar**: minimapa, objetivo con flecha y distancia, aviso al descubrir cada punto de interés y **mapa** a pantalla completa (tecla **M**) con relieve, agua, pistas, puntos descubiertos, tu posición; un clic marca el destino.
 - **7 vehículos** (Clase G, Panda 4x4, Defender clásico, Buggy, Pick-up 4x4, Rock Crawler y un carrito de golf) con **carrocerías y piezas propias generadas por código**: ruedas (carretera, todo terreno, barro, clavos, balón), suspensión, transmisión, motor de gasolina (en línea o en V según la cilindrada) con turbo, o eléctrico.
 - **Física propia** del vehículo (neumático que toca el suelo como una esfera y sube escalones, fuerza lateral con longitud de relajación, amortiguadores asimétricos con tope progresivo, efecto giroscópico en el aire, viento con rachas que empuja de lado, neumáticos por superficie, motor con curva de potencia y turbo con retardo, agua, barro, nieve, colisiones).
-- **Interfaz propia** (Slate): menú principal sobre la escena viva, pausa, ajustes (gráficos, juego, controles), taller y un HUD con velocímetro, brújula, minimapa, inclinómetro y avisos (caída por delante, barro, suelo blando, riesgo de vuelco). Usa fuentes del sistema, que no se distribuyen con el juego.
+- **Interfaz propia** (Slate): menú principal sobre la escena viva, pausa, ajustes (General, Controles, Avanzado), taller en cuatro grupos (ruedas, pintura, accesorios, motor) y un HUD discreto: velocidad y marcha, minimapa, destino y un solo aviso a la vez; el inclinómetro y los daños solo aparecen cuando hacen falta. Usa fuentes del sistema, que no se distribuyen con el juego.
 - **Para salir de un atasco**: **cabrestante** que se engancha a un árbol o una roca, y **presión de los neumáticos** regulable en marcha.
 - **Taller de piezas** (tecla **G** o «Configurar coche»): eliges entre catálogos de motor, turbo, ruedas, neumáticos, suspensión, tracción, chasis, equipo (snorkel, baca de expedición) y pintura, y ves la pieza al instante (rayos X); o conduces el coche de serie.
 - **Taller libre**: todas las piezas, el equipo y la pintura se montan sin coste; se personaliza el coche a tu gusto.
@@ -41,9 +41,11 @@ Juego de conducción **off-road de mundo abierto** para macOS, hecho con Unreal 
 
 ## Controles
 
-`W/S` acelerar y frenar (parado, `S` mete la marcha atrás) · `A/D` girar · `Espacio` freno de mano · `Shift` turbo · `B` bloqueo de diferenciales · `L` reductora · `E/Q` subir/bajar marcha (cambio manual) · `T` presión de neumáticos · `F` enganchar o soltar el cabrestante · `V` recoger cable · `X` soltar cable · `R` enderezar (mantener: volver al campamento) · `C` cámara · `G` taller · `M` mapa · `H` ocultar la interfaz · `Esc` pausa y menú. Las teclas, salvo `Esc`, se pueden cambiar en los ajustes. Con teclado el gas y el volante son progresivos.
+Hay dos formas de conducir (Ajustes → General): **Fácil**, donde la presión, el bloqueo, la reductora y el cabrestante se manejan solos, y **Realista**, donde decides tú.
 
-**Mando**: `RT/LT` gas y freno/marcha atrás (analógicos) · stick izquierdo volante · `A` freno de mano · `X` turbo · `Y` cámara · `B` bloqueos · cruceta ↑ mapa, ↓ reductora, → taller, ← presión · pulsar stick izquierdo/derecho: enganchar/recoger el cabrestante · `LB/RB` cambio manual · `View` enderezar · `Menu` pausa.
+**Teclado**: `W/S` acelerar y frenar (parado, `S` mete la marcha atrás) · `A/D` girar · `Espacio` freno de mano · `F` enganchar o soltar el cabrestante · `R` enderezar (mantener: volver al campamento) · `C` cámara · `G` taller · `M` mapa · `H` ocultar la interfaz · `Esc` pausa y menú. Solo en Realista: `B` bloqueo · `L` reductora · `T` presión · `V/X` recoger y soltar cable · `E/Q` marchas (cambio manual). Las teclas, salvo `Esc`, se pueden cambiar en los ajustes.
+
+**Mando**: `RT/LT` gas y freno · stick izquierdo volante · `A` freno de mano · `Y` cámara · cruceta ↑ mapa, → taller · pulsar stick izquierdo: cabrestante · `View` enderezar · `Menu` pausa. Solo en Realista: `B` bloqueo, cruceta ↓ reductora, ← presión, `LB/RB` marchas, pulsar stick derecho recoger cable. En el taller y los ajustes: cruceta o stick para moverse, `A` pulsar, `B` atrás, `LB/RB` categoría o pestaña, y en el taller el stick derecho gira y acerca el coche.
 
 ## Estructura
 
