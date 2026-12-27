@@ -16,10 +16,15 @@ Estos cambios se escribieron sin Unreal Engine a mano: **nada está compilado ni
    - Taller: 4 grupos, cambiar de coche dentro, coche que no tapa el panel.
    - Ajustes: las tres pestañas; pasar de Fácil a Realista.
    - Cambiar de app pausa la partida.
+## Mando en Taller y Ajustes (nuevo, `DustlinePadNav.cpp`)
+- Cruceta o stick izquierdo: moverse (marco amarillo). A: pulsar. B: atrás. LB/RB: pestaña o categoría. Stick derecho: girar y acercar el coche.
+- Comprobar: la primera pulsación solo enseña el marco; una sola A = una sola acción (también después de haber usado el ratón);
+  las tarjetas se desplazan solas y enseñan la vista previa; los deslizadores se mueven y guardan; el ratón sigue funcionando igual.
+- Si no compila, lo más dudoso es `SButton::SimulateClick` y `SScrollBox::ScrollDescendantIntoView`.
+
 4. Si todo va bien, fusionar en `main`.
 
 ## Sin hacer
 - Encuadre y paneles más bajos en el Taller (necesita verse).
-- Mando completo en Taller y Ajustes.
 - Luz de relleno del coche al conducir.
 - Contraste y tamaño mínimo de texto.

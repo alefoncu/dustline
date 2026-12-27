@@ -51,6 +51,7 @@ namespace DUI
 			SLATE_EVENT(FSimpleDelegate, OnCaptureEnd)
 		SLATE_END_ARGS()
 		void Construct(const FArguments& InArgs);
+		void Nudge(int32 Dir);   // mando: un paso a la izquierda o a la derecha
 		virtual int32 OnPaint(const FPaintArgs& Args, const FGeometry& G, const FSlateRect& Cull, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle& Style, bool bParentEnabled) const override;
 		virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D(240.0, 34.0); }
 		virtual FReply OnMouseButtonDown(const FGeometry& G, const FPointerEvent& E) override;
@@ -74,6 +75,7 @@ namespace DUI
 		void Construct(const FArguments& InArgs);
 		virtual int32 OnPaint(const FPaintArgs& Args, const FGeometry& G, const FSlateRect& Cull, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle& Style, bool bParentEnabled) const override;
 		virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D(56.0, 34.0); }
+		void Press();   // ratón y mando
 		virtual FReply OnMouseButtonDown(const FGeometry& G, const FPointerEvent& E) override;
 	private:
 		TAttribute<bool> IsOn; FOnBooleanValueChanged OnToggled; mutable float Anim = 0.f;

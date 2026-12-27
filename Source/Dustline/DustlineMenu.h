@@ -35,6 +35,7 @@ public:
           // guarda los kilómetros totales
 	void RestartHintTimer();
 	bool IsOpen() const { return Screen != EScreen::None; }
+	TSharedPtr<SWidget> Root() const { return Current; }   // pantalla abierta (para el mando)
 
 	EScreen Screen = EScreen::None;
 	EScreen Prev = EScreen::Main;

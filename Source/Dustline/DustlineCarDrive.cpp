@@ -10,6 +10,7 @@
 #include "Misc/Parse.h"
 #include "Misc/App.h"
 #include "DustlineMenu.h"
+#include "DustlinePadNav.h"
 #include "DustlineSettings.h"
 #include "DustlineWorld.h"
 #include "LandscapeHeightfieldCollisionComponent.h"
@@ -1714,11 +1715,12 @@ void ADustlineCar::Tick(float DeltaTime)
 			if (bHadFocus && !bFocus && !bDemoRun && !bGarage && Menu->Screen == FDustlineMenu::EScreen::None) Menu->ShowPause();
 			bHadFocus = bFocus;
 		}
+		const bool bPadWas = bGarage || Menu->Screen == FDustlineMenu::EScreen::Settings;
 		if (Menu->Rebind >= 0) {}
 		else if (Pressed(EKeys::Escape, EKeys::Gamepad_Special_Right) && bMapOpen && !Menu->IsOpen()) bMapOpen = false;   // Esc cierra el mapa
 		else if (Pressed(EKeys::Escape, EKeys::Gamepad_Special_Right)) Menu->OnEscape();
-		else if (PC->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Right) && (bGarage || Menu->Screen == FDustlineMenu::EScreen::Settings)) Menu->OnEscape();   // B = atrás
-		else if ((PC->WasInputKeyJustPressed(DustlineKeys::Get(DustlineKeys::Garage)) || (!bMapOpen && PC->WasInputKeyJustPressed(EKeys::Gamepad_DPad_Right))) && !Menu->IsOpen()) ToggleGarage();
+		else if (PC->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Right) && (bGarage || Menu->Screen == FDustlineMenu::EScreen::Settings || Menu->Screen == FDustlineMenu::EScreen::Pause)) Menu->OnEscape();   // B = atrás
+		else if ((PC->WasInputKeyJustPressed(DustlineKeys::Get(DustlineKeys::Garage)) || (!bMapOpen && !bGarage && PC->WasInputKeyJustPressed(EKeys::Gamepad_DPad_Right))) && !Menu->IsOpen()) ToggleGarage();
 		if (Menu->IsOpen() || bGarage) bMapOpen = false;
 		{ static bool bPrevMap = false; if (bMapOpen != bPrevMap) { bPrevMap = bMapOpen; if (bMapOpen) { Menu->MapMode(true); const FVector Lm = GetActorLocation(); const float Hm = DustlineWorld::MapHalfCm(); MapCx = FMath::Clamp((Lm.X + Hm) / (2.f * Hm), 0.f, 1.f); MapCy = FMath::Clamp((Lm.Y + Hm) / (2.f * Hm), 0.f, 1.f); } else if (!Menu->IsOpen() && !bGarage) Menu->MapMode(false); } }
 		if (bGarage && Menu->Rebind < 0)   // taller: 1-9 y 0 eligen categoría, Q/E la anterior/siguiente
@@ -1730,7 +1732,8 @@ void ADustlineCar::Tick(float DeltaTime)
 		if (Menu->Rebind >= 0)   // esperando la tecla nueva para una acción
 		{
 			TArray<FKey> All; EKeys::GetAllKeys(All);
-			for (const FKey& Kk : All) if (Kk.IsValid() && !Kk.IsGamepadKey() && !Kk.IsMouseButton() && !Kk.IsAxis1D() && !Kk.IsAxis2D() && !Kk.IsAxis3D() && PC->WasInputKeyJustPressed(Kk)) { Menu->FinishRebind(Kk); break; }
+			if (PC->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Right)) Menu->FinishRebind(EKeys::Escape);   // B cancela
+			else for (const FKey& Kk : All) if (Kk.IsValid() && !Kk.IsGamepadKey() && !Kk.IsMouseButton() && !Kk.IsAxis1D() && !Kk.IsAxis2D() && !Kk.IsAxis3D() && PC->WasInputKeyJustPressed(Kk)) { Menu->FinishRebind(Kk); break; }
 		}
 		if (!bGarage && (Menu->Screen == FDustlineMenu::EScreen::Main || Menu->Screen == FDustlineMenu::EScreen::Pause))   // teclado y mando en menús
 		{
@@ -1744,6 +1747,14 @@ void ADustlineCar::Tick(float DeltaTime)
 		{
 			if (Pressed(EKeys::Right, EKeys::Gamepad_RightShoulder) || PC->WasInputKeyJustPressed(EKeys::E)) Menu->StepPage(1);
 			else if (Pressed(EKeys::Left, EKeys::Gamepad_LeftShoulder) || PC->WasInputKeyJustPressed(EKeys::Q)) Menu->StepPage(-1);
+		}
+		// mando dentro del Taller y de Ajustes (después de lo demás: la A que abre una pantalla no pulsa nada en ella)
+		{
+			TSharedPtr<SWidget> PadRoot;
+			if (bGarage) PadRoot = GarageWidget;
+			else if (Menu->Screen == FDustlineMenu::EScreen::Settings) PadRoot = Menu->Root();
+			if (!PadNav.IsValid()) PadNav = MakeShared<FDustlinePadNav>();
+			PadNav->Tick(PC, PadRoot, bPadWas && Menu->Rebind < 0, dt);
 		}
 	}
 	else if (PC && PC->WasInputKeyJustPressed(DustlineKeys::Get(DustlineKeys::Garage))) ToggleGarage();

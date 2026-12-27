@@ -8,6 +8,7 @@
 #include "Widgets/Layout/SWrapBox.h"
 #include "DustlineUI.h"
 #include "DustlineMenu.h"
+#include "DustlinePadNav.h"
 #include "DustlineSettings.h"
 #include "Widgets/SOverlay.h"
 #include "Widgets/Images/SImage.h"
@@ -686,6 +687,7 @@ void ADustlineCar::EndPlay(const EEndPlayReason::Type Reason)
 	if (Menu.IsValid()) { Menu->Shutdown(); Menu.Reset(); }
 	if (GEngine && GEngine->GameViewport && GarageWidget.IsValid()) GEngine->GameViewport->RemoveViewportWidgetContent(GarageWidget.ToSharedRef());
 	GarageWidget.Reset();
+	if (PadNav.IsValid()) { PadNav->Clear(); PadNav.Reset(); }
 	Super::EndPlay(Reason);
 }
 
@@ -897,6 +899,10 @@ void ADustlineCar::UpdateGarageCamera(float Dt)
 			bLastDrag = bDrag; LastMouse = FVector2D(Mx, My);
 			const float Kx = (PC->IsInputKeyDown(EKeys::Right) || PC->IsInputKeyDown(EKeys::D) ? 1.f : 0.f) - (PC->IsInputKeyDown(EKeys::Left) || PC->IsInputKeyDown(EKeys::A) ? 1.f : 0.f);
 			const float Ky = (PC->IsInputKeyDown(EKeys::Down) || PC->IsInputKeyDown(EKeys::S) ? 1.f : 0.f) - (PC->IsInputKeyDown(EKeys::Up) || PC->IsInputKeyDown(EKeys::W) ? 1.f : 0.f);
+			// stick derecho del mando: girar y acercar
+			const float Rx = PC->GetInputAnalogKeyState(EKeys::Gamepad_RightX), Ry = PC->GetInputAnalogKeyState(EKeys::Gamepad_RightY);
+			if (FMath::Abs(Rx) > 0.2f) { UserYawT -= Rx * 110.f * Dt; GarageIdle = 0.f; }
+			if (FMath::Abs(Ry) > 0.2f) { UserZoomT = FMath::Clamp(UserZoomT - Ry * 0.9f * Dt, 0.4f, 1.7f); GarageIdle = 0.f; }
 			if (Kx != 0.f) { UserYawT -= Kx * 110.f * Dt; GarageIdle = 0.f; }
 			if (Ky != 0.f) { UserZoomT = FMath::Clamp(UserZoomT + Ky * 0.9f * Dt, 0.4f, 1.7f); GarageIdle = 0.f; }
 		}

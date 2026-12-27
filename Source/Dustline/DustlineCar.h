@@ -332,6 +332,7 @@ private:
 	void UpdateVisuals(float Throttle);
 	void UpdateCamera(float Dt);
 	TSharedPtr<class SWidget> GarageWidget;
+	TSharedPtr<class FDustlinePadNav> PadNav;   // mando en Taller y Ajustes
 	bool bSetupDirty = false; float LastRebuild = -1.f; int32 GarageFocus = 0; float GarageOrbit = 0.5f; float OrbitSpeed = 1.f;
 	FVector GarageCamPos = FVector::ZeroVector, GarageCamTgt = FVector::ZeroVector; bool bGarageCamInit = false;
 	TSharedRef<class SWidget> BuildGarageWidget();

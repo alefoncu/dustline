@@ -123,7 +123,21 @@ FReply SSlider2::OnMouseMove(const FGeometry& G, const FPointerEvent& E)
 	return FReply::Unhandled();
 }
 
+void SSlider2::Nudge(int32 Dir)
+{
+	const float D = Step > 0.f ? Step : (Max - Min) / 20.f;
+	const float V = FMath::Clamp(Value.Get() + D * Dir, Min, Max);
+	if (FMath::IsNearlyEqual(V, Value.Get())) return;
+	DustlineUiSfx(EDustlineUi::Tick);
+	OnBegin.ExecuteIfBound(); OnChanged.ExecuteIfBound(V); OnEnd.ExecuteIfBound();
+}
+
 // ------------------------------------------------------------------ toggle
+void SToggle::Press()
+{
+	DustlineUiSfx(IsOn.Get(false) ? EDustlineUi::Off : EDustlineUi::On);
+	OnToggled.ExecuteIfBound(!IsOn.Get(false));
+}
 void SToggle::Construct(const FArguments& A)
 {
 	IsOn = A._IsOn; OnToggled = A._OnToggled; Anim = IsOn.Get(false) ? 1.f : 0.f;
@@ -149,8 +163,7 @@ int32 SToggle::OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRect&,
 FReply SToggle::OnMouseButtonDown(const FGeometry&, const FPointerEvent& E)
 {
 	if (E.GetEffectingButton() != EKeys::LeftMouseButton) return FReply::Unhandled();
-	DustlineUiSfx(IsOn.Get(false) ? EDustlineUi::Off : EDustlineUi::On);
-	OnToggled.ExecuteIfBound(!IsOn.Get(false));
+	Press();
 	return FReply::Handled();
 }
 
