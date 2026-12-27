@@ -155,6 +155,8 @@ public:
 	void WinchForces(float dt, const FVector& P, const FQuat& Q, const FVector& Vel_, const FVector& Ang, float Mass, FVector& F, FVector& T);
 	void WinchDraw();
 	int32 TirePress = 0;   // 0 normal, 1 reducida, 2 baja (tecla T)
+	float PressT = 0.f, LockT = 0.f, LowT = 0.f;   // márgenes de los automatismos
+	void AutoAssist(float Dt);   // manejo fácil: bloqueo, reductora, presión y cabrestante
 	float ChurnNow = 0.f;  // suelo batido bajo las ruedas (0..1), solo lectura
 	bool bLowRange = false, bDiffLock = false, bStalled = false, bManual = false, bAbs = true, bTc = true, bArcade = true;
 	float TcCut = 1.f;           // recorte de par del control de tracción (1 = nada)

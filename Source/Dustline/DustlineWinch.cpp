@@ -19,7 +19,7 @@ FVector ADustlineCar::WinchPointWorld() const
 
 void ADustlineCar::WinchToggle()
 {
-	if (bWinch) { bWinch = false; Toast = TEXT("Cabrestante: cable suelto"); ToastT = Clock; return; }
+	if (bWinch) { bWinch = false; Toast = TEXT("Cabrestante suelto"); ToastT = Clock; return; }
 	const FVector Wp = WinchPointWorld();
 	FCollisionQueryParams Prm(SCENE_QUERY_STAT(DustlineWinch), false, this);
 	float BestD = 1e9f; FHitResult BestH; bool bFound = false;
@@ -35,7 +35,7 @@ void ADustlineCar::WinchToggle()
 		if (H.Distance < 250.f || H.ImpactNormal.Z > 0.7f) continue;   // lo muy cercano y lo que es suelo (superficie casi horizontal) no sirve de anclaje
 		if (H.Distance < BestD) { BestD = H.Distance; BestH = H; bFound = true; }
 	}
-	if (!bFound) { Toast = TEXT("Cabrestante: no hay árbol ni roca a menos de 40 m por delante"); ToastT = Clock; return; }
+	if (!bFound) { Toast = TEXT("Sin árbol ni roca delante"); ToastT = Clock; return; }
 	WinchAnchor = BestH.ImpactPoint / 100.0;
 	WinchStrength = 1e9f;
 	if (UHierarchicalInstancedStaticMeshComponent* Hc = Cast<UHierarchicalInstancedStaticMeshComponent>(BestH.GetComponent()))
@@ -46,7 +46,7 @@ void ADustlineCar::WinchToggle()
 	else if (BestH.GetComponent() && BestH.GetComponent()->IsSimulatingPhysics()) WinchStrength = 9000.f;   // tronco suelto: cede pronto
 	WinchLen = (float)FVector::Dist(Wp, WinchAnchor);
 	bWinch = true; WinchTension = 0.f;
-	Toast = FString::Printf(TEXT("Cabrestante enganchado a %.0f m  ·  V recoger, X soltar cable, F soltar"), WinchLen); ToastT = Clock;
+	Toast = FString::Printf(TEXT("Enganchado a %.0f m"), WinchLen); ToastT = Clock;
 }
 
 void ADustlineCar::WinchForces(float dt, const FVector& P, const FQuat& Q, const FVector& Vel_, const FVector& Ang, float Mass, FVector& F, FVector& T)
@@ -70,7 +70,7 @@ void ADustlineCar::WinchForces(float dt, const FVector& P, const FQuat& Q, const
 	WinchTension = Ft;
 	const FVector Fv = D * Ft;
 	F += Fv; T += FVector::CrossProduct(rp, Fv);
-	if (Ft > WinchStrength) { bWinch = false; Toast = TEXT("¡El anclaje cede! Busca un árbol más grande o una roca"); ToastT = Clock; }
+	if (Ft > WinchStrength) { bWinch = false; Toast = TEXT("El anclaje cede"); ToastT = Clock; }
 }
 
 void ADustlineCar::WinchDraw()

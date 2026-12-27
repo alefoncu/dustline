@@ -43,7 +43,9 @@ void ADustlineCar::SaveSetupToDisk() const
 bool ADustlineCar::LoadSetupFromDisk(int32 Model, FDustlineSetup& Out)
 {
 	FString Json; if (!FFileHelper::LoadFileToString(Json, *SetupPath(Model))) return false;
-	return FJsonObjectConverter::JsonObjectStringToUStruct(Json, &Out, 0, 0);
+	const bool bOk = FJsonObjectConverter::JsonObjectStringToUStruct(Json, &Out, 0, 0);
+	Out.Ballast = 0.f;   // el lastre ya no se ofrece en el taller
+	return bOk;
 }
 
 void ADustlineCar::SelectModel(int32 Index)

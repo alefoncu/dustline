@@ -8,6 +8,7 @@
 #include "InputCoreTypes.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "Misc/App.h"
 #include "DustlineMenu.h"
 #include "DustlineSettings.h"
 #include "DustlineWorld.h"
@@ -1218,6 +1219,35 @@ void ADustlineCar::UpdateDirt(float Dt, float RainNow)
 	}
 }
 
+// Manejo fácil: lo que en realista se hace con B, L y T se decide solo, con un margen de tiempo para que no parpadee.
+void ADustlineCar::AutoAssist(float Dt)
+{
+	float Soft = 0.f, Spin = 0.f; int32 Nc = 0;
+	for (int32 i = 0; i < 4; ++i)
+	{
+		const FWheelPhys& Wp = Wh[i]; if (!Wp.Contact) continue;
+		++Nc; Soft += Wp.WMud + Wp.WSand + Wp.WSnow;
+		Spin = FMath::Max(Spin, Wp.Slip / FMath::Max(Wp.Peak, 0.05f));
+	}
+	if (Nc) Soft /= Nc;
+	// presión: baja en blando, normal en firme; a más de 40 km/h nunca la más baja
+	const int32 Want = Soft > 0.5f ? (SpeedKmh > 40.f ? 1 : 2) : (Soft < 0.2f ? 0 : TirePress);
+	PressT = Want != TirePress ? PressT + Dt : 0.f;
+	if (PressT > 1.5f) { TirePress = Want; PressT = 0.f; }
+	// bloqueo: entra si el coche se atasca o patina despacio, y sale al coger velocidad
+	const bool bNeedLock = SpeedKmh < 15.f && (StuckKind == 1 || (Spin > 1.6f && LastThr > 0.3f));
+	if (bNeedLock) { bDiffLock = true; LockT = 3.f; }
+	else if ((LockT -= Dt) <= 0.f || SpeedKmh > 30.f) bDiffLock = Hd().bLockers;
+	// reductora: cuestas fuertes o atasco, casi parado; se quita en llano o al correr
+	const bool bNeedLow = Sp.bHasLow && (FMath::Abs(SlopeDeg) > 18.f || StuckKind == 1);
+	if (bNeedLow && !bLowRange && SpeedKmh < 8.f) { bLowRange = true; Gear = Gear < 0 ? -1 : 1; LowT = 3.f; }
+	else if (bNeedLow) LowT = 3.f;
+	else if (bLowRange && ((LowT -= Dt) <= 0.f || SpeedKmh > 25.f)) { bLowRange = false; Gear = Gear < 0 ? -1 : 1; }
+	// cabrestante: con una sola tecla engancha, recoge solo y suelta al llegar
+	WinchReel = bWinch ? 1.f : 0.f;
+	if (bWinch && FVector::Dist(WinchPointWorld(), WinchAnchor) < 2.0) { bWinch = false; Toast = TEXT("Cabrestante suelto"); ToastT = Clock; }
+}
+
 void ADustlineCar::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
@@ -1484,7 +1514,8 @@ void ADustlineCar::Tick(float DeltaTime)
 		const float KT = (PC->IsInputKeyDown(DustlineKeys::Get(DustlineKeys::Accel)) || PC->IsInputKeyDown(EKeys::Up) ? 1.f : 0.f) - (PC->IsInputKeyDown(DustlineKeys::Get(DustlineKeys::Brake)) || PC->IsInputKeyDown(EKeys::Down) ? 1.f : 0.f);
 		const float KS = (PC->IsInputKeyDown(DustlineKeys::Get(DustlineKeys::Left)) || PC->IsInputKeyDown(EKeys::Left) ? 1.f : 0.f) - (PC->IsInputKeyDown(DustlineKeys::Get(DustlineKeys::Right)) || PC->IsInputKeyDown(EKeys::Right) ? 1.f : 0.f);
 		auto Ramp = [dt](float& V, float Tgt, float Up, float Down) { const float R = (FMath::Abs(Tgt) > FMath::Abs(V) && Tgt * V >= 0.f) ? Up : Down; V = FMath::FInterpConstantTo(V, Tgt, dt, R); };
-		if (bArcade) { KeyThr = KT; KeySteer = KS; }   // arcade: gas y giro de todo o nada, como los botones del original (el volante suaviza en la física) else { Ramp(KeyThr, KT, 2.6f, 6.f); Ramp(KeySteer, KS, 4.5f, 7.f); }
+		if (bArcade) { KeyThr = KT; KeySteer = KS; }   // arcade: gas y giro de todo o nada, como los botones del original (el volante suaviza en la física)
+		else { Ramp(KeyThr, KT, 2.6f, 6.f); Ramp(KeySteer, KS, 4.5f, 7.f); }
 		// mando: gatillo derecho gas, izquierdo freno / marcha atrás, stick izquierdo volante (con zona muerta y curva suave)
 		const float RT = PC->GetInputAnalogKeyState(EKeys::Gamepad_RightTriggerAxis), LT = PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftTriggerAxis);
 		float LX = PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftX);
@@ -1493,7 +1524,6 @@ void ADustlineCar::Tick(float DeltaTime)
 		Throttle = FMath::Abs(PadT) > 0.03f ? PadT : KeyThr;
 		Steer = FMath::Abs(PadS) > 0.01f ? PadS : KeySteer;
 		Hand = PC->IsInputKeyDown(DustlineKeys::Get(DustlineKeys::Hand)) || PC->IsInputKeyDown(EKeys::Gamepad_FaceButton_Bottom);
-		Boost = PC->IsInputKeyDown(DustlineKeys::Get(DustlineKeys::Boost)) || PC->IsInputKeyDown(EKeys::Gamepad_FaceButton_Left);
 		{
 			const bool bRDown = PC->IsInputKeyDown(DustlineKeys::Get(DustlineKeys::Reset)) || PC->IsInputKeyDown(EKeys::Gamepad_Special_Left);
 			if (Pressed(DustlineKeys::Get(DustlineKeys::Reset), EKeys::Gamepad_Special_Left)) { RHold = 0.f; ResetUpright(); }
@@ -1501,16 +1531,20 @@ void ADustlineCar::Tick(float DeltaTime)
 			else RHold = 0.f;
 		}
 		if (Pressed(DustlineKeys::Get(DustlineKeys::Camera), EKeys::Gamepad_FaceButton_Top)) CamMode = (CamMode + 1) % 4;
-		if (Pressed(DustlineKeys::Get(DustlineKeys::Diff), EKeys::Gamepad_FaceButton_Right)) bDiffLock = !bDiffLock;
 		if (Pressed(DustlineKeys::Get(DustlineKeys::Winch), EKeys::Gamepad_LeftThumbstick)) WinchToggle();
-		WinchReel = ((PC->IsInputKeyDown(DustlineKeys::Get(DustlineKeys::WinchIn)) || PC->IsInputKeyDown(EKeys::Gamepad_RightThumbstick)) ? 1.f : 0.f) - (PC->IsInputKeyDown(DustlineKeys::Get(DustlineKeys::WinchOut)) ? 1.f : 0.f);
-		if (Pressed(DustlineKeys::Get(DustlineKeys::Tire), EKeys::Gamepad_DPad_Left))
+		if (bArcade) AutoAssist(dt);   // manejo fácil: bloqueo, reductora, presión y cabrestante van solos
+		else
 		{
-			TirePress = (TirePress + 1) % 3;
-			static const TCHAR* Names[3] = { TEXT("Neumáticos: presión normal"), TEXT("Neumáticos: presión reducida (más agarre en blando, más flexión en duro)"), TEXT("Neumáticos: presión baja (máximo agarre en blando; no pases de 40 km/h en asfalto)") };
-			Toast = Names[TirePress]; ToastT = Clock;
+			if (Pressed(DustlineKeys::Get(DustlineKeys::Diff), EKeys::Gamepad_FaceButton_Right)) bDiffLock = !bDiffLock;
+			WinchReel = ((PC->IsInputKeyDown(DustlineKeys::Get(DustlineKeys::WinchIn)) || PC->IsInputKeyDown(EKeys::Gamepad_RightThumbstick)) ? 1.f : 0.f) - (PC->IsInputKeyDown(DustlineKeys::Get(DustlineKeys::WinchOut)) ? 1.f : 0.f);
+			if (Pressed(DustlineKeys::Get(DustlineKeys::Tire), EKeys::Gamepad_DPad_Left))
+			{
+				TirePress = (TirePress + 1) % 3;
+				static const TCHAR* Names[3] = { TEXT("Presión normal"), TEXT("Presión reducida"), TEXT("Presión baja") };
+				Toast = Names[TirePress]; ToastT = Clock;
+			}
+			if (Pressed(DustlineKeys::Get(DustlineKeys::Low), EKeys::Gamepad_DPad_Down) && Sp.bHasLow && SpeedKmh < 8.f) { bLowRange = !bLowRange; Gear = Gear < 0 ? -1 : 1; }
 		}
-		if (Pressed(DustlineKeys::Get(DustlineKeys::Low), EKeys::Gamepad_DPad_Down) && Sp.bHasLow && SpeedKmh < 8.f) { bLowRange = !bLowRange; Gear = Gear < 0 ? -1 : 1; }
 		if (bManual)
 		{
 			if (Pressed(DustlineKeys::Get(DustlineKeys::ShiftUp), EKeys::Gamepad_RightShoulder))
@@ -1674,10 +1708,16 @@ void ADustlineCar::Tick(float DeltaTime)
 	if (!bMenuStarted && Clock > 0.3f && PC) { bMenuStarted = true; Menu = MakeShared<FDustlineMenu>(this); Menu->Start(!bDemoRun); }
 	if (PC && Menu.IsValid())
 	{
+		// al pasar a otra app la partida se queda en pausa (no en las pruebas automáticas)
+		{
+			static bool bHadFocus = true; const bool bFocus = FApp::HasFocus();
+			if (bHadFocus && !bFocus && !bDemoRun && !bGarage && Menu->Screen == FDustlineMenu::EScreen::None) Menu->ShowPause();
+			bHadFocus = bFocus;
+		}
 		if (Menu->Rebind >= 0) {}
 		else if (Pressed(EKeys::Escape, EKeys::Gamepad_Special_Right) && bMapOpen && !Menu->IsOpen()) bMapOpen = false;   // Esc cierra el mapa
 		else if (Pressed(EKeys::Escape, EKeys::Gamepad_Special_Right)) Menu->OnEscape();
-		else if ((PC->WasInputKeyJustPressed(DustlineKeys::Get(DustlineKeys::Garage)) || PC->WasInputKeyJustPressed(EKeys::Gamepad_DPad_Right)) && !Menu->IsOpen()) ToggleGarage();
+		else if ((PC->WasInputKeyJustPressed(DustlineKeys::Get(DustlineKeys::Garage)) || (!bMapOpen && PC->WasInputKeyJustPressed(EKeys::Gamepad_DPad_Right))) && !Menu->IsOpen()) ToggleGarage();
 		if (Menu->IsOpen() || bGarage) bMapOpen = false;
 		{ static bool bPrevMap = false; if (bMapOpen != bPrevMap) { bPrevMap = bMapOpen; if (bMapOpen) { Menu->MapMode(true); const FVector Lm = GetActorLocation(); const float Hm = DustlineWorld::MapHalfCm(); MapCx = FMath::Clamp((Lm.X + Hm) / (2.f * Hm), 0.f, 1.f); MapCy = FMath::Clamp((Lm.Y + Hm) / (2.f * Hm), 0.f, 1.f); } else if (!Menu->IsOpen() && !bGarage) Menu->MapMode(false); } }
 		if (bGarage && Menu->Rebind < 0)   // taller: 1-9 y 0 eligen categoría, Q/E la anterior/siguiente

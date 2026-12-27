@@ -117,7 +117,7 @@ void ADustlineCar::UpdateState(float Dt)
 		}
 		else if (Speed <= 3.f || vLong <= 2.f) WarnAhead = 0.f;
 		EWarn W = EWarn::Ninguno; int32 Lv = 0; FString T, Sub;
-		if (!bOverturned && !bAir)
+		if (!bOverturned && !bAir && !bStalled && !bHydrolock)
 		{
 			if (RollRisk > 0.55f) { W = EWarn::Vuelco; Lv = RollRisk > 0.8f ? 2 : 1; T = TEXT("RIESGO DE VUELCO"); Sub = FString::Printf(TEXT("Escora %d° de %d° · endereza la trayectoria"), FMath::RoundToInt(FMath::Abs(BodyRollDeg)), FMath::RoundToInt(RollLim)); }
 			else if (WarnAhead > 5.f) { W = EWarn::Caida; Lv = WarnAhead > 12.f ? 2 : 1; T = TEXT("CAÍDA POR DELANTE"); Sub = FString::Printf(TEXT("Desnivel de unos %d m · frena"), FMath::RoundToInt(WarnAhead)); }
