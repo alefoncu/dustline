@@ -174,7 +174,7 @@ void FDustlinePadNav::Tick(APlayerController* PC, const TSharedPtr<SWidget>& Roo
 	if (bMoved) DustlineUiSfx(EDustlineUi::Hover);
 	if (bNew || bMoved)
 		for (const TSharedRef<SWidget>& P : It.Parents)
-			if (IsType(*P, TEXT("SScrollBox"))) StaticCastSharedRef<SScrollBox>(P)->ScrollDescendantIntoView(It.Widget, true);
+			if (IsType(*P, TEXT("SScrollBox"))) StaticCastSharedRef<SScrollBox>(P)->ScrollDescendantIntoView(It.Widget, true, EDescendantScrollDestination::IntoView, 12.f);
 
 	if (bPress && !bFresh)
 	{

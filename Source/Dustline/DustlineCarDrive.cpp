@@ -1228,7 +1228,7 @@ void ADustlineCar::AutoAssist(float Dt)
 	{
 		const FWheelPhys& Wp = Wh[i]; if (!Wp.Contact) continue;
 		++Nc; Soft += Wp.WMud + Wp.WSand + Wp.WSnow;
-		Spin = FMath::Max(Spin, Wp.Slip / FMath::Max(Wp.Peak, 0.05f));
+		Spin = FMath::Max(Spin, FMath::Abs(Wp.Slip) / FMath::Max(Wp.Peak, 0.05f));   // marcha atrás: deslizamiento negativo
 	}
 	if (Nc) Soft /= Nc;
 	// presión: baja en blando, normal en firme; a más de 40 km/h nunca la más baja
