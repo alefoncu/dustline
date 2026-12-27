@@ -22,6 +22,10 @@ Estos cambios se escribieron sin Unreal Engine a mano: **nada está compilado ni
   las tarjetas se desplazan solas y enseñan la vista previa; los deslizadores se mueven y guardan; el ratón sigue funcionando igual.
 - Si no compila, lo más dudoso es `SButton::SimulateClick` y `SScrollBox::ScrollDescendantIntoView`.
 
+## A ojo (valores puestos sin ver la imagen)
+- Coche al conducir, de día, nublado y de noche: que no salga negro ni parezca que brilla (`DriveFill` en `DustlineCar.h`).
+- Taller: el coche centrado en el hueco que dejan las tarjetas y el panel (el 300 de `UpdateGarageCamera`).
+
 4. Si todo va bien, fusionar en `main`.
 
 ## Sin hacer

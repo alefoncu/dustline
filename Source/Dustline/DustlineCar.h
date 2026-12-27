@@ -116,6 +116,7 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) UStaticMeshComponent* KBody;
 	UPROPERTY(VisibleAnywhere) UDirectionalLightComponent* FillL;   // relleno solo para la carrocería (canal de luz 1)
 	UPROPERTY(VisibleAnywhere) UDirectionalLightComponent* FillR;
+	static constexpr float DriveFill = 6.f;   // el relleno al conducir, respecto al de base (el coche se veía casi negro)
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dustline") bool bUseKenney = false;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) UProceduralMeshComponent* Engine;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) UProceduralMeshComponent* Suspension;

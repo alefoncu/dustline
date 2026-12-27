@@ -869,7 +869,7 @@ void ADustlineCar::SetGarageDof(float A)
 		{
 			if (!L->LightingChannels.bChannel1 || L->LightingChannels.bChannel0) continue;
 			const FString N = L->GetName(); const float Base = (N.EndsWith(TEXT("L")) || N.EndsWith(TEXT("R"))) ? 0.08f : 0.05f;
-			L->SetIntensity(Base * FMath::Lerp(1.f, Boost, FMath::Clamp(A, 0.f, 1.f)));
+			L->SetIntensity(Base * FMath::Lerp(DriveFill, Boost, FMath::Clamp(A, 0.f, 1.f)));
 		}
 	}
 	FPostProcessSettings& P = Cam->PostProcessSettings;
@@ -972,7 +972,7 @@ void ADustlineCar::UpdateGarageCamera(float Dt)
 		if (Z.X > 100.f && Z.Y > 100.f)
 		{
 			const float Sc = FMath::Clamp(FMath::Min(Z.X / 1700.f, Z.Y / 950.f), 0.62f, 1.f);
-			const float Cx = (Z.X - 690.f * Sc) * 0.5f, Cy = (90.f * Sc + Z.Y - 380.f * Sc) * 0.5f;
+			const float Cx = (Z.X - 690.f * Sc) * 0.5f, Cy = (90.f * Sc + Z.Y - 300.f * Sc) * 0.5f;   // las tarjetas son ahora más bajas
 			const float NdcX = (Cx - Z.X * 0.5f) / (Z.X * 0.5f), NdcY = (Cy - Z.Y * 0.5f) / (Z.Y * 0.5f);
 			const float HalfW = FVector::Dist(Pos, Tgt) * FMath::Tan(FMath::DegreesToRadians(FDustlineSettings::Get().Fov * 0.5f)), HalfH = HalfW * Z.Y / Z.X;
 			const FVector Right = FVector::CrossProduct(FVector::UpVector, (Tgt - Pos).GetSafeNormal()).GetSafeNormal();

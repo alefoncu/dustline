@@ -91,7 +91,7 @@ ADustlineCar::ADustlineCar()
 	auto Fill = [&](const TCHAR* N, float Yaw, float Lux = 0.08f)
 	{
 		UDirectionalLightComponent* L = CreateDefaultSubobject<UDirectionalLightComponent>(N); L->SetupAttachment(Visual);
-		L->SetRelativeRotation(FRotator(-28.f, Yaw, 0.f)); L->SetIntensity(Lux); L->SetLightColor(FLinearColor(0.92f, 0.95f, 1.f));
+		L->SetRelativeRotation(FRotator(-28.f, Yaw, 0.f)); L->SetIntensity(Lux * DriveFill); L->SetLightColor(FLinearColor(0.92f, 0.95f, 1.f));
 		L->SetCastShadows(false); L->SetAtmosphereSunLight(false); L->ForwardShadingPriority = 0;
 		L->LightingChannels.bChannel0 = false; L->LightingChannels.bChannel1 = true; L->LightingChannels.bChannel2 = false;
 		return L;
