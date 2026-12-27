@@ -27,4 +27,4 @@ Estos cambios se escribieron sin Unreal Engine a mano: **nada está compilado ni
 ## Sin hacer
 - Encuadre y paneles más bajos en el Taller (necesita verse).
 - Luz de relleno del coche al conducir.
-- Contraste y tamaño mínimo de texto.
+- Mirar en pantalla los colores de cuentarrevoluciones, minimapa, mapa y silueta de daños (ahora más saturados).

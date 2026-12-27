@@ -66,8 +66,8 @@ namespace
 			for (int32 i = 0; i < N; ++i)
 			{
 				const float t = (float)(i + 1) / N, Hh = (float)Sz.Y * (0.5f + 0.5f * t); const bool bRed = t > 0.82f, bLit = t <= Shown + 0.5f / N;
-				FLinearColor C = bRed ? FLinearColor(1.f, 0.24f, 0.20f) : (t > 0.6f ? FMath::Lerp(Accent2(), Accent(), (t - 0.6f) / 0.22f) : FLinearColor(1.f, 1.f, 1.f));
-				if (!bLit) C = bRed ? FLinearColor(1.f, 0.24f, 0.20f, 0.20f) : FLinearColor(1.f, 1.f, 1.f, 0.14f);
+				FLinearColor C = bRed ? Red() : (t > 0.6f ? FMath::Lerp(Accent2(), Accent(), (t - 0.6f) / 0.22f) : FLinearColor(1.f, 1.f, 1.f));
+				if (!bLit) C = bRed ? Col(255, 62, 56, 0.20f) : FLinearColor(1.f, 1.f, 1.f, 0.14f);
 				else if (bFlash) C = FLinearColor(1.f, 0.9f, 0.85f);
 				FSlateDrawElement::MakeBox(Out, Layer, G.ToPaintGeometry(FVector2D(W, Hh), FSlateLayoutTransform(FVector2D((W + Gap) * i, Sz.Y - Hh))), B, ESlateDrawEffect::None, C * Tint);
 			}
@@ -180,7 +180,7 @@ namespace
 				const bool bIn = M.X > 8 && M.Y > 8 && M.X < Sz.X - 8 && M.Y < Sz.Y - 8;
 				if (!bIn && !bObj) continue;
 				const FVector2D Pp(FMath::Clamp(M.X, 14.0, Sz.X - 14.0), FMath::Clamp(M.Y, 14.0, Sz.Y - 14.0));
-				const FLinearColor Cc = Pl[i].bFound ? FLinearColor(1.f, 0.78f, 0.25f) : (bObj ? Accent2() : FLinearColor(1.f, 1.f, 1.f, 0.9f));
+				const FLinearColor Cc = Pl[i].bFound ? Col(255, 199, 64) : (bObj ? Accent2() : FLinearColor(1.f, 1.f, 1.f, 0.9f));
 				if (bObj) { const float R = bIn ? 10.f : 8.f; TArray<FVector2D> Dm = { Pp + FVector2D(0, -R), Pp + FVector2D(R, 0), Pp + FVector2D(0, R), Pp + FVector2D(-R, 0), Pp + FVector2D(0, -R) };
 					FSlateDrawElement::MakeLines(Out, Layer + 3, G.ToPaintGeometry(), Dm, ESlateDrawEffect::None, FLinearColor(0, 0, 0, 0.8f) * Tint, true, 7.f);
 					FSlateDrawElement::MakeLines(Out, Layer + 4, G.ToPaintGeometry(), Dm, ESlateDrawEffect::None, Cc * Tint, true, 3.5f); }
@@ -198,14 +198,14 @@ namespace
 			// el coche: flecha fija en el centro (siempre mira hacia arriba)
 			TArray<FVector2D> Ar = { Cn + FVector2D(0, -13), Cn + FVector2D(9, 10), Cn + FVector2D(0, 5), Cn + FVector2D(-9, 10), Cn + FVector2D(0, -13) };
 			FSlateDrawElement::MakeLines(Out, Layer + 5, G.ToPaintGeometry(), Ar, ESlateDrawEffect::None, FLinearColor(0, 0, 0, 0.85f) * Tint, true, 7.f);
-			FSlateDrawElement::MakeLines(Out, Layer + 6, G.ToPaintGeometry(), Ar, ESlateDrawEffect::None, FLinearColor(0.25f, 0.6f, 1.f) * Tint, true, 3.5f);
+			FSlateDrawElement::MakeLines(Out, Layer + 6, G.ToPaintGeometry(), Ar, ESlateDrawEffect::None, Col(64, 153, 255) * Tint, true, 3.5f);
 			// la N de norte, pegada al borde en su dirección
 			{
 				const double NxD = SN, NyD = -CS; const double T = FMath::Max(FMath::Abs(NxD), FMath::Abs(NyD), 0.001); const double K = (Sz.X * 0.5 - 15.0) / T;
 				const FVector2D Np = Cn + FVector2D(NxD * K, NyD * K); const FSlateFontInfo F = Font(20.f, 2);
 				const TSharedRef<FSlateFontMeasure> FM = FSlateApplication::Get().GetRenderer()->GetFontMeasureService(); const FVector2D TS = FM->Measure(TEXT("N"), F);
 				FSlateDrawElement::MakeBox(Out, Layer + 7, G.ToPaintGeometry(FVector2D(26, 26), FSlateLayoutTransform(Np - FVector2D(13, 13))), White, ESlateDrawEffect::None, FLinearColor(0, 0, 0, 0.6f) * Tint);
-				FSlateDrawElement::MakeText(Out, Layer + 8, G.ToPaintGeometry(TS, FSlateLayoutTransform(Np - TS * 0.5f)), TEXT("N"), F, ESlateDrawEffect::None, FLinearColor(1.f, 0.30f, 0.26f) * Tint);
+				FSlateDrawElement::MakeText(Out, Layer + 8, G.ToPaintGeometry(TS, FSlateLayoutTransform(Np - TS * 0.5f)), TEXT("N"), F, ESlateDrawEffect::None, Red() * Tint);
 			}
 			Out.PopClip();
 			return Layer + 9;
@@ -228,7 +228,7 @@ namespace
 			ADustlineCar* C = Car.Get(); if (!C) return Layer;
 			const FLinearColor Tint = Style.GetColorAndOpacityTint(); const FVector2D Sz = G.GetLocalSize();
 			const FSlateBrush* Bx = Box(FLinearColor::White, 10.f);
-			auto Tone = [](float D) { return FMath::Lerp(FLinearColor(1, 1, 1, 0.30f), D < 0.5f ? FLinearColor(1.f, 0.78f, 0.22f) : FLinearColor(1.f, 0.27f, 0.22f), FMath::Clamp(D * 2.5f, 0.f, 1.f)); };
+			auto Tone = [](float D) { return FMath::Lerp(FLinearColor(1, 1, 1, 0.30f), D < 0.5f ? Col(255, 199, 56) : Red(), FMath::Clamp(D * 2.5f, 0.f, 1.f)); };
 			const float W = (float)Sz.X, H = (float)Sz.Y;
 			FSlateDrawElement::MakeBox(Out, Layer, G.ToPaintGeometry(FVector2D(W * 0.58f, H * 0.80f), FSlateLayoutTransform(FVector2D(W * 0.21f, H * 0.10f))), Bx, ESlateDrawEffect::None, FLinearColor(1, 1, 1, 0.10f) * Tint);
 			auto Bar = [&](float X, float Y, float Bw, float Bh, float D) { FSlateDrawElement::MakeBox(Out, Layer + 1, G.ToPaintGeometry(FVector2D(Bw, Bh), FSlateLayoutTransform(FVector2D(X, Y))), Bx, ESlateDrawEffect::None, Tone(D) * Tint); };
@@ -317,7 +317,7 @@ namespace
 			if (Pl.IsValidIndex(C->ObjIdx) && !Pl[C->ObjIdx].bFound)   // línea hasta el objetivo
 			{
 				TArray<FVector2D> Ln = { Cm0, ToMap(Pl[C->ObjIdx].P) };
-				FSlateDrawElement::MakeLines(Out, Layer, G.ToPaintGeometry(), Ln, ESlateDrawEffect::None, FLinearColor(1.f, 0.78f, 0.25f, 0.55f), true, 2.f);
+				FSlateDrawElement::MakeLines(Out, Layer, G.ToPaintGeometry(), Ln, ESlateDrawEffect::None, Col(255, 199, 64, 0.55f), true, 2.f);
 			}
 			for (int32 Pi = 0; Pi < Pl.Num(); ++Pi)
 			{
@@ -327,9 +327,9 @@ namespace
 				{
 					const float Rr = 13.f + 2.f * FMath::Sin(FPlatformTime::Seconds() * 4.0);
 					TArray<FVector2D> Ring; for (int32 k = 0; k <= 32; ++k) { const float A = 2.f * PI * k / 32.f; Ring.Add(M + FVector2D(Rr * FMath::Cos(A), Rr * FMath::Sin(A))); }
-					FSlateDrawElement::MakeLines(Out, Layer, G.ToPaintGeometry(), Ring, ESlateDrawEffect::None, FLinearColor(1.f, 0.78f, 0.25f), true, 3.f);
+					FSlateDrawElement::MakeLines(Out, Layer, G.ToPaintGeometry(), Ring, ESlateDrawEffect::None, Col(255, 199, 64), true, 3.f);
 				}
-				const FLinearColor Cc = P.bFound ? FLinearColor(1.f, 0.78f, 0.25f) : FLinearColor(1.f, 1.f, 1.f, 0.9f);
+				const FLinearColor Cc = P.bFound ? Col(255, 199, 64) : FLinearColor(1.f, 1.f, 1.f, 0.9f);
 				FSlateDrawElement::MakeBox(Out, Layer, G.ToPaintGeometry(FVector2D(14, 14), FSlateLayoutTransform(M - FVector2D(7, 7))), White, ESlateDrawEffect::None, FLinearColor(0, 0, 0, 0.6f));
 				FSlateDrawElement::MakeBox(Out, Layer + 1, G.ToPaintGeometry(FVector2D(10, 10), FSlateLayoutTransform(M - FVector2D(5, 5))), White, ESlateDrawEffect::None, Cc);
 				const FString Label = P.bFound ? P.Name : FString::Printf(TEXT("%s ?"), DustlineWorld::PoiKindName(P.Kind));
@@ -348,7 +348,7 @@ namespace
 			auto Rot = [&](float fwd, float side) { return Cm + FVector2D(fwd * FMath::Cos(R) - side * FMath::Sin(R), fwd * FMath::Sin(R) + side * FMath::Cos(R)); };
 			TArray<FVector2D> L = { Rot(14, 0), Rot(-9, 8), Rot(-4, 0), Rot(-9, -8), Rot(14, 0) };
 			FSlateDrawElement::MakeLines(Out, Layer + 4, G.ToPaintGeometry(), L, ESlateDrawEffect::None, FLinearColor(0, 0, 0, 0.7f), true, 6.f);
-			FSlateDrawElement::MakeLines(Out, Layer + 5, G.ToPaintGeometry(), L, ESlateDrawEffect::None, FLinearColor(0.25f, 0.6f, 1.f), true, 3.f);
+			FSlateDrawElement::MakeLines(Out, Layer + 5, G.ToPaintGeometry(), L, ESlateDrawEffect::None, Col(64, 153, 255), true, 3.f);
 			if (C->bWp)   // la marca propia: rombo cian con etiqueta
 			{
 				const FVector2D M = ToMap(FVector(C->WpPos.X, C->WpPos.Y, 0.f)); const float Rw = 12.f + 2.f * FMath::Sin(FPlatformTime::Seconds() * 4.0);

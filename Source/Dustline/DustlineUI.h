@@ -13,7 +13,7 @@ namespace DUI
 	FLinearColor Col(int32 R, int32 G, int32 B, float A = 1.f);
 	inline FLinearColor Label()    { return Col(255, 255, 255, 1.f); }
 	inline FLinearColor Label2()   { return Col(205, 210, 220, 0.74f); }
-	inline FLinearColor Label3()   { return Col(205, 210, 220, 0.38f); }
+	inline FLinearColor Label3()   { return Col(205, 210, 220, 0.55f); }
 	inline FLinearColor Accent()   { return Col(255, 212, 0, 1.f); }      // amarillo señal Dustline
 	inline FLinearColor Accent2()  { return Col(255, 122, 20, 1.f); }     // naranja (objetivos, avisos, resalte)
 	inline FLinearColor Cyan()     { return Col(52, 208, 255, 1.f); }
