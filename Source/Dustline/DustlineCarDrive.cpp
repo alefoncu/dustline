@@ -1261,7 +1261,7 @@ void ADustlineCar::Tick(float DeltaTime)
 	const FDustlineSettings& Set = FDustlineSettings::Get();
 	bManual = Set.bManual; bAbs = Set.bAbs; bTc = Set.bTc;
 	{ static const int32 ArcCmd = []{ int32 V = -1; FParse::Value(FCommandLine::Get(), TEXT("arcade="), V); return V; }(); bArcade = ArcCmd >= 0 ? ArcCmd != 0 : Set.bArcade; }
-	if (bArcade) { bTc = true; bAbs = true; }
+	if (bArcade) { bTc = true; bAbs = true; bManual = false; }
 	const bool bCanDrive = PC && !bPaused && !bShowcase && !bGarage && !(Menu.IsValid() && Menu->IsOpen());
 	auto Pressed = [PC](FKey Keyboard, FKey Pad) { return PC && (PC->WasInputKeyJustPressed(Keyboard) || PC->WasInputKeyJustPressed(Pad)); };
 	if (bWp && FVector2D::Distance(FVector2D(GetActorLocation()), WpPos) < 3000.f) { bWp = false; Toast = TEXT("Marca alcanzada"); ToastT = Clock; DustlineUiSfx(EDustlineUi::Discover); }
@@ -1717,6 +1717,7 @@ void ADustlineCar::Tick(float DeltaTime)
 		if (Menu->Rebind >= 0) {}
 		else if (Pressed(EKeys::Escape, EKeys::Gamepad_Special_Right) && bMapOpen && !Menu->IsOpen()) bMapOpen = false;   // Esc cierra el mapa
 		else if (Pressed(EKeys::Escape, EKeys::Gamepad_Special_Right)) Menu->OnEscape();
+		else if (PC->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Right) && (bGarage || Menu->Screen == FDustlineMenu::EScreen::Settings)) Menu->OnEscape();   // B = atrás
 		else if ((PC->WasInputKeyJustPressed(DustlineKeys::Get(DustlineKeys::Garage)) || (!bMapOpen && PC->WasInputKeyJustPressed(EKeys::Gamepad_DPad_Right))) && !Menu->IsOpen()) ToggleGarage();
 		if (Menu->IsOpen() || bGarage) bMapOpen = false;
 		{ static bool bPrevMap = false; if (bMapOpen != bPrevMap) { bPrevMap = bMapOpen; if (bMapOpen) { Menu->MapMode(true); const FVector Lm = GetActorLocation(); const float Hm = DustlineWorld::MapHalfCm(); MapCx = FMath::Clamp((Lm.X + Hm) / (2.f * Hm), 0.f, 1.f); MapCy = FMath::Clamp((Lm.Y + Hm) / (2.f * Hm), 0.f, 1.f); } else if (!Menu->IsOpen() && !bGarage) Menu->MapMode(false); } }
@@ -1724,7 +1725,7 @@ void ADustlineCar::Tick(float DeltaTime)
 		{
 			static const FKey Num[10] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine, EKeys::Zero };
 			for (int32 i = 0; i < 10; ++i) if (PC->WasInputKeyJustPressed(Num[i])) GarageTabKey(i, 0);
-			if (PC->WasInputKeyJustPressed(EKeys::E)) GarageTabKey(-1, 1); else if (PC->WasInputKeyJustPressed(EKeys::Q)) GarageTabKey(-1, -1);
+			if (Pressed(EKeys::E, EKeys::Gamepad_RightShoulder)) GarageTabKey(-1, 1); else if (Pressed(EKeys::Q, EKeys::Gamepad_LeftShoulder)) GarageTabKey(-1, -1);
 		}
 		if (Menu->Rebind >= 0)   // esperando la tecla nueva para una acción
 		{

@@ -507,7 +507,7 @@ void FDustlineMenu::RebuildHud()
 	if (HudWidget.IsValid()) GEngine->GameViewport->RemoveViewportWidgetContent(HudWidget.ToSharedRef());
 	HudWidget = BuildHud(); GEngine->GameViewport->AddViewportWidgetContent(HudWidget.ToSharedRef(), 5);
 }
-void FDustlineMenu::StepPage(int32 D) { SetPage((Page + D + 4) % 4); DustlineUiSfx(EDustlineUi::Tick); }
+void FDustlineMenu::StepPage(int32 D) { SetPage((Page + D + 3) % 3); DustlineUiSfx(EDustlineUi::Tick); }
 
 // ------------------------------------------------------------------ pantalla principal
 void FDustlineMenu::StepCar(int32 D)
@@ -557,8 +557,8 @@ TSharedRef<SWidget> FDustlineMenu::BuildLoading()
 	struct FLoad { float T = 0.f, Shown = 0.f, Peak = 0.f, Out = 0.f; };
 	TSharedRef<FLoad> L = MakeShared<FLoad>();
 	static const TCHAR* Tips[] = {
-		TEXT("Mantén R durante 1,5 s para volver al campamento."), TEXT("T baja la presión de los neumáticos: más agarre en arena, barro y nieve."),
-		TEXT("Clic derecho en el mapa (M) pone tu propia marca."), TEXT("H oculta toda la interfaz para hacer capturas."),
+		TEXT("Mantén R durante 1,5 s para volver al campamento."), TEXT("Haz clic en el mapa (M) para elegir a dónde ir."),
+		TEXT("H oculta toda la interfaz para hacer capturas."),
 		TEXT("El taller (G) repara la chapa y deja probar piezas con solo pasar el ratón."), TEXT("El cabrestante (F) te saca de los atascos: engancha a un árbol o roca.") };
 	const FString Tip = Tips[FMath::RandRange(0, (int32)UE_ARRAY_COUNT(Tips) - 1)];
 	auto Step = [L]() -> float
@@ -625,54 +625,30 @@ TSharedRef<SWidget> FDustlineMenu::BuildPage(int32 P)
 	auto Add = [&V](TSharedRef<SWidget> X) { V->AddSlot().AutoHeight()[ X ]; };
 	const FString Pct = TEXT("%");
 
-	if (P == 0) // Gráficos
+	TWeakPtr<FDustlineMenu> Weak = AsShared();
+	auto Toggle = [&S](bool FDustlineSettings::* Field) -> TSharedRef<SWidget>
+	{ return SNew(SToggle).IsOn_Lambda([&S, Field]() { return S.*Field; }).OnToggled(FOnBooleanValueChanged::CreateLambda([&S, Field](bool B) { S.*Field = B; S.Save(); })); };
+	auto Slide = [&S](const TCHAR* Title, float Min, float Max, float Step, float FDustlineSettings::* Field, const TCHAR* Unit) -> TSharedRef<SWidget>
 	{
-		Add(Section(TEXT("Pantalla")));
-		Add(Group({
-			Row(TEXT("Modo de ventana"), Segmented({ TEXT("Ventana"), TEXT("Pantalla completa") }, []() { return DustlineGfx::IsFullscreen() ? 1 : 0; }, [W](int32 I) { DustlineGfx::SetFullscreen(W, I == 1); })),
-			Row(TEXT("Sincronización vertical"), SNew(SToggle).IsOn_Lambda([]() { return DustlineGfx::GetVSync(); }).OnToggled(FOnBooleanValueChanged::CreateLambda([W](bool B) { DustlineGfx::SetVSync(W, B); })), TEXT("Evita cortes en la imagen a cambio de algo de latencia")),
-			Row(TEXT("Límite de fotogramas"), Segmented({ TEXT("30"), TEXT("60"), TEXT("Sin límite") }, []() { const int32 L = DustlineGfx::GetFpsLimit(); return L == 30 ? 0 : (L == 60 ? 1 : 2); }, [W](int32 I) { DustlineGfx::SetFpsLimit(W, I == 0 ? 30 : (I == 1 ? 60 : 0)); })) }));
-		Add(Section(TEXT("Calidad")));
-		Add(Group({
-			Row(TEXT("Calidad general"), Segmented({ TEXT("Baja"), TEXT("Media"), TEXT("Alta"), TEXT("Máxima") }, []() { return DustlineGfx::GetQuality(); }, [W](int32 I) { DustlineGfx::SetQuality(W, I); }), TEXT("Sombras, vegetación, texturas y distancia de dibujado")),
-			Row(TEXT("Antialiasing"), Segmented({ TEXT("Rápido"), TEXT("Fino") }, [&S]() { return S.Aa; }, [&S](int32 I) { S.Aa = I; S.ApplyGlobal(); S.Save(); }), TEXT("«Fino» (TSR) suaviza mejor los bordes pero cuesta unos 15 fps en un Mac pequeño")),
-			SliderRow(TEXT("Escala de render"), 50.f, 100.f, [&S]() { return S.RenderScale; }, [&S](float V2) { S.RenderScale = V2; S.ApplyGlobal(); }, [](float V2) { return FString::Printf(TEXT("%.0f %%"), V2); }, FSimpleDelegate(), FSimpleDelegate::CreateLambda([&S]() { S.Save(); }), 5.f) }));
-		Add(SNew(SBox).Padding(FMargin(20, 12, 20, 0))[ Text(TEXT("Bajar la escala de render es lo que más fotogramas por segundo gana en un Mac con poca memoria."), 15.f, Label2(), 0, true) ]);
-	}
-	else if (P == 1) // Juego
+		const FString U = Unit;
+		return SliderRow(Title, Min, Max, [&S, Field]() { return S.*Field; }, [&S, Field](float X) { S.*Field = X; S.ApplyGlobal(); }, [U](float X) { return FString::Printf(TEXT("%.0f%s"), X, *U); }, FSimpleDelegate(), FSimpleDelegate::CreateLambda([&S]() { S.Save(); }), Step);
+	};
+	const bool bReal = !S.bArcade;
+
+	if (P == 0) // lo de todos los días
 	{
-		Add(Section(TEXT("Conducción")));
 		Add(Group({
-			Row(TEXT("Cámara"), Segmented({ TEXT("Cercana"), TEXT("Media"), TEXT("Lejana"), TEXT("Conductor") }, [C]() { return C ? C->CamMode : 0; }, [C](int32 I) { if (C) C->CamMode = I; }), TEXT("También con la tecla C")),
-			SliderRow(TEXT("Campo de visión"), 60.f, 110.f, [&S]() { return S.Fov; }, [&S](float V2) { S.Fov = V2; }, [](float V2) { return FString::Printf(TEXT("%.0f°"), V2); }, FSimpleDelegate(), FSimpleDelegate::CreateLambda([&S]() { S.Save(); }), 1.f),
-			Row(TEXT("Unidades de velocidad"), Segmented({ TEXT("km/h"), TEXT("mph") }, [&S]() { return S.Units; }, [&S](int32 I) { S.Units = I; S.Save(); })),
-			Row(TEXT("Vibración de cámara"), SNew(SToggle).IsOn_Lambda([&S]() { return S.bShake; }).OnToggled(FOnBooleanValueChanged::CreateLambda([&S](bool B) { S.bShake = B; S.Save(); })), TEXT("La cámara tiembla en golpes y aterrizajes fuertes. Apágala si te marea")) }));
-		Add(Section(TEXT("Asistencias")));
-		Add(Group({
-			Row(TEXT("Manejo arcade"), SNew(SToggle).IsOn_Lambda([&S]() { return S.bArcade; }).OnToggled(FOnBooleanValueChanged::CreateLambda([&S](bool B) { S.bArcade = B; S.Save(); })), TEXT("Agarre generoso, dirección directa, más empuje en cuesta y barro, sin calados por golpe y con ayuda para no hacer trompos ni volcar en curva. Apagado: simulación completa.")),
-			Row(TEXT("Cambio"), Segmented({ TEXT("Automático"), TEXT("Manual") }, [&S]() { return S.bManual ? 1 : 0; }, [&S](int32 I) { S.bManual = I == 1; S.Save(); }), TEXT("En manual: E sube, Q baja. En punto muerto y casi parado, Q pone marcha atrás. W acelera también en R.")),
-			Row(TEXT("ABS"), SNew(SToggle).IsOn_Lambda([&S]() { return S.bAbs; }).OnToggled(FOnBooleanValueChanged::CreateLambda([&S](bool B) { S.bAbs = B; S.Save(); })), TEXT("Sin ABS las ruedas se bloquean al frenar fuerte y el coche desliza")),
-			Row(TEXT("Control de tracción y estabilidad"), SNew(SToggle).IsOn_Lambda([&S]() { return S.bTc; }).OnToggled(FOnBooleanValueChanged::CreateLambda([&S](bool B) { S.bTc = B; S.Save(); })), TEXT("Recorta el gas si patinan las ruedas y frena una rueda si el coche se cruza (ESC en los modelos que lo traen). Sin él, a fondo en barro o nieve el coche se entierra")) }));
-		Add(SNew(SBox).Padding(FMargin(20, 12, 20, 0))[ Text(TEXT("El clima no se elige: cambia solo y depende de la zona del mapa. Frentes de lluvia y nieve cruzan con el viento, la montaña es más fría y el suelo se moja, se embarra, se hiela o se cubre de nieve poco a poco."), 15.f, Label2(), 0, true) ]);
-		Add(Section(TEXT("Sonido")));
-		Add(Group({
-			SliderRow(TEXT("Volumen general"), 0.f, 100.f, [&S]() { return S.Volume; }, [&S](float V2) { S.Volume = V2; }, [](float V2) { return FString::Printf(TEXT("%.0f %%"), V2); }, FSimpleDelegate(), FSimpleDelegate::CreateLambda([&S]() { S.Save(); }), 5.f),
-			SliderRow(TEXT("Música (menú y taller)"), 0.f, 100.f, [&S]() { return S.MusicVol; }, [&S](float V2) { S.MusicVol = V2; }, [](float V2) { return FString::Printf(TEXT("%.0f %%"), V2); }, FSimpleDelegate(), FSimpleDelegate::CreateLambda([&S]() { S.Save(); }), 5.f),
-			SliderRow(TEXT("Sonidos de interfaz"), 0.f, 100.f, [&S]() { return S.UiVol; }, [&S](float V2) { S.UiVol = V2; }, [](float V2) { return FString::Printf(TEXT("%.0f %%"), V2); }, FSimpleDelegate(), FSimpleDelegate::CreateLambda([&S]() { S.Save(); DustlineUiSfx(EDustlineUi::Tick); }), 5.f) }));
-		Add(Section(TEXT("Interfaz")));
-		Add(Group({
-			Row(TEXT("Mostrar velocímetro"), SNew(SToggle).IsOn_Lambda([&S]() { return S.bHUD; }).OnToggled(FOnBooleanValueChanged::CreateLambda([&S](bool B) { S.bHUD = B; S.Save(); })), TEXT("Con la interfaz oculta puedes volver a verla con H (modo foto)")),
-			Row(TEXT("Minimapa"), SNew(SToggle).IsOn_Lambda([&S]() { return S.bMinimap; }).OnToggled(FOnBooleanValueChanged::CreateLambda([&S](bool B) { S.bMinimap = B; S.Save(); })), TEXT("Mapa giratorio arriba a la derecha con tu objetivo y el clima")),
-			Row(TEXT("Indicador de daños"), SNew(SToggle).IsOn_Lambda([&S]() { return S.bDmgHud; }).OnToggled(FOnBooleanValueChanged::CreateLambda([&S](bool B) { S.bDmgHud = B; S.Save(); })), TEXT("Silueta del coche que se tiñe donde has chocado")),
-			SliderRow(TEXT("Tamaño de la interfaz"), 70.f, 130.f, [&S]() { return S.HudScale; }, [&S](float V2) { S.HudScale = V2; }, [](float V2) { return FString::Printf(TEXT("%.0f %%"), V2); }, FSimpleDelegate(), FSimpleDelegate::CreateLambda([&S]() { S.Save(); }), 5.f),
-			SliderRow(TEXT("Opacidad de la interfaz"), 40.f, 100.f, [&S]() { return S.HudOpacity; }, [&S](float V2) { S.HudOpacity = V2; }, [](float V2) { return FString::Printf(TEXT("%.0f %%"), V2); }, FSimpleDelegate(), FSimpleDelegate::CreateLambda([&S]() { S.Save(); }), 5.f),
-			Row(TEXT("Líneas de velocidad"), SNew(SToggle).IsOn_Lambda([&S]() { return S.bSpeedFx; }).OnToggled(FOnBooleanValueChanged::CreateLambda([&S](bool B) { S.bSpeedFx = B; S.Save(); }))),
-			Row(TEXT("Mostrar atajos de teclado"), SNew(SToggle).IsOn_Lambda([&S]() { return S.bHints; }).OnToggled(FOnBooleanValueChanged::CreateLambda([&S](bool B) { S.bHints = B; S.Save(); }))) }));
+			Row(TEXT("Conducción"), Segmented({ TEXT("Fácil"), TEXT("Realista") }, [&S]() { return S.bArcade ? 0 : 1; }, [&S, Weak](int32 I) { S.bArcade = I == 0; S.Save(); if (auto M = Weak.Pin()) M->SetPage(M->Page); }),
+				bReal ? TEXT("Tú decides presión, bloqueo y reductora") : TEXT("Presión, bloqueo y reductora van solos")),
+			Row(TEXT("Imagen"), Segmented({ TEXT("Fluida"), TEXT("Bonita") }, []() { return DustlineGfx::GetQuality() >= 2 ? 1 : 0; }, [W, &S](int32 I) { DustlineGfx::SetQuality(W, I == 0 ? 1 : 2); S.RenderScale = I == 0 ? 80.f : 100.f; S.ApplyGlobal(); S.Save(); })),
+			Row(TEXT("Pantalla completa"), SNew(SToggle).IsOn_Lambda([]() { return DustlineGfx::IsFullscreen(); }).OnToggled(FOnBooleanValueChanged::CreateLambda([W](bool B) { DustlineGfx::SetFullscreen(W, B); }))),
+			Slide(TEXT("Volumen"), 0.f, 100.f, 5.f, &FDustlineSettings::Volume, TEXT(" %")),
+			Row(TEXT("Indicadores en pantalla"), Toggle(&FDustlineSettings::bHUD)),
+			Row(TEXT("Velocidad en"), Segmented({ TEXT("km/h"), TEXT("mph") }, [&S]() { return S.Units; }, [&S](int32 I) { S.Units = I; S.Save(); })) }));
 	}
-	else if (P == 2) // Controles
+	else if (P == 1) // Controles
 	{
 		auto Keys = [](std::initializer_list<const TCHAR*> L) -> TSharedRef<SWidget> { TSharedRef<SHorizontalBox> H = SNew(SHorizontalBox); for (const TCHAR* K : L) H->AddSlot().AutoWidth().Padding(4, 0, 0, 0)[ KeyCap(K) ]; return H; };
-		TWeakPtr<FDustlineMenu> Weak = AsShared();
 		// tecla reasignable: pulsa y luego la tecla nueva (Esc cancela); si ya la usa otra acción, se intercambian
 		auto KeyBtn = [Weak](int32 Act) -> TSharedRef<SWidget>
 		{
@@ -686,37 +662,69 @@ TSharedRef<SWidget> FDustlineMenu::BuildPage(int32 P)
 		};
 		auto KRow = [&](int32 Act) { return Row(DustlineKeys::Name(Act), KeyBtn(Act)); };
 		Add(SNew(SBox).Padding(FMargin(20, 4, 20, 0))[ Text(TEXT("Pulsa una tecla para cambiarla y luego la tecla nueva. Esc cancela. Los menús también se manejan con las flechas y Intro."), 15.f, Label2(), 0, true) ]);
-		Add(Section(TEXT("Conducción (teclado)")));
-		Add(Group({ KRow(DustlineKeys::Accel), KRow(DustlineKeys::Brake), KRow(DustlineKeys::Left), KRow(DustlineKeys::Right), KRow(DustlineKeys::Hand), KRow(DustlineKeys::Boost), KRow(DustlineKeys::Reset) }));
-		Add(Section(TEXT("Juego (teclado)")));
-		Add(Group({ KRow(DustlineKeys::Camera), KRow(DustlineKeys::Diff), KRow(DustlineKeys::Low), KRow(DustlineKeys::ShiftUp), KRow(DustlineKeys::ShiftDown), KRow(DustlineKeys::Tire), KRow(DustlineKeys::Winch), KRow(DustlineKeys::WinchIn), KRow(DustlineKeys::WinchOut),
-			KRow(DustlineKeys::Garage), KRow(DustlineKeys::Map), KRow(DustlineKeys::HideHud), Row(TEXT("Pausa y menú"), Keys({ TEXT("Esc") }), TEXT("Esta no se puede cambiar")),
-			Row(TEXT("Restablecer teclas"), Button(TEXT("Restablecer"), [Weak]() { DustlineKeys::ResetAll(); if (auto M = Weak.Pin()) { M->Rebind = -1; M->RebuildHud(); M->SetPage(M->Page); } }, EBtn::Danger, 0.f, 18.f)) }));
+		Add(Section(TEXT("Conducción")));
+		Add(Group({ KRow(DustlineKeys::Accel), KRow(DustlineKeys::Brake), KRow(DustlineKeys::Left), KRow(DustlineKeys::Right), KRow(DustlineKeys::Hand), KRow(DustlineKeys::Reset) }));
+		Add(Section(TEXT("Juego")));
+		Add(Group({ KRow(DustlineKeys::Camera), KRow(DustlineKeys::Winch), KRow(DustlineKeys::Garage), KRow(DustlineKeys::Map), KRow(DustlineKeys::HideHud) }));
+		if (bReal)
+		{
+			Add(Section(TEXT("Realista")));
+			Add(Group({ KRow(DustlineKeys::Diff), KRow(DustlineKeys::Low), KRow(DustlineKeys::Tire), KRow(DustlineKeys::WinchIn), KRow(DustlineKeys::WinchOut), KRow(DustlineKeys::ShiftUp), KRow(DustlineKeys::ShiftDown) }));
+		}
 		Add(Section(TEXT("Mando")));
 		Add(Group({
-			SliderRow(TEXT("Sensibilidad de la dirección"), 50.f, 150.f, [&S]() { return S.SteerSens; }, [&S](float V2) { S.SteerSens = V2; }, [](float V2) { return FString::Printf(TEXT("%.0f %%"), V2); }, FSimpleDelegate(), FSimpleDelegate::CreateLambda([&S]() { S.Save(); }), 5.f),
-			SliderRow(TEXT("Zona muerta del stick"), 0.f, 35.f, [&S]() { return S.PadDead; }, [&S](float V2) { S.PadDead = V2; }, [](float V2) { return FString::Printf(TEXT("%.0f %%"), V2); }, FSimpleDelegate(), FSimpleDelegate::CreateLambda([&S]() { S.Save(); }), 1.f),
-			Row(TEXT("Acelerar / frenar y marcha atrás"), Keys({ TEXT("RT"), TEXT("LT") }), TEXT("Gatillos analógicos: se dosifica el gas")), Row(TEXT("Girar"), Keys({ TEXT("Stick izq.") }), TEXT("Sube la zona muerta si el coche se mueve solo con el stick quieto")),
-			Row(TEXT("Freno de mano / turbo"), Keys({ TEXT("A"), TEXT("X") })), Row(TEXT("Cámara / bloqueos"), Keys({ TEXT("Y"), TEXT("B") })),
-			Row(TEXT("Mapa / reductora / taller"), Keys({ TEXT("Cruceta \u2191"), TEXT("\u2193"), TEXT("\u2192") })), Row(TEXT("Cambio manual"), Keys({ TEXT("LB"), TEXT("RB") })),
-			Row(TEXT("Presión de neumáticos"), Keys({ TEXT("Cruceta ←") })), Row(TEXT("Cabrestante: enganchar / recoger"), Keys({ TEXT("Stick izq. (pulsar)"), TEXT("Stick der. (pulsar)") })),
+			Slide(TEXT("Sensibilidad de la dirección"), 50.f, 150.f, 5.f, &FDustlineSettings::SteerSens, TEXT(" %")),
+			Slide(TEXT("Zona muerta del stick"), 0.f, 35.f, 1.f, &FDustlineSettings::PadDead, TEXT(" %")),
+			Row(TEXT("Acelerar / frenar"), Keys({ TEXT("RT"), TEXT("LT") })), Row(TEXT("Girar"), Keys({ TEXT("Stick izq.") })),
+			Row(TEXT("Freno de mano"), Keys({ TEXT("A") })), Row(TEXT("Cámara"), Keys({ TEXT("Y") })),
+			Row(TEXT("Mapa / taller"), Keys({ TEXT("Cruceta \u2191"), TEXT("\u2192") })), Row(TEXT("Cabrestante"), Keys({ TEXT("Stick izq. (pulsar)") })),
 			Row(TEXT("Enderezar / pausa"), Keys({ TEXT("View"), TEXT("Menu") })) }));
-		Add(Section(TEXT("Mapa")));
-		Add(Group({ Row(TEXT("Zoom"), Keys({ TEXT("Rueda") })), Row(TEXT("Desplazar"), Keys({ TEXT("Arrastrar") })), Row(TEXT("Poner o quitar tu marca"), Keys({ TEXT("Clic derecho") })), Row(TEXT("Elegir objetivo"), Keys({ TEXT("\u2190"), TEXT("\u2192") })) }));
+		if (bReal)
+			Add(Group({ Row(TEXT("Bloqueo / reductora / presión"), Keys({ TEXT("B"), TEXT("Cruceta \u2193"), TEXT("\u2190") })), Row(TEXT("Cambio manual"), Keys({ TEXT("LB"), TEXT("RB") })), Row(TEXT("Recoger cable"), Keys({ TEXT("Stick der. (pulsar)") })) }));
+		Add(SNew(SBox).Padding(FMargin(0, 16, 0, 0)).HAlign(HAlign_Right)[ Button(TEXT("Restablecer teclas"), [Weak]() { DustlineKeys::ResetAll(); if (auto M = Weak.Pin()) { M->Rebind = -1; M->RebuildHud(); M->SetPage(M->Page); } }, EBtn::Danger, 0.f, 18.f) ]);
 	}
-	else // Acerca de
+	else // Avanzado
 	{
-		Add(SNew(SBox).Padding(FMargin(0, 24, 0, 8)).HAlign(HAlign_Center)[ Text(TEXT("Dustline"), 64.f, Label(), 1) ]);
-		Add(SNew(SBox).HAlign(HAlign_Center)[ Text(FString::Printf(TEXT("Versión %s  ·  Unreal Engine 5.8"), kVersion), 18.f, Label2()) ]);
+		Add(Section(TEXT("Cámara")));
+		Add(Group({
+			Row(TEXT("Vista"), Segmented({ TEXT("Cercana"), TEXT("Media"), TEXT("Lejana"), TEXT("Conductor") }, [C]() { return C ? C->CamMode : 0; }, [C](int32 I) { if (C) C->CamMode = I; })),
+			Slide(TEXT("Campo de visión"), 60.f, 110.f, 1.f, &FDustlineSettings::Fov, TEXT("°")),
+			Row(TEXT("Reducir movimiento"), SNew(SToggle).IsOn_Lambda([&S]() { return !S.bShake && !S.bSpeedFx; }).OnToggled(FOnBooleanValueChanged::CreateLambda([&S](bool B) { S.bShake = S.bSpeedFx = !B; S.Save(); })), TEXT("Sin temblor de cámara ni líneas de velocidad")) }));
+		if (bReal)
+		{
+			Add(Section(TEXT("Asistencias")));
+			Add(Group({
+				Row(TEXT("Cambio"), Segmented({ TEXT("Automático"), TEXT("Manual") }, [&S]() { return S.bManual ? 1 : 0; }, [&S](int32 I) { S.bManual = I == 1; S.Save(); })),
+				Row(TEXT("ABS"), Toggle(&FDustlineSettings::bAbs)),
+				Row(TEXT("Control de tracción"), Toggle(&FDustlineSettings::bTc)) }));
+		}
+		Add(Section(TEXT("Gráficos")));
+		Add(Group({
+			Row(TEXT("Calidad"), Segmented({ TEXT("Baja"), TEXT("Media"), TEXT("Alta"), TEXT("Máxima") }, []() { return DustlineGfx::GetQuality(); }, [W](int32 I) { DustlineGfx::SetQuality(W, I); })),
+			Row(TEXT("Antialiasing"), Segmented({ TEXT("Rápido"), TEXT("Fino") }, [&S]() { return S.Aa; }, [&S](int32 I) { S.Aa = I; S.ApplyGlobal(); S.Save(); })),
+			Slide(TEXT("Escala de render"), 50.f, 100.f, 5.f, &FDustlineSettings::RenderScale, TEXT(" %")),
+			Row(TEXT("Sincronización vertical"), SNew(SToggle).IsOn_Lambda([]() { return DustlineGfx::GetVSync(); }).OnToggled(FOnBooleanValueChanged::CreateLambda([W](bool B) { DustlineGfx::SetVSync(W, B); }))),
+			Row(TEXT("Límite de fotogramas"), Segmented({ TEXT("30"), TEXT("60"), TEXT("Sin límite") }, []() { const int32 L = DustlineGfx::GetFpsLimit(); return L == 30 ? 0 : (L == 60 ? 1 : 2); }, [W](int32 I) { DustlineGfx::SetFpsLimit(W, I == 0 ? 30 : (I == 1 ? 60 : 0)); })) }));
+		Add(Section(TEXT("Sonido")));
+		Add(Group({
+			Slide(TEXT("Música"), 0.f, 100.f, 5.f, &FDustlineSettings::MusicVol, TEXT(" %")),
+			Slide(TEXT("Sonidos de interfaz"), 0.f, 100.f, 5.f, &FDustlineSettings::UiVol, TEXT(" %")) }));
+		Add(Section(TEXT("En pantalla")));
+		Add(Group({
+			Row(TEXT("Minimapa"), Toggle(&FDustlineSettings::bMinimap)),
+			Row(TEXT("Daños tras un golpe"), Toggle(&FDustlineSettings::bDmgHud)),
+			Row(TEXT("Primera ayuda"), Toggle(&FDustlineSettings::bHints)),
+			Slide(TEXT("Tamaño"), 70.f, 130.f, 5.f, &FDustlineSettings::HudScale, TEXT(" %")),
+			Slide(TEXT("Opacidad"), 40.f, 100.f, 5.f, &FDustlineSettings::HudOpacity, TEXT(" %")) }));
 		Add(Section(TEXT("Créditos")));
 		Add(Group({
 			Row(TEXT("Carrocerías"), Text(TEXT("Modelado propio"), 18.f, Label2())),
 			Row(TEXT("Sonidos de choque"), Text(TEXT("Kenney · CC0"), 18.f, Label2())),
 			Row(TEXT("Texturas del terreno"), Text(TEXT("ambientCG · CC0"), 18.f, Label2())),
 			Row(TEXT("Vegetación y rocas"), Text(TEXT("Poly Haven · CC0"), 18.f, Label2())),
-			Row(TEXT("Código"), Text(TEXT("MIT · github.com/alefoncu/dustline"), 18.f, Label2())) }));
-		Add(Section(TEXT("Datos")));
-		Add(Group({ Row(TEXT("Restablecer ajustes"), Button(TEXT("Restablecer"), [this]() { FDustlineSettings D; FDustlineSettings::Get() = D; D.Save(); D.ApplyGlobal(); SetPage(Page); }, EBtn::Danger, 0.f, 18.f), TEXT("Vuelve a los valores de fábrica (no borra tus coches del garaje)")) }));
+			Row(TEXT("Código"), Text(TEXT("MIT · github.com/alefoncu/dustline"), 18.f, Label2())),
+			Row(FString::Printf(TEXT("Versión %s"), kVersion), Text(TEXT("Unreal Engine 5.8"), 18.f, Label2())) }));
+		Add(SNew(SBox).Padding(FMargin(0, 16, 0, 0)).HAlign(HAlign_Right)[ Button(TEXT("Restablecer ajustes"), [Weak]() { FDustlineSettings Def; FDustlineSettings::Get() = Def; Def.Save(); Def.ApplyGlobal(); if (auto M = Weak.Pin()) M->SetPage(M->Page); }, EBtn::Danger, 0.f, 18.f) ]);
 	}
 	return SNew(SBox).Padding(FMargin(0, 0, 0, 30))[ V ];
 }
@@ -724,7 +732,7 @@ TSharedRef<SWidget> FDustlineMenu::BuildPage(int32 P)
 TSharedRef<SWidget> FDustlineMenu::BuildSettings()
 {
 	TWeakPtr<FDustlineMenu> Weak = AsShared();
-	const TArray<FString> Names = { TEXT("Gráficos"), TEXT("Juego"), TEXT("Controles"), TEXT("Acerca de") };
+	const TArray<FString> Names = { TEXT("General"), TEXT("Controles"), TEXT("Avanzado") };
 
 	SAssignNew(PageBox, SBox)[ BuildPage(Page) ];
 

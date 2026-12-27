@@ -88,8 +88,14 @@ FString ElecDesc(float cc)
 	const float Hp = cc * 0.065f;
 	return FString::Printf(TEXT("Eléctrico  ·  %.0f kW (%.0f CV)  ·  par instantáneo, una marcha, frenada regenerativa"), Hp * 0.7457f, Hp);
 }
-const TCHAR* GCatNames[] = { TEXT("Motor"), TEXT("Turbo"), TEXT("Ruedas"), TEXT("Neumáticos"), TEXT("Suspensión"), TEXT("Tracción"), TEXT("Chasis"), TEXT("Equipo"), TEXT("Defensas"), TEXT("Capó"), TEXT("Luces"), TEXT("Pintura"), TEXT("Acabado"), TEXT("Llantas") };
+// índice de categoría -> nombre; el 6 era el lastre (retirado) y ahora es la defensa trasera
+const TCHAR* GCatNames[] = { TEXT("Motor"), TEXT("Turbo"), TEXT("Tamaño"), TEXT("Neumático"), TEXT("Suspensión"), TEXT("Tracción"), TEXT("Trasera"), TEXT("Equipo"), TEXT("Delantera"), TEXT("Capó"), TEXT("Luces"), TEXT("Color"), TEXT("Acabado"), TEXT("Llantas") };
 constexpr int32 CatPaint = 11;
+// lo que ve el jugador: cuatro grupos, con las categorías dentro
+const TCHAR* GGroupNames[] = { TEXT("Ruedas"), TEXT("Pintura"), TEXT("Accesorios"), TEXT("Motor") };
+const int32 GOrder[] = { 2, 3, 13, 11, 12, 8, 6, 9, 10, 7, 0, 1, 4, 5 };
+int32 GroupOf(int32 Cat) { return (Cat == 2 || Cat == 3 || Cat == 13) ? 0 : ((Cat == 11 || Cat == 12) ? 1 : ((Cat >= 6 && Cat <= 10) ? 2 : 3)); }
+int32 FirstOf(int32 Group) { static const int32 F[] = { 2, 11, 8, 0 }; return F[FMath::Clamp(Group, 0, 3)]; }
 
 TArray<FPart> MakeParts(int32 Cat, const FDustlineModel& M)
 {
@@ -152,12 +158,6 @@ TArray<FPart> MakeParts(int32 Cat, const FDustlineModel& M)
 		for (const Dr& d : { Dr{ TEXT("4×4 integral"), TEXT("Tracción en las cuatro ruedas: máximo agarre y estabilidad") }, Dr{ TEXT("Trasera"), TEXT("Más divertida y deslizante, exige más pilotaje") }, Dr{ TEXT("Delantera"), TEXT("Estable y fácil, pero se queda sin tracción en cuesta") } })
 		{ const int32 k = i++; Add(d.N, d.D, [k](FDustlineSetup& S) { S.Drive = k; }, [k](const FDustlineSetup& S) { return S.Drive == k; }); }
 	}
-	else if (Cat == 6)
-	{
-		struct Ch { const TCHAR* N; const TCHAR* D; float B; };
-		for (const Ch& c : { Ch{ TEXT("Aligerado"), TEXT("Sin extras: −250 kg, más ágil pero menos estable"), -250.f }, Ch{ TEXT("Estándar"), TEXT("El peso de serie"), 0.f }, Ch{ TEXT("Reforzado"), TEXT("Barras y protecciones: +350 kg"), 350.f }, Ch{ TEXT("Blindado"), TEXT("Lastre máximo: +700 kg, muy estable"), 700.f } })
-		{ const float B = c.B; Add(c.N, c.D, [B](FDustlineSetup& S) { S.Ballast = B; }, [B](const FDustlineSetup& S) { return Eq(S.Ballast, B); }); }
-	}
 	else if (Cat == 7)
 	{
 		const bool bSnorkelOk = M.Style == 0 || M.Style == 2 || M.Style == 5;   // el Defender y el crawler lo traen de serie; el buggy lleva el motor detrás
@@ -173,20 +173,20 @@ TArray<FPart> MakeParts(int32 Cat, const FDustlineModel& M)
 		if (M.Style != 6 && bRackV) Add(TEXT("Equipo de acampada"), TEXT("Tienda enrollada, palas de arena, pala y un bidón  ·  +38 kg"), [](FDustlineSetup& S) { S.Rack = 4; S.bRack = false; }, [](const FDustlineSetup& S) { return DustlineRackKind(S) == 4; });
 		if (M.Style != 6) Add(TEXT("Baca de expedición"), TEXT("Baca tubular con bidones, rueda de repuesto y barra de luz  ·  +45 kg y algo más de balanceo"), [](FDustlineSetup& S) { S.Rack = 1; S.bRack = false; }, [](const FDustlineSetup& S) { return DustlineRackKind(S) == 1; });
 	}
-	if (Cat == 8)
+	if (Cat == 8 && M.Style != 4)
 	{
-		if (M.Style != 4)
-		{
-			Add(TEXT("Delantera de serie"), TEXT("La defensa original del coche"), [](FDustlineSetup& S) { S.FrontBumper = 0; }, [](const FDustlineSetup& S) { return S.FrontBumper == 0; });
-			Add(TEXT("Delantera: barra tubular"), TEXT("Tubo doble que abraza el morro  ·  +22 kg  ·  protege faros y parrilla"), [](FDustlineSetup& S) { S.FrontBumper = 1; }, [](const FDustlineSetup& S) { return S.FrontBumper == 1; });
-			Add(TEXT("Delantera: acero con cabrestante"), TEXT("Chapa de acero con guía de cable, grilletes y dos faros  ·  +55 kg"), [](FDustlineSetup& S) { S.FrontBumper = 2; }, [](const FDustlineSetup& S) { return S.FrontBumper == 2; });
-			Add(TEXT("Delantera: protector de bajos"), TEXT("Barra, placa inclinada bajo el morro y barra LED  ·  +42 kg"), [](FDustlineSetup& S) { S.FrontBumper = 3; }, [](const FDustlineSetup& S) { return S.FrontBumper == 3; });
-			Add(TEXT("Delantera: jaula de roca"), TEXT("Tres aros, cuernos sobre las aletas y placa de bajos  ·  +78 kg  ·  más resistente, más pesada"), [](FDustlineSetup& S) { S.FrontBumper = 4; }, [](const FDustlineSetup& S) { return S.FrontBumper == 4; });
-			Add(TEXT("Trasera de serie"), TEXT("La defensa original del coche"), [](FDustlineSetup& S) { S.RearBumper = 0; }, [](const FDustlineSetup& S) { return S.RearBumper == 0; });
-			Add(TEXT("Trasera: barra tubular"), TEXT("Tubo doble ligero  ·  +14 kg"), [](FDustlineSetup& S) { S.RearBumper = 1; }, [](const FDustlineSetup& S) { return S.RearBumper == 1; });
-			Add(TEXT("Trasera: acero con grilletes"), TEXT("Chapa de acero con dos puntos de remolque  ·  +38 kg"), [](FDustlineSetup& S) { S.RearBumper = 2; }, [](const FDustlineSetup& S) { return S.RearBumper == 2; });
-			Add(TEXT("Trasera: escalones y bola"), TEXT("Defensa de acero con escalones y bola de remolque  ·  +52 kg"), [](FDustlineSetup& S) { S.RearBumper = 3; }, [](const FDustlineSetup& S) { return S.RearBumper == 3; });
-		}
+			Add(TEXT("De serie"), TEXT("La defensa original del coche"), [](FDustlineSetup& S) { S.FrontBumper = 0; }, [](const FDustlineSetup& S) { return S.FrontBumper == 0; });
+			Add(TEXT("Barra tubular"), TEXT("Tubo doble que abraza el morro  ·  +22 kg  ·  protege faros y parrilla"), [](FDustlineSetup& S) { S.FrontBumper = 1; }, [](const FDustlineSetup& S) { return S.FrontBumper == 1; });
+			Add(TEXT("Acero con cabrestante"), TEXT("Chapa de acero con guía de cable, grilletes y dos faros  ·  +55 kg"), [](FDustlineSetup& S) { S.FrontBumper = 2; }, [](const FDustlineSetup& S) { return S.FrontBumper == 2; });
+			Add(TEXT("Protector de bajos"), TEXT("Barra, placa inclinada bajo el morro y barra LED  ·  +42 kg"), [](FDustlineSetup& S) { S.FrontBumper = 3; }, [](const FDustlineSetup& S) { return S.FrontBumper == 3; });
+			Add(TEXT("Jaula de roca"), TEXT("Tres aros, cuernos sobre las aletas y placa de bajos  ·  +78 kg  ·  más resistente, más pesada"), [](FDustlineSetup& S) { S.FrontBumper = 4; }, [](const FDustlineSetup& S) { return S.FrontBumper == 4; });
+	}
+	if (Cat == 6 && M.Style != 4)
+	{
+			Add(TEXT("De serie"), TEXT("La defensa original del coche"), [](FDustlineSetup& S) { S.RearBumper = 0; }, [](const FDustlineSetup& S) { return S.RearBumper == 0; });
+			Add(TEXT("Barra tubular"), TEXT("Tubo doble ligero  ·  +14 kg"), [](FDustlineSetup& S) { S.RearBumper = 1; }, [](const FDustlineSetup& S) { return S.RearBumper == 1; });
+			Add(TEXT("Acero con grilletes"), TEXT("Chapa de acero con dos puntos de remolque  ·  +38 kg"), [](FDustlineSetup& S) { S.RearBumper = 2; }, [](const FDustlineSetup& S) { return S.RearBumper == 2; });
+			Add(TEXT("Escalones y bola"), TEXT("Defensa de acero con escalones y bola de remolque  ·  +52 kg"), [](FDustlineSetup& S) { S.RearBumper = 3; }, [](const FDustlineSetup& S) { return S.RearBumper == 3; });
 	}
 	if (Cat == 9 && M.Style != 4 && M.Style != 6)
 	{
@@ -229,8 +229,15 @@ static TFunction<void(int32)> GGarageSetTab; static TSharedPtr<int32> GGarageTab
 void ADustlineCar::GarageTabKey(int32 Idx, int32 Delta)
 {
 	if (!GGarageSetTab || !GGarageTab.IsValid()) return;
-	const int32 N = (int32)UE_ARRAY_COUNT(GCatNames);
-	GGarageSetTab(FMath::Clamp(Idx >= 0 ? Idx : (*GGarageTab + Delta + N) % N, 0, N - 1));
+	if (Idx >= 0) { if (Idx < 4) GGarageSetTab(FirstOf(Idx)); return; }
+	const int32 N = (int32)UE_ARRAY_COUNT(GOrder);
+	int32 At = 0; for (int32 i = 0; i < N; ++i) if (GOrder[i] == *GGarageTab) At = i;
+	for (int32 k = 0; k < N; ++k)   // se saltan las que este coche no admite
+	{
+		At = (At + Delta + N) % N;
+		if (GOrder[At] == CatPaint || MakeParts(GOrder[At], GetModel(Setup.Model)).Num() > 0) break;
+	}
+	GGarageSetTab(GOrder[At]);
 }
 
 TSharedRef<SWidget> ADustlineCar::BuildGarageWidget()
@@ -238,7 +245,7 @@ TSharedRef<SWidget> ADustlineCar::BuildGarageWidget()
 	using namespace DUI;
 	ADustlineCar* Car = this;
 	FDustlineSettings* St = &FDustlineSettings::Get();
-	TSharedRef<int32> Tab = MakeShared<int32>(0);
+	TSharedRef<int32> Tab = MakeShared<int32>(2);   // se abre en Ruedas, con el coche entero
 	TSharedRef<TSharedPtr<FPart>> Hover = MakeShared<TSharedPtr<FPart>>();   // pieza bajo el cursor: las cifras muestran cómo quedaría
 	TSharedRef<FLinearColor> Committed = MakeShared<FLinearColor>(Car->Setup.Paint);   // color elegido (la vista previa al pasar el ratón no lo cambia)
 	TSharedRef<TSharedPtr<SBox>> Holder = MakeShared<TSharedPtr<SBox>>();
@@ -299,7 +306,7 @@ TSharedRef<SWidget> ADustlineCar::BuildGarageWidget()
 		TSharedRef<SWidget> Chips = SNew(SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(6, 6))
 			.Visibility_Lambda([=]() { return (P.Match(Car->Setup) || DeltaShown(P, 0) || DeltaShown(P, 1) || DeltaShown(P, 2)) ? EVisibility::Visible : EVisibility::Collapsed; })
 			+ SWrapBox::Slot()[ SNew(SBox).Visibility_Lambda([=]() { return P.Match(Car->Setup) ? EVisibility::Visible : EVisibility::Collapsed; })
-				[ Chip(FText::FromString(TEXT("INSTALADO")), []() { return FLinearColor::Black; }, []() { return Accent(); }, 16.f) ] ]
+				[ Chip(FText::FromString(TEXT("PUESTO")), []() { return FLinearColor::Black; }, []() { return Accent(); }, 16.f) ] ]
 			+ SWrapBox::Slot()[ DeltaChip(P, 0) ] + SWrapBox::Slot()[ DeltaChip(P, 1) ] + SWrapBox::Slot()[ DeltaChip(P, 2) ];
 		SAssignNew(Btn, SButton).ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder")).ContentPadding(FMargin(0))
 			.OnHovered(FSimpleDelegate::CreateLambda([Hov, Hover, P]() { *Hov = true; *Hover = MakeShared<FPart>(P); DustlineUiSfx(EDustlineUi::Hover); }))
@@ -311,13 +318,12 @@ TSharedRef<SWidget> ADustlineCar::BuildGarageWidget()
 				P.Apply(Car->Setup);
 				Car->MarkSetupDirty(); Car->SaveSetupToDisk(); return FReply::Handled();
 			}))
-			[ SNew(SBox).WidthOverride(322.f).MinDesiredHeight(206.f)
+			[ SNew(SBox).WidthOverride(322.f).MinDesiredHeight(128.f)
 				[ SNew(SOverlay)
 					+ SOverlay::Slot()
 					[ SNew(SBorder).BorderImage_Lambda([Car, P, Hov]() { return (*Hov && !P.Match(Car->Setup)) ? Box(Col(255, 255, 255, 0.16f), 4.f, Accent2(), 2.f) : Box(Col(12, 13, 16, 0.84f), 4.f, Hair(), 1.f); }).Padding(FMargin(20, 16, 20, 16))
 						[ SNew(SVerticalBox)
 							+ SVerticalBox::Slot().AutoHeight()[ SNew(SSkew)[ SNew(STextBlock).Font(Font(36.f, 1)).ColorAndOpacity(Label()).AutoWrapText(true).Text(FText::FromString(Up(P.Name))) ] ]
-							+ SVerticalBox::Slot().AutoHeight().Padding(0, 6, 0, 0)[ Text(P.Desc, 15.f, Label2(), 0, true) ]
 							+ SVerticalBox::Slot().FillHeight(1.f)[ SNew(SBox) ]
 							+ SVerticalBox::Slot().AutoHeight().Padding(0, 10, 0, 0)[ Chips ] ] ]
 					+ SOverlay::Slot()
@@ -381,7 +387,11 @@ TSharedRef<SWidget> ADustlineCar::BuildGarageWidget()
 			V->AddSlot().AutoHeight().Padding(4, 12, 0, 0)[ SNew(SSkew)[ SNew(STextBlock).Font(Font(40.f, 1)).ColorAndOpacity(Accent()).Text_Lambda([Hovered]() { return FText::FromString(Hovered->IsEmpty() ? FString(TEXT(" ")) : Up(*Hovered)); }) ] ];
 			return V;
 		}
-		const TArray<FPart> Parts = MakeParts(T, GetModel(Car->Setup.Model));
+		TArray<FPart> Parts = MakeParts(T, GetModel(Car->Setup.Model));
+		{   // sin tarjeta «Original» repetida: si otra opción ya es la de serie, sobra
+			const FDustlineSetup Stock = StockSetup(Car->Setup.Model);
+			if (Parts.Num() > 1 && Parts[0].Name.StartsWith(TEXT("Original"))) for (int32 i = 1; i < Parts.Num(); ++i) if (Parts[i].Match(Stock)) { Parts.RemoveAt(0); break; }
+		}
 		if (Parts.Num() == 0) V->AddSlot().AutoHeight().Padding(4, 8, 0, 0)[ Text(TEXT("Este modelo ya sale de fábrica con snorkel y jaula: no admite más equipo."), 16.f, Label2(), 0, true) ];
 		TSharedRef<SHorizontalBox> Row = SNew(SHorizontalBox);
 		int32 Idx = 0, InstalledIdx = 0; for (const FPart& P : Parts) { if (P.Match(Car->Setup)) InstalledIdx = Idx; Row->AddSlot().AutoWidth().Padding(0, 0, 14, 0)[ SNew(SAppear).Rise(0.f).SlideX(70.f * Dir + 30.f).Delay(0.04f * Idx)[ PartCard(P) ] ]; ++Idx; }
@@ -397,29 +407,51 @@ TSharedRef<SWidget> ADustlineCar::BuildGarageWidget()
 		DustlineUiSfx(EDustlineUi::Tick);
 		const float Dir = T > *Tab ? 1.f : -1.f;
 		*Tab = T; Hover->Reset(); if (Car->Setup.Paint != *Committed) { Car->Setup.Paint = *Committed; Car->MarkSetupDirty(); }
-		static const int32 Focus[] = { 1, 1, 2, 2, 3, 3, 0, 0, 4, 6, 7, 0, 0, 2 };
+		static const int32 Focus[] = { 1, 1, 2, 2, 3, 3, 5, 0, 4, 6, 7, 0, 0, 2 };
 		Car->GarageFocus = Focus[T]; Car->SetXRay(T == 0 || T == 1 || T == 4);
 		if (Holder->IsValid()) (*Holder)->SetContent(BuildTab(T, Dir));
 	};
 	GGarageSetTab = SetTab; GGarageTab = Tab; GGarageCommitted = Committed;
-	SAssignNew(*Holder, SBox)[ BuildTab(0, 0.f) ];
-	Car->GarageFocus = 1; Car->SetXRay(true);
+	SAssignNew(*Holder, SBox)[ BuildTab(2, 0.f) ];
+	Car->GarageFocus = 0; Car->SetXRay(false);
 
-	TArray<FString> TabNames; for (const TCHAR* N : GCatNames) TabNames.Add(N);
-	static const TCHAR* TabHints[] = {
-		TEXT("El bloque se ve en rayos X. Más cilindrada: más potencia y más peso."), TEXT("Más turbo: más empuje. Los eléctricos no lo montan."),
-		TEXT("Más radio: más velocidad punta y más altura libre."), TEXT("El compuesto decide el agarre según la superficie."),
-		TEXT("Dureza y recorrido: precisión en firme o filtrado en terreno roto."), TEXT("Reparto del par entre los ejes."),
-		TEXT("Lastre: estabilidad a cambio de agilidad."), TEXT("Snorkel para vadear y baca de expedición."),
-		TEXT("Defensas delanteras y traseras: protegen, pesan y afectan al aire."), TEXT("Tomas y rejillas del capó."), TEXT("Focos y barras LED de techo."), TEXT("El color de la carrocería."), TEXT("Brillo, mate, metalizado o polvo de pista: solo cambia el aspecto."), TEXT("Diseño de las llantas: solo cambia el aspecto.") };
+	TArray<FString> GroupNames; for (const TCHAR* N : GGroupNames) GroupNames.Add(N);
+	TSharedRef<SWidget> Tabs = Segmented(GroupNames, [Tab]() { return GroupOf(*Tab); }, [SetTab](int32 I) { SetTab(FirstOf(I)); }, 22.f);
 
-	// categorías: botones inclinados que se reparten en filas; la activa se pone amarilla
-	TSharedRef<SWidget> Tabs = Pills(TabNames, [Tab]() { return *Tab; }, [SetTab](int32 I) { SetTab(I); }, 18.f);
+	// categorías del grupo elegido; las que este coche no admite no aparecen
+	TSharedRef<SHorizontalBox> Subs = SNew(SHorizontalBox);
+	for (const int32 Cat : GOrder)
+	{
+		Subs->AddSlot().AutoWidth()
+		[ SNew(SBox).Padding(FMargin(0, 0, 6, 0))
+			.Visibility_Lambda([Car, Tab, Cat]()
+			{
+				const bool bOk = GroupOf(Cat) == GroupOf(*Tab) && !(Cat == 1 && Car->Setup.bElectric) && (Cat == CatPaint || MakeParts(Cat, GetModel(Car->Setup.Model)).Num() > 0);
+				return bOk ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed;
+			})
+			[ SNew(SSkew)[ SNew(SButton).ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder")).ContentPadding(FMargin(0))
+				.OnClicked(FOnClicked::CreateLambda([SetTab, Cat]() { SetTab(Cat); return FReply::Handled(); }))
+				[ SNew(SBorder).BorderImage_Lambda([Tab, Cat]() { return *Tab == Cat ? Box(Accent(), 3.f) : Box(Col(12, 13, 16, 0.80f), 3.f); }).Padding(FMargin(18, 7))
+					[ SNew(STextBlock).Font(Font(22.f, 2)).ColorAndOpacity_Lambda([Tab, Cat]() { return *Tab == Cat ? FSlateColor(FLinearColor::Black) : FSlateColor(Label()); }).Text(FText::FromString(Up(GCatNames[Cat]))) ] ] ] ] ];
+	}
+
+	// cambiar de coche sin salir del taller
+	auto StepModel = [Car, Tab, Holder, BuildTab, SetTab, Hover, Committed](int32 D)
+	{
+		const int32 N = NumModels(); Hover->Reset();
+		Car->SelectModel((Car->Setup.Model + D + N) % N); Car->SaveSetupToDisk(); *Committed = Car->Setup.Paint;
+		if (*Tab != CatPaint && MakeParts(*Tab, GetModel(Car->Setup.Model)).Num() == 0) SetTab(2);
+		else if (Holder->IsValid()) (*Holder)->SetContent(BuildTab(*Tab, static_cast<float>(D)));
+	};
 
 	TSharedRef<SWidget> Header = SNew(SHorizontalBox)
 		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[ SNew(SSkew)[ Text(TEXT("TALLER"), 62.f, Label(), 1) ] ]
-		+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center).Padding(18, 8, 0, 0)
-		[ SNew(SHorizontalBox) + SHorizontalBox::Slot().AutoWidth()[ SNew(SSkew)[ SNew(SBorder).BorderImage(Box(Accent(), 2.f)).Padding(FMargin(16, 2, 16, 3))[ SNew(STextBlock).Font(Font(22.f, 2)).ColorAndOpacity(FLinearColor::Black).Text_Lambda([Car]() { return FText::FromString(Up(ModelName(Car->Setup.Model))); }) ] ] ] ]
+		+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center).Padding(14, 6, 0, 0)
+		[ SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[ Button(TEXT("<"), [StepModel]() { StepModel(-1); }, EBtn::Round, 0.f, 24.f) ]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(10, 0)
+			[ SNew(SBox).MinDesiredWidth(150.f).HAlign(HAlign_Center)[ SNew(STextBlock).Font(Font(24.f, 2)).ColorAndOpacity(Label()).Text_Lambda([Car]() { return FText::FromString(Up(ModelName(Car->Setup.Model))); }) ] ]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[ Button(TEXT(">"), [StepModel]() { StepModel(1); }, EBtn::Round, 0.f, 24.f) ] ]
 		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[ Button(TEXT("Listo"), [Car]() { Car->CloseGarage(); }, EBtn::Primary, 0.f, 22.f) ];
 
 	TSharedRef<SWidget> Stats = SNew(SVerticalBox)
@@ -435,7 +467,7 @@ TSharedRef<SWidget> ADustlineCar::BuildGarageWidget()
 				[](const FGarageStats& G) { return G.Clearance / 70.f; }, true) ] ];
 
 	TSharedRef<SWidget> Footer = SNew(SHorizontalBox)
-		+ SHorizontalBox::Slot().FillWidth(1.f).Padding(0, 0, 8, 0)[ Button(TEXT("Categoría de serie"), [Car, Tab, Committed]()
+		+ SHorizontalBox::Slot().FillWidth(1.f).Padding(0, 0, 8, 0)[ Button(TEXT("Pieza de serie"), [Car, Tab, Committed]()
 			{
 				const FDustlineSetup Stock = StockSetup(Car->Setup.Model);
 				if (*Tab == CatPaint) { Car->Setup.Paint = Stock.Paint; *Committed = Stock.Paint; }
@@ -457,13 +489,7 @@ TSharedRef<SWidget> ADustlineCar::BuildGarageWidget()
 
 	// atajos de cámara, abajo a la izquierda
 	TSharedRef<SWidget> Hints = SNew(SAppear).Rise(10.f).Delay(0.6f)
-		[ Glass(SNew(SHorizontalBox)
-			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[ KeyCap(TEXT("←"), 17.f) ] + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(4, 0, 0, 0)[ KeyCap(TEXT("→"), 17.f) ]
-			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(10, 0, 18, 0)[ Text(TEXT("O ARRASTRA PARA GIRAR"), 17.f, Label2(), 2) ]
-			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[ KeyCap(TEXT("↑"), 17.f) ] + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(4, 0, 0, 0)[ KeyCap(TEXT("↓"), 17.f) ]
-			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(10, 0, 18, 0)[ Text(TEXT("ACERCAR"), 17.f, Label2(), 2) ]
-				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[ KeyCap(TEXT("1-9"), 17.f) ] + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(4, 0, 0, 0)[ KeyCap(TEXT("Q"), 17.f) ] + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(4, 0, 0, 0)[ KeyCap(TEXT("E"), 17.f) ]
-				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(10, 0, 0, 0)[ Text(TEXT("CATEGORÍA"), 17.f, Label2(), 2) ], 26.f, FMargin(18, 12)) ];
+		[ Glass(SNew(STextBlock).Font(Font(17.f, 2)).ColorAndOpacity(Label2()).Text(FText::FromString(TEXT("ARRASTRA PARA GIRAR"))), 26.f, FMargin(18, 12)) ];
 
 	// carrusel de piezas (abajo, a la izquierda del panel): título de la categoría, flechas y tarjetas
 	auto Scroll = [Scroller](float D) { if (TSharedPtr<SScrollBox> S = *Scroller) S->SetScrollOffset(FMath::Max(0.f, S->GetScrollOffset() + D)); DustlineUiSfx(EDustlineUi::Tick); };
@@ -471,8 +497,7 @@ TSharedRef<SWidget> ADustlineCar::BuildGarageWidget()
 		[ SNew(SVerticalBox)
 			+ SVerticalBox::Slot().AutoHeight().Padding(4, 0, 0, 10)
 			[ SNew(SHorizontalBox)
-				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[ SNew(SSkew)[ SNew(STextBlock).Font(Font(46.f, 1)).ColorAndOpacity(Accent()).Text_Lambda([Tab, TabNames]() { return FText::FromString(Up(TabNames[FMath::Clamp(*Tab, 0, TabNames.Num() - 1)])); }) ] ]
-				+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center).Padding(20, 4, 20, 0)[ SNew(STextBlock).Font(Font(17.f)).ColorAndOpacity(Label2()).AutoWrapText(true).Text_Lambda([Tab]() { return FText::FromString(TabHints[FMath::Clamp(*Tab, 0, 13)]); }) ]
+				+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)[ Subs ]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[ Button(TEXT("<"), [Scroll]() { Scroll(-336.f); }, EBtn::Round, 0.f, 30.f) ]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(10, 0, 0, 0)[ Button(TEXT(">"), [Scroll]() { Scroll(336.f); }, EBtn::Round, 0.f, 30.f) ] ]
 			+ SVerticalBox::Slot().AutoHeight()[ Holder->ToSharedRef() ] ];
